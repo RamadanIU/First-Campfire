@@ -136,13 +136,13 @@ export const STILL: Placement[] = [
   },
   {
     sprite: 'woman',
-    x: 466,
-    y: 254,
+    x: 404,
+    y: 200,
     animation: 'idle_s',
     swap: { skin_light: 'skin_pale', hair_brown: 'hair_blond' },
     phase: 700,
   },
-  { sprite: 'infant', x: 466, y: 247, animation: 'sling_s', over: true },
+  { sprite: 'infant', x: 404, y: 193, animation: 'sling_s', over: true },
   // Flowers and tall grass on the glades.
   { sprite: 'flowers', x: 206, y: 222 },
   { sprite: 'flowers', x: 150, y: 214 },
