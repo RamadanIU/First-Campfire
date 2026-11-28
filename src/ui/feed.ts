@@ -4,7 +4,8 @@
  * a click on a line flies the camera there.
  *
  * Significant for now: people came (the creation of the world), a villager starves or thirsts,
- * faints from want of sleep, nearly dies (step 2.1), dies — with the reason; villagers are named
+ * faints from want of sleep, nearly dies (step 2.1), dies — with the reason; two begin to live
+ * together, a woman is with child, a child is born (step 2.3); villagers are named
  * by their names (step 2.1); the campfire is lit or goes out (step 1.9). The rest of the journal (the turn of days and
  * seasons, fireflies) is the rhythm of the world, not news.
  *
@@ -13,7 +14,7 @@
  */
 import type { WorldEvent } from '../sim/events.ts';
 import type { World } from '../sim/world.ts';
-import { type FeedWho, feedText } from './texts.ts';
+import { type FeedWho, feedText, unionText } from './texts.ts';
 
 /** How many lines the feed keeps (the newest first). */
 export const FEED_SIZE = 5;
@@ -80,8 +81,17 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
   switch (event.type) {
     case 'villager_arrived':
     case 'villager_died':
+    case 'villager_born':
       people.set(event.villager, { sex: event.sex, name: event.name });
       return placed(event, event.villager, feedText(event, people.get(event.villager)));
+    case 'villager_conceived':
+      return placed(event, event.villager, feedText(event, people.get(event.villager)));
+    case 'villagers_united':
+      return placed(
+        event,
+        event.villager,
+        unionText(people.get(event.villager), people.get(event.other)),
+      );
     case 'villager_fainted':
     case 'villager_nearly_died':
     case 'fire_lit':

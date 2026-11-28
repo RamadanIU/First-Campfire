@@ -33,8 +33,11 @@ export type Cause =
    */
   | { kind: 'decision'; villager: number; activity: Activity };
 
-/** What a villager died of (step 1.4; cold — step 1.10). Later: old age, illness… (GDD §4.3). */
-export type DeathReason = 'hunger' | 'thirst' | 'cold';
+/**
+ * What a villager died of (step 1.4; cold — step 1.10; childbirth — step 2.3). Later: old age,
+ * illness… (GDD §4.3).
+ */
+export type DeathReason = 'hunger' | 'thirst' | 'cold' | 'childbirth';
 
 /** What happened. One member per event type. */
 export type EventBody =
@@ -118,8 +121,48 @@ export type EventBody =
       relation: number;
     }
   /**
+   * Two villagers began to live together (step 2.3, GDD §4.7: in epoch 0 — simply so): free
+   * adults whose relation and chemistry passed `family.unionRelation`, during a talk — the cause is
+   * the event of that talk. `relation` — their relation then.
+   */
+  | {
+      type: 'villagers_united';
+      villager: number;
+      other: number;
+      x: number;
+      y: number;
+      relation: number;
+    }
+  /**
+   * A woman conceived (step 2.3, GDD §4.8): the season's chance (`chance`, 0…1, with every factor)
+   * came true. The cause is the event of the union with the father.
+   */
+  | {
+      type: 'villager_conceived';
+      villager: number;
+      father: number;
+      x: number;
+      y: number;
+      chance: number;
+    }
+  /**
+   * A child was born (step 2.3): `villager` — the child (its name and sex), `mother`, `father`;
+   * `twin` — one of twins. The cause is the event of the conception.
+   */
+  | {
+      type: 'villager_born';
+      villager: number;
+      name: string;
+      sex: Sex;
+      mother: number;
+      father: number;
+      x: number;
+      y: number;
+      twin: boolean;
+    }
+  /**
    * A villager died (step 1.4). `reason` — of what; the cause is the event of the need that ran
-   * out first. Could food, water and warmth be reached from where it died (`foodReachable`,
+   * out first (step 2.3: of childbirth — the event of the birth). Could food, water and warmth be reached from where it died (`foodReachable`,
    * `waterReachable`, `warmReachable`)? Death of a need that could be met is a mistake of the mind
    * (GDD §15.2).
    */

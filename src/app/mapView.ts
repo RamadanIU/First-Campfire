@@ -224,8 +224,12 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
         return x >= left && x < left + entry.width && y >= top && y < top + entry.height;
       });
   /** Where villager `id` is drawn now (undefined — it is not: dead). */
-  const poseOf = (id: number, alpha: number): VillagerPose | undefined =>
-    renderer.villagers(alpha).find((pose) => pose.id === id);
+  const poseOf = (id: number, alpha: number): VillagerPose | undefined => {
+    // An infant in arms (step 2.3) is framed with the one who carries it.
+    const carrier = findVillager(world, id)?.carrier;
+    const shown = carrier ?? id;
+    return renderer.villagers(alpha).find((pose) => pose.id === shown);
+  };
   /** The box of a villager's sprite as drawn, world pixels. */
   const boxOf = (pose: VillagerPose) => {
     const entry = sheet.entry(pose.sprite);

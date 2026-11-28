@@ -8,6 +8,7 @@
  * every system in the fixed order of SYSTEMS; systems see the new tick.
  */
 import { createJournal, type EventJournal, emit } from './events.ts';
+import { familySystem } from './family.ts';
 import { createFire, type Fire, fireSystem } from './fire.ts';
 import { harvestSystem, setCrops } from './harvest.ts';
 import {
@@ -44,6 +45,7 @@ export const RNG_STREAMS = [
   'weather',
   'profiles',
   'social',
+  'family',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
@@ -88,7 +90,8 @@ export interface System {
  * — step 1.11b). Life (needs, health, death — ./life.ts) goes before the villagers act;
  * the fire (./fire.ts — step 1.9) burns after they have fed it; litter (branches falling from trees,
  * ./items.ts — step 1.7) comes after them; social life (./social.ts — step 2.2: company and leisure come
- * back by what each one did, acquaintances, time together) follows; memories (./profile.ts — step 2.1) are last: villagers remember the
+ * back by what each one did, acquaintances, time together) follows; the family (./family.ts — step 2.3:
+ * conceptions at the start of a season, births, infants kept with their carriers) after it; memories (./profile.ts — step 2.1) are last: villagers remember the
  * events of the tick once every system has had its say.
  */
 export const SYSTEMS: readonly System[] = [
@@ -102,6 +105,7 @@ export const SYSTEMS: readonly System[] = [
   fireSystem,
   litterSystem,
   socialSystem,
+  familySystem,
   memoriesSystem,
 ];
 

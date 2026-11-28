@@ -9,7 +9,8 @@
  *     (./needs.ts — 1 when the scale is at zero), squared so that the slightly hungry stay put and
  *     the very hungry drop everything; availability is 1 next to the source and ½ on a path of
  *     `ai.halfAvailabilityTiles` tiles of grass — nearer sources win; character is 1 for everyone
- *     until traits come (stage 2); context — the phase of the day for sleep. Rest has a constant
+ *     until traits come (stage 2); context — the phase of the day for sleep; the family (step 2.3,
+ *     ./family.ts `workFactor`) — work at half with an infant in arms, no heavy work near one's term. Rest has a constant
  *     utility, `ai.restUtility`; work — `ai.haulUtility`.
  *   - A little randomness keeps the two from acting like robots: every option's utility is
  *     multiplied by 1 ± `ai.jitterPercent` %, one draw per option from the stream `minds`, always
@@ -55,6 +56,7 @@
  */
 import { DATA } from '../data/index.ts';
 import { calendarAt, PHASE_START } from './calendar.ts';
+import { mouthsOf, workFactor } from './family.ts';
 import {
   eveningStart,
   fireRoom,
@@ -914,13 +916,16 @@ export function lateTrip(world: World, cost: number, busy: number): number {
 
 /**
  * Store food for the winter (step 1.11b): `stores.utility` × how much the store lacks of
- * `stores.reserveRations` (a unit of food — `eating.biteRations` rations); 0 when it holds as much.
+ * `stores.reserveRations` per mouth (step 2.3: an infant — `family.nursingRations` of one; a unit of
+ * food — `eating.biteRations` rations); 0 when it holds as much.
  */
 export function storeWorth(world: World): number {
   const { reserveRations, utility } = DATA.balance.stores;
-  if (reserveRations <= 0) return 0;
+  // Step 2.3: a reserve for every mouth at the camp.
+  const reserve = reserveRations * mouthsOf(world);
+  if (reserve <= 0) return 0;
   const stored = inStore(world) * DATA.balance.eating.biteRations;
-  return utility * Math.max(0, 1 - stored / reserveRations);
+  return utility * Math.max(0, 1 - stored / reserve);
 }
 
 /**
@@ -1192,9 +1197,11 @@ function weigh(
 ): Choice {
   const rng = world.rng.minds;
   const jitter = DATA.balance.ai.jitterPercent / 100;
+  // The family (step 2.3): one carrying an infant works at half, one near her term carries nothing.
   const score = (id: Option) =>
     ACTIVITY[id].utility!(world, villager) *
     character(villager, id) *
+    workFactor(world, villager, id) *
     (1 + floatRange(rng, -jitter, jitter));
   const note = (entry: Omit<Considered, 'current'>) =>
     considered?.push({ ...entry, current: entry.kind === current });
@@ -1348,6 +1355,8 @@ function weigh(
  */
 function canTalkTo(world: World, other: Villager, seated: boolean): boolean {
   const { action, plan } = other;
+  // An infant in arms (step 2.3) does not talk yet.
+  if (action.kind === 'carried') return false;
   if (seated) return action.kind === 'sit';
   if (action.kind === 'sleep' || action.kind === 'talk' || action.kind === 'await') return false;
   if (plan.activity === 'talk' || plan.activity === 'sleep') return false;

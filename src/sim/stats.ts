@@ -269,9 +269,12 @@ function takeNewEvents(stats: Stats, world: World): void {
   if (list.length > 0) stats.lastEventId = list[list.length - 1]!.id;
 }
 
-/** One tick of every share metric: each villager (the dead leave the list) counts once. */
+/**
+ * One tick of every share metric: each villager (the dead leave the list) counts once; infants in
+ * arms (step 2.3) do not count — their time is their carrier's.
+ */
 function sample(stats: Stats, world: World): void {
-  const villagers = world.villagers.list;
+  const villagers = world.villagers.list.filter((villager) => villager.action.kind !== 'carried');
   const all = villagers.length;
   for (const index of stats.sharers) {
     const metric = stats.metrics[index] as ShareMetric;

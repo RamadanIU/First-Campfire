@@ -28,12 +28,17 @@
  *     way (`sit_*`); standing cold — shivers, arms hugging the body (`shiver_*`); standing sleepy —
  *     yawns and stretches (`yawn_*`); hungry — trudges, a hand on the belly (`trudge_*`; the
  *     simulation slows it down too). Squatting, the load is not drawn overhead (it is at the hands).
+ *   - A woman with child (step 2.3): `woman_pregnant` once it shows (../sim/family.ts
+ *     `showsPregnancy`). An infant in a sling (`slingOf`): the bundle `infant` over the carrier's
+ *     chest, lower when it squats or sits, in front of the chest in profile; from the back — the
+ *     strap; beside a sleeper — lying on the ground. The infant itself is not drawn as a person.
  *   - Depth: like an object's (anchor y), a little in front of the low flowers and grass of its
  *     own tile (they stand up to 2 px lower), never in front of anything of the row below.
  */
 import type { PaletteSwap } from '../art/palette.ts';
 import { WALK_FRAMES, walkBob } from '../art/people.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
+import { showsPregnancy } from '../sim/family.ts';
 import { isShivering } from '../sim/needs.ts';
 import { isSpeaking } from '../sim/social.ts';
 import type { Villager, VillagerAction } from '../sim/villagers.ts';
@@ -63,8 +68,28 @@ export const FEET = { x: TILE_SIZE / 2, y: TILE_SIZE - 3 } as const;
 /** Depth in front of the low decorations of the villager's own tile (shifted ≤ 2 px down). */
 const DEPTH_AHEAD = 2.5;
 
-/** Sprites of a villager: standing and walking, or asleep on the ground (step 1.5). */
-export type VillagerSprite = 'man' | 'woman' | 'man_asleep' | 'woman_asleep';
+/**
+ * Sprites of a villager: standing and walking, or asleep on the ground (step 1.5); a woman with
+ * child (step 2.3) — rounded.
+ */
+export type VillagerSprite =
+  | 'man'
+  | 'woman'
+  | 'woman_pregnant'
+  | 'man_asleep'
+  | 'woman_asleep'
+  | 'infant';
+
+/**
+ * An infant in a sling on its carrier (step 2.3): the sprite `infant`, its animation (`sling_*` by
+ * the way the carrier faces, `lying` — beside one asleep), its anchor and the infant's own colours.
+ */
+export interface SlingPose {
+  readonly animation: string;
+  readonly x: number;
+  readonly y: number;
+  readonly swap: PaletteSwap;
+}
 
 export interface VillagerPose {
   readonly id: number;
@@ -91,6 +116,8 @@ export interface VillagerPose {
     readonly x: number;
     readonly y: number;
   } | null;
+  /** The infant it carries in a sling (step 2.3), drawn over it; or null. */
+  readonly sling: SlingPose | null;
 }
 
 export function spriteOf(villager: Villager): 'man' | 'woman' {
@@ -149,6 +176,14 @@ const TOP: Readonly<Record<string, number>> = {
   drink: 20,
 };
 const STANDING_TOP = 24;
+/**
+ * Where an infant in a sling sits on its carrier (step 2.3): the bundle's anchor (its bottom
+ * middle) above the carrier's feet, px — on the chest standing; lower squatting and sitting (the
+ * body is lower by as much as the head); in profile in front of the chest, a pixel out of it.
+ */
+const SLING = { chest: 7, side: 4 } as const;
+/** Beside one asleep the infant lies on the ground, in front of the chest (px from the feet). */
+const LYING = { x: -3, y: 3 } as const;
 /** A load overhead reaches this far above its anchor (a bundle 6 px, an item's icon up to 10). */
 const LOAD_TOP = 10;
 /** Below this much sleep a villager standing idle yawns and stretches (step 1.12). */
@@ -181,8 +216,39 @@ export function animationOf(
 }
 
 /**
+ * The sprite of an awake villager: a woman whose pregnancy shows (step 2.3) — rounded.
+ */
+export function bodyOf(villager: Villager, tick: number): VillagerSprite {
+  if (villager.sex === 'female' && showsPregnancy(villager, tick)) return 'woman_pregnant';
+  return spriteOf(villager);
+}
+
+/**
+ * Where the infant `infant` carried by one in pose `pose` (facing `facing`, feet at (x, y), `bob` —
+ * the walk's) is drawn (step 2.3): on the chest by the pose's height, in front of it in profile;
+ * from the back only the strap shows; beside one asleep — lying on the ground.
+ */
+export function slingOf(
+  infant: Villager,
+  pose: string,
+  facing: VillagerPose['animation'],
+  asleep: boolean,
+  x: number,
+  y: number,
+  bob: number,
+): SlingPose {
+  const swap = swapOf(infant);
+  if (asleep) return { animation: 'lying', x: x + LYING.x, y: y + LYING.y, swap };
+  const top = TOP[pose] ?? STANDING_TOP;
+  const lower = STANDING_TOP - top;
+  const side = facing === 'e' ? SLING.side : facing === 'w' ? -SLING.side : 0;
+  return { animation: `sling_${facing}`, x: x + side, y: y - SLING.chest + lower + bob, swap };
+}
+
+/**
  * Where (between the last two ticks, by `alpha`) and how a villager is drawn; `load` — how what it
- * carries looks (./items.ts `loadLook`), if anything.
+ * carries looks (./items.ts `loadLook`), if anything; `infant` — the infant it carries in a sling
+ * (step 2.3), if any.
  */
 export function villagerPose(
   villager: Villager,
@@ -190,6 +256,7 @@ export function villagerPose(
   strideTiles: number,
   load: LoadLook | null = null,
   tick = 0,
+  infant: Villager | null = null,
 ): VillagerPose {
   const now = positionOf(villager);
   const x = villager.prevX + (now.x - villager.prevX) * alpha;
@@ -204,11 +271,30 @@ export function villagerPose(
   const feetX = Math.round(x * TILE_SIZE + FEET.x);
   // On the low frames of the walk the body is a pixel lower, and the hands with the load.
   const bob = frame !== null ? walkBob(frame) : 0;
+  if (villager.action.kind === 'carried') {
+    // An infant no one carries (step 2.3: no adult is left) lies on the ground where it was.
+    return {
+      id: villager.id,
+      sprite: 'infant',
+      swap: swapOf(villager),
+      x: feetX,
+      y: feetY,
+      animation: 'lying',
+      frame: 0,
+      phase: 0,
+      depth: feetY + DEPTH_AHEAD,
+      walking: false,
+      asleep: false,
+      top: 4,
+      load: null,
+      sling: null,
+    };
+  }
   const pose = asleep ? 'idle' : animationOf(villager, walking, load !== null, tick);
   const loaded = load !== null && !asleep && !SQUATTING.has(pose);
   return {
     id: villager.id,
-    sprite: asleep ? `${spriteOf(villager)}_asleep` : spriteOf(villager),
+    sprite: asleep ? `${spriteOf(villager)}_asleep` : bodyOf(villager, tick),
     swap: swapOf(villager),
     x: feetX,
     y: feetY,
@@ -220,5 +306,6 @@ export function villagerPose(
     asleep,
     top: asleep ? 0 : Math.max(TOP[pose] ?? STANDING_TOP, loaded ? LOAD_TOP - load.y : 0),
     load: loaded ? { sprite: load.sprite, x: feetX, y: feetY + load.y + bob } : null,
+    sling: infant ? slingOf(infant, pose, villager.facing, asleep, feetX, feetY, bob) : null,
   };
 }

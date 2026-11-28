@@ -43,6 +43,7 @@ import { DATA } from '../data/index.ts';
 import { calendarAt, TIME } from '../sim/calendar.ts';
 import { chunkGrid, chunkRect, groundAt } from '../sim/map.ts';
 import { defOf, type MapObject } from '../sim/objects.ts';
+import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
 import { type ItemPose, itemPoses, loadLook } from './items.ts';
 import { drawLeaves, fallingLeaves, SHEDDING } from './leaves.ts';
@@ -229,8 +230,16 @@ export function createMapRenderer(
   // One frame of walking carries a villager this far: legs keep pace with the ground.
   const walkMs = sheet.entry('man').animations.get('walk_s')?.durations[0] ?? 200;
   const stride = strideOf(walkMs, DATA.balance.movement.walkTicksPerTile, TIME.ticksPerSecond);
-  const posesAt = (alpha: number) =>
-    world.villagers.list
+  const posesAt = (alpha: number) => {
+    // Infants in arms (step 2.3) are drawn on their carriers (the youngest one shows), not alone.
+    const slings = new Map<number, Villager>();
+    for (const villager of world.villagers.list) {
+      if (villager.action.kind === 'carried' && villager.carrier !== null) {
+        slings.set(villager.carrier, villager);
+      }
+    }
+    return world.villagers.list
+      .filter((villager) => villager.action.kind !== 'carried' || villager.carrier === null)
       .map((villager) =>
         villagerPose(
           villager,
@@ -238,9 +247,11 @@ export function createMapRenderer(
           stride,
           villager.load ? loadLook(villager.load.resource) : null,
           world.tick,
+          slings.get(villager.id) ?? null,
         ),
       )
       .sort((a, b) => a.depth - b.depth || a.x - b.x || a.id - b.id);
+  };
 
   /** Items lying on tiles near `view` (a tile of margin), as they are drawn. */
   const itemsNear = (view: PixelRect): ItemPose[] => {
@@ -390,6 +401,14 @@ export function createMapRenderer(
           swap: person.swap,
           ...(person.frame === null ? { timeMs: timeMs + person.phase } : { frame: person.frame }),
         });
+        if (person.sling) {
+          const { sling } = person;
+          sheet.draw(ctx, 'infant', sling.x - view.x, sling.y - view.y, {
+            animation: sling.animation,
+            swap: sling.swap,
+            frame: 0,
+          });
+        }
         if (person.load) {
           sheet.draw(ctx, person.load.sprite, person.load.x - view.x, person.load.y - view.y);
         }

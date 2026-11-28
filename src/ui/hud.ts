@@ -110,6 +110,12 @@ function feedIcon(entry: FeedEntry, world: World): string {
       return 'hud_fire';
     case 'fire_out':
       return 'hud_fire_out';
+    // Step 2.3: the family.
+    case 'villagers_united':
+    case 'villager_conceived':
+      return 'bubble_heart';
+    case 'villager_born':
+      return 'infant';
     default: {
       const event = world.events.list[entry.id - 1];
       if (event?.type !== 'need_ran_out') return 'bubble_food';
@@ -410,7 +416,9 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   let shownPortrait = '';
 
   const showFamily = (villager: Villager) => {
+    const grownUp = ageOf(villager, world.tick) >= DATA.balance.life.adultAge;
     const key = JSON.stringify([
+      grownUp,
       villager.mother,
       villager.father,
       villager.spouse,
@@ -426,11 +434,16 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     familyRows.replaceChildren(
       ...familyRow(CARD.mother, ...parent(villager.mother, CARD.unknownMother)),
       ...familyRow(CARD.father, ...parent(villager.father, CARD.unknownFather)),
-      ...familyRow(
-        CARD.spouse(villager.sex),
-        ...(villager.spouse === null ? [CARD.none] : [kinButton(villager.spouse)]),
-      ),
-      ...familyRow(CARD.children, ...kinList(villager.children)),
+      // A child (step 2.3) has no spouse and children yet: the rows wait till it grows up.
+      ...(grownUp
+        ? [
+            ...familyRow(
+              CARD.spouse(villager.sex),
+              ...(villager.spouse === null ? [CARD.none] : [kinButton(villager.spouse)]),
+            ),
+            ...familyRow(CARD.children, ...kinList(villager.children)),
+          ]
+        : []),
     );
   };
 
@@ -519,7 +532,13 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       portrait.replaceChildren(canvas);
     }
     setText(cardTitle, villager.name);
-    setText(cardWho, CARD.who(villager.sex, ageOf(villager, world.tick)));
+    const years = ageOf(villager, world.tick);
+    // Step 2.3: a child — «девочка, меньше года»; a woman with child — said so.
+    const who =
+      years < DATA.balance.life.adultAge
+        ? CARD.child(villager.sex, years)
+        : CARD.who(villager.sex, years);
+    setText(cardWho, villager.pregnancy ? `${who} · ${CARD.expecting}` : who);
     setText(
       cardOrigin,
       CARD.origin(villager.sex, cameFromOutside(villager), shortDateOf(Math.max(0, villager.born))),

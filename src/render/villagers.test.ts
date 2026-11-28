@@ -6,7 +6,14 @@ import { DATA } from '../data/index.ts';
 import { TIME } from '../sim/calendar.ts';
 import { LOOKS, type Villager, type VillagerAction } from '../sim/villagers.ts';
 import { linePixels, pathPixels } from './debugOverlay.ts';
-import { bubbleOf, INTENT_TICKS, intentOf, PRESSING, pressingOf } from './thoughts.ts';
+import {
+  BUBBLE_SPRITE,
+  bubbleOf,
+  INTENT_TICKS,
+  intentOf,
+  PRESSING,
+  pressingOf,
+} from './thoughts.ts';
 import {
   ACTION_ANIMATION,
   animationOf,
@@ -32,6 +39,8 @@ function villager(fields: Partial<Villager> = {}): Villager {
     spouse: null,
     children: [],
     memories: [],
+    pregnancy: null,
+    carrier: null,
     skin: 0,
     hair: 0,
     home: { x: 0, y: 0 },
@@ -345,5 +354,75 @@ describe('разговор (шаг 2.2): говорят по очереди — 
     expect(bubbleOf(facingLeft, 100, false, 1)).toBe('talk');
     expect(bubbleOf(facingLeft, 100 + turnTicks, false, 2)).toBeNull();
     expect(bubbleOf(facingLeft, 100, false, 0.5)).toBeNull();
+  });
+});
+
+describe('семья (шаг 2.3): беременная, младенец в перевязи, сердечки', () => {
+  const season = DATA.balance.time.ticksPerDay * DATA.balance.time.daysPerSeason;
+  const sprites = new Map(SPRITES.map((sprite) => [sprite.name, sprite]));
+
+  it('беременная — округлившийся силуэт со второго сезона; у неё те же анимации, что у женщины', () => {
+    const pregnant = villager({ sex: 'female', pregnancy: { since: 0, father: 2, event: 1 } });
+    expect(villagerPose(pregnant, 1, STRIDE, null, season - 1).sprite).toBe('woman');
+    expect(villagerPose(pregnant, 1, STRIDE, null, season).sprite).toBe('woman_pregnant');
+    // Asleep she lies as any woman.
+    const asleep = { ...pregnant, action: { kind: 'sleep', fainted: false } as VillagerAction };
+    expect(villagerPose(asleep, 1, STRIDE, null, season).sprite).toBe('woman_asleep');
+    expect(Object.keys(sprites.get('woman_pregnant')!.animations)).toEqual(
+      Object.keys(sprites.get('woman')!.animations),
+    );
+  });
+
+  it('младенец — свёрток на груди: стоя выше, сидя и присев ниже; в профиль — впереди груди; спиной — лямка', () => {
+    const infant = villager({ id: 3, skin: 2, hair: 4, action: { kind: 'carried' }, carrier: 1 });
+    const mother = villager({ sex: 'female', facing: 's' });
+    const standing = villagerPose(mother, 1, STRIDE, null, 0, infant).sling!;
+    expect(standing.animation).toBe('sling_s');
+    expect(standing.x).toBe(villagerPose(mother, 1, STRIDE).x);
+    expect(standing.swap).toEqual(swapOf(infant));
+    const feet = villagerPose(mother, 1, STRIDE).y;
+    expect(standing.y).toBeLessThan(feet - 4);
+    const sitting = villagerPose({ ...mother, action: { kind: 'sit' } }, 1, STRIDE, null, 0, infant)
+      .sling!;
+    expect(sitting.y).toBeGreaterThan(standing.y);
+    const right = villagerPose({ ...mother, facing: 'e' }, 1, STRIDE, null, 0, infant).sling!;
+    const left = villagerPose({ ...mother, facing: 'w' }, 1, STRIDE, null, 0, infant).sling!;
+    expect([right.animation, left.animation]).toEqual(['sling_e', 'sling_w']);
+    expect(right.x).toBeGreaterThan(standing.x);
+    expect(left.x).toBeLessThan(standing.x);
+    expect(
+      villagerPose({ ...mother, facing: 'n' }, 1, STRIDE, null, 0, infant).sling!.animation,
+    ).toBe('sling_n');
+    // Asleep: it lies on the ground beside her.
+    const asleep = { ...mother, action: { kind: 'sleep', fainted: false } as VillagerAction };
+    expect(villagerPose(asleep, 1, STRIDE, null, 0, infant).sling!.animation).toBe('lying');
+    // No infant — no sling.
+    expect(villagerPose(mother, 1, STRIDE).sling).toBeNull();
+    for (const name of ['sling_s', 'sling_e', 'sling_w', 'sling_n', 'lying']) {
+      expect(Object.keys(sprites.get('infant')!.animations)).toContain(name);
+    }
+  });
+
+  it('младенец, которого некому нести, лежит свёртком на земле', () => {
+    const alone = villager({ id: 3, action: { kind: 'carried' }, carrier: null });
+    const pose = villagerPose(alone, 1, STRIDE);
+    expect([pose.sprite, pose.animation]).toEqual(['infant', 'lying']);
+  });
+
+  it('муж и жена говорят сердечками; с другими — точками', () => {
+    const talk = {
+      kind: 'talk',
+      with: 2,
+      since: 100,
+      until: 1000,
+      seated: false,
+      lead: true,
+    } as const;
+    const husband = villager({ spouse: 2, action: talk, facing: 'w' });
+    expect(bubbleOf(husband, 100, false, 2)).toBe('heart');
+    expect(bubbleOf({ ...husband, facing: 'e' }, 100, false, 2)).toBe('heart_left');
+    expect(bubbleOf({ ...husband, spouse: null }, 100, false, 2)).toBe('talk');
+    expect(BUBBLE_SPRITE.heart).toBe('bubble_heart');
+    expect(sprites.has('bubble_heart_left')).toBe(true);
   });
 });

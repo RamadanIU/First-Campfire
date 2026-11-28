@@ -14,6 +14,7 @@
 
 import { DATA } from '../src/data/index.ts';
 import { calendarAt } from '../src/sim/calendar.ts';
+import { mouthsOf } from '../src/sim/family.ts';
 import {
   canHold,
   countAll,
@@ -127,14 +128,14 @@ export function plenty(world: World, rations = 100): void {
 }
 
 /**
- * A full store (step 1.11b): nuts in the store at the camp, as much as `stores.reserveRations` —
- * nobody goes to store food (nor scouts for it). For scenarios of the other activities, where
+ * A full store (step 1.11b): nuts in the store at the camp, as much as `stores.reserveRations` for
+ * every mouth (step 2.3) — nobody goes to store food (nor scouts for it). For scenarios of the other activities, where
  * storing for the winter would get in their way. The nuts count as picked (conservation).
  */
 export function fillStore(world: World): void {
-  const { reserveRations } = DATA.balance.stores;
+  const reserve = DATA.balance.stores.reserveRations * mouthsOf(world);
   const unit = DATA.balance.eating.biteRations;
-  while (inStore(world) * unit < reserveRations) {
+  while (inStore(world) * unit < reserve) {
     const spot = pileSpot(world, 'nuts');
     if (!spot) throw new Error('В запасе нет места');
     const laid = lay(

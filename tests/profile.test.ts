@@ -89,7 +89,9 @@ describe('память жителя: значимое пишем, будничн
     expect(ate).toBeGreaterThan(0);
     expect(world.events.list.some((e) => e.type === 'food_found')).toBe(true);
     const kinds = world.villagers.list.flatMap((v) => v.memories.map((m) => m.kind));
-    expect(kinds.filter((k) => k !== 'arrived' && k !== 'first_fire')).toEqual([]);
+    // Step 2.3: a union, a child's birth, one's own birth are remembered too.
+    const lifeEvents = new Set(['arrived', 'first_fire', 'union', 'child', 'born']);
+    expect(kinds.filter((k) => !lifeEvents.has(k))).toEqual([]);
     // The first fire is remembered by the one who lit it, and only by it.
     const lit = world.events.list.find((e) => e.type === 'fire_lit' && e.first);
     expect(lit?.type).toBe('fire_lit');
@@ -123,9 +125,11 @@ describe('память жителя: значимое пишем, будничн
     const cause = near?.cause.kind === 'event' ? findEvent(world, near.cause.event) : undefined;
     expect(cause).toMatchObject({ type: 'need_ran_out', villager: woman!.id, need: 'food' });
 
-    expect(man!.memories.map((m) => m.kind)).toEqual(['arrived', 'loss', 'near_death']);
-    expect(man!.memories[2]).toMatchObject({ kind: 'near_death', need: 'food' });
-    expect(man!.memories[1]).toMatchObject({
+    // Step 2.3: before the hunger the two had begun to live together.
+    expect(man!.memories.map((m) => m.kind)).toEqual(['arrived', 'union', 'loss', 'near_death']);
+    expect(man!.memories[1]).toMatchObject({ kind: 'union', villager: woman!.id });
+    expect(man!.memories[3]).toMatchObject({ kind: 'near_death', need: 'food' });
+    expect(man!.memories[2]).toMatchObject({
       kind: 'loss',
       villager: woman!.id,
       name: woman!.name,
