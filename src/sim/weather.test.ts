@@ -76,7 +76,8 @@ describe('погода: смена по сезонам', () => {
         expect(change.cause).toEqual({ kind: 'rule', rule: 'weather' });
       }
     }
-  });
+    // Ten years of three worlds — with families since step 2.3 (more people), ≈ 4 s alone.
+  }, 30_000);
 
   it('погода держится от spellTicks.min тиков; веса таблицы — без снега летом и дождя зимой', () => {
     const { changes } = history(4);
