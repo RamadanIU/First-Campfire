@@ -9,6 +9,8 @@
  *   - hunger, thirst or cold at zero harms health (sleep at zero fells — ./villagers.ts), and health heals while nothing is at zero;
  *   - health falling below `life.nearDeathHealth` from hunger, thirst or cold is an event
  *     `villager_nearly_died` (step 2.1): the villager remembers it (./profile.ts);
+ *   - an infant in arms (step 2.3, ./family.ts) is nursed — its needs are met, it is as warm as its
+ *     carrier — and its carrier eats for two (`family.nursingRations`);
  *   - health at zero is death: an event `villager_died` with what it died of (`reason` — the need
  *     that ran out first, its event is the cause) and whether food and water could be reached from
  *     where it died; then the villager leaves the world.
@@ -18,12 +20,12 @@
  */
 
 import { DATA } from '../data/index.ts';
-import { type DeathReason, emit } from './events.ts';
+import { type Cause, type DeathReason, emit } from './events.ts';
 import { hearthOf, isBurning, WOOD } from './fire.ts';
 import { inPile } from './items.ts';
 import { findSource, searchSeat } from './minds.ts';
-import { type Deadly, isDeadly, liveTick, NEEDS } from './needs.ts';
-import { removeVillager, type Villager } from './villagers.ts';
+import { type Deadly, FULL, fallPerTick, healPerTick, isDeadly, liveTick, NEEDS } from './needs.ts';
+import { findVillager, isCarried, removeVillager, type Villager } from './villagers.ts';
 import { feltAt, isRaining } from './weather.ts';
 import type { System, World } from './world.ts';
 
@@ -53,8 +55,23 @@ function canWarm(world: World, villager: Villager): boolean {
 
 function die(world: World, villager: Villager, empty: readonly Deadly[]): void {
   const need = firstRanOut(villager, empty);
+  killVillager(world, villager, DEATH_BY[need], { kind: 'event', event: villager.ranOut[need] });
+}
+
+/**
+ * The villager dies of `reason` (an event caused by `cause`) and leaves the world. The event says
+ * whether food, water and warmth could be reached from where it died; an infant (step 2.3) reaches
+ * nothing by itself.
+ */
+export function killVillager(
+  world: World,
+  villager: Villager,
+  reason: DeathReason,
+  cause: Cause,
+): void {
+  const infant = isCarried(villager);
   const reachable = (what: 'food' | 'water') =>
-    findSource(world, villager, what, { others: false, known: false }) !== null;
+    !infant && findSource(world, villager, what, { others: false, known: false }) !== null;
   emit(
     world,
     {
@@ -64,14 +81,37 @@ function die(world: World, villager: Villager, empty: readonly Deadly[]): void {
       sex: villager.sex,
       x: villager.x,
       y: villager.y,
-      reason: DEATH_BY[need],
+      reason,
       foodReachable: reachable('food'),
       waterReachable: reachable('water'),
-      warmReachable: canWarm(world, villager),
+      warmReachable: !infant && canWarm(world, villager),
     },
-    { kind: 'event', event: villager.ranOut[need] },
+    cause,
   );
   removeVillager(world, villager.id);
+}
+
+/**
+ * An infant in arms (step 2.3) is nursed: fed, given drink, it sleeps and wants nothing; it is as
+ * warm as its carrier. Health only heals. Without a carrier it lives like anyone — and, unable to
+ * walk, does not live long.
+ */
+function nurse(villager: Villager, carrier: Villager): void {
+  const { needs } = villager;
+  for (const need of NEEDS) needs[need] = FULL;
+  needs.warmth = carrier.needs.warmth;
+  villager.health = Math.min(FULL, villager.health + healPerTick());
+  for (const need of NEEDS) villager.ranOut[need] = 0;
+}
+
+/**
+ * A carrier eats for two (step 2.3): satiety falls faster by `family.nursingRations` of an adult's
+ * for each infant it carries — but never to zero by this alone (the clock takes it there).
+ */
+function feedInfants(villager: Villager, infants: number): void {
+  if (infants === 0) return;
+  const extra = fallPerTick('food') * DATA.balance.family.nursingRations * infants;
+  if (villager.needs.food > extra * 2) villager.needs.food -= extra;
 }
 
 /** Did health just fall below `life.nearDeathHealth` (step 2.1)? */
@@ -100,12 +140,33 @@ function nearDeath(world: World, villager: Villager, empty: readonly Deadly[]): 
 export const lifeSystem: System = {
   id: 'life',
   step(world) {
+    // Infants in arms by their carriers (step 2.3).
+    const nursing = new Map<number, number>();
+    for (const villager of world.villagers.list) {
+      if (isCarried(villager) && villager.carrier !== null) {
+        nursing.set(villager.carrier, (nursing.get(villager.carrier) ?? 0) + 1);
+      }
+    }
     // A copy: the dead leave the list.
     for (const villager of [...world.villagers.list]) {
+      const carrier =
+        isCarried(villager) && villager.carrier !== null
+          ? findVillager(world, villager.carrier)
+          : undefined;
+      if (carrier) {
+        nurse(villager, carrier);
+        continue;
+      }
+      feedInfants(villager, nursing.get(villager.id) ?? 0);
       const asleep = villager.action.kind === 'sleep';
       const felt = feltAt(world, villager.x, villager.y);
       const before = villager.health;
       const { ranOut, empty, health } = liveTick(villager.needs, villager.health, asleep, felt);
+      // An infant left alone (step 2.3) longs for no company yet: only its body's needs fall.
+      if (isCarried(villager)) {
+        villager.needs.social = FULL;
+        villager.needs.leisure = FULL;
+      }
       villager.health = health;
       for (const need of NEEDS) if (villager.needs[need] > 0) villager.ranOut[need] = 0;
       for (const need of ranOut) {

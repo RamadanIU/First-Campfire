@@ -81,7 +81,7 @@
   },
   "stores": {
     "keepDays": 6,
-    "reserveRations": 2,
+    "reserveRations": 1,
     "utility": 0.45,
     "pickTicks": 15
   },
@@ -126,6 +126,31 @@
     "roamTiles": { "min": 6, "max": 14 },
     "gazeTicks": { "min": 30, "max": 60 },
     "roamTries": 6
+  },
+  "family": {
+    "unionRelation": 30,
+    "unionChemistry": 10,
+    "conception": 25,
+    "plentyYears": 1,
+    "plenty": 1.4,
+    "scarceSeasons": 1,
+    "scarce": 0.4,
+    "hunger": 0.05,
+    "room": 1.2,
+    "age": { "primeTo": 30, "prime": 1, "matureTo": 40, "mature": 0.6, "late": 0.15 },
+    "manyChildren": 4,
+    "manyChildrenFactor": 0.6,
+    "childLostYears": 1,
+    "childLostFactor": 1.3,
+    "showSeasons": 1,
+    "restSeasons": 1,
+    "birthDeath": 8,
+    "charmPopulation": 12,
+    "charm": 0.5,
+    "twins": 2,
+    "infantYears": 3,
+    "carrierWork": 0.5,
+    "nursingRations": 0.5
   },
   "weather": {
     "seasonTemp": { "spring": 12, "summer": 20, "autumn": 8, "winter": -6 },

@@ -4,7 +4,7 @@
  *
  *   - Asleep — the bubble of sleep (step 1.5), always.
  *   - Talking (step 2.2) — a speech bubble over the one whose turn it is to speak (they take turns,
- *     ../sim/social.ts `isSpeaking`); at ×1 and nearer.
+ *     ../sim/social.ts `isSpeaking`); at ×1 and nearer. Husband and wife (step 2.3) — a heart.
  *   - A pressing need — its bubble for as long as it presses: hunger (the trudge,
  *     `movement.hungryPoints`), thirst, cold (shivering, `needs.warmth.shiverPoints`), sleepiness;
  *     the most pressing one if several.
@@ -29,7 +29,9 @@ export type Thought =
   | 'lost'
   | 'fire'
   | 'talk'
-  | 'talk_left';
+  | 'talk_left'
+  | 'heart'
+  | 'heart_left';
 
 /** The sprite of each thought (src/art/sprites/bubble_*.ts). */
 export const BUBBLE_SPRITE: Readonly<Record<Thought, string>> = {
@@ -42,6 +44,8 @@ export const BUBBLE_SPRITE: Readonly<Record<Thought, string>> = {
   fire: 'bubble_fire',
   talk: 'bubble_talk',
   talk_left: 'bubble_talk_left',
+  heart: 'bubble_heart',
+  heart_left: 'bubble_heart_left',
 };
 
 /** How long a new intention shows over the head, ticks (5 s at ×1). */
@@ -100,7 +104,12 @@ export function bubbleOf(
   if (asleep) return 'sleep';
   // Talking (step 2.2): the one whose turn it is to speak.
   // It reaches away from the one spoken to: to the left of one facing right.
-  if (isSpeaking(villager, tick)) return villager.facing === 'e' ? 'talk_left' : 'talk';
+  // Husband and wife (step 2.3) speak in hearts.
+  if (isSpeaking(villager, tick)) {
+    const love = villager.action.kind === 'talk' && villager.action.with === villager.spouse;
+    if (love) return villager.facing === 'e' ? 'heart_left' : 'heart';
+    return villager.facing === 'e' ? 'talk_left' : 'talk';
+  }
   const pressing = pressingOf(villager);
   if (pressing) return pressing;
   return zoom >= 2 ? intentOf(villager, tick) : null;

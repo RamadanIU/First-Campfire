@@ -13,7 +13,7 @@ import { choose } from '../src/sim/minds.ts';
 import { objectAt, takeFood } from '../src/sim/objects.ts';
 import type { Villager } from '../src/sim/villagers.ts';
 import { createWorld, stepWorld, type World } from '../src/sim/world.ts';
-import { brokenRules, knowAll, stepWarm, worldOn } from './scenario.ts';
+import { brokenRules, fillStore, knowAll, stepWarm, worldOn } from './scenario.ts';
 
 /** Water at the left, a bush near the two (6, 2) and one far beyond sight (34, 2). */
 const FIELD = [
@@ -140,7 +140,11 @@ describe('критерий: запас еды на стоянке появляе
     for (let seed = 1; seed <= 20; seed++) {
       const world = createWorld(seed);
       for (let tick = 0; tick < 3 * TICKS_PER_YEAR; tick++) stepWorld(world);
-      expect(events(world, 'villager_died'), `мир ${seed}`).toEqual([]);
+      // No one dies of want (step 2.3: a mother may die in childbirth — GDD §4.8, 8 %).
+      expect(
+        events(world, 'villager_died').filter((e) => e.reason !== 'childbirth'),
+        `мир ${seed}`,
+      ).toEqual([]);
       expect(brokenRules(world), `мир ${seed}`).toEqual([]);
       const stored = events(world, 'food_stored');
       const fromStore = events(world, 'food_found').filter((e) => e.stored);
@@ -196,6 +200,8 @@ describe('критерий: запас еды на стоянке появляе
     expect(brokenRules(world)).toEqual([]);
     // Winter: the store is by the fire, the hazel farther — a hungry one eats from the store.
     world.tick = tickAt(10, 60);
+    // The store topped up (step 2.3: the hazel bears more now — else she would go on storing).
+    fillStore(world);
     const [man] = world.villagers.list as [Villager];
     man.needs.food = 20;
     const before = inStore(world);

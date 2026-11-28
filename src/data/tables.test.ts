@@ -223,8 +223,9 @@ describe('испорченная запись даёт понятную ошиб
     const harvest = (t: Tables) => bush(t).harvest as Json;
     expect(DATA.objects.get('berry_bush').harvest).toEqual({
       food: 'berries',
-      // Step 1.11: a handful a year (ADR-031), ripening in spring.
-      rations: 0.25,
+      // Step 1.11: a handful a year (ADR-031), ripening in spring; step 2.3 — half as much again
+      // for the family (ADR-038).
+      rations: 0.375,
       empty: 'empty',
       // Step 1.10: no berries in winter (GDD §3.2).
       seasons: ['spring', 'summer', 'autumn'],

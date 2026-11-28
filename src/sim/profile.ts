@@ -12,7 +12,8 @@
  *   rare events that change a life or are remembered for ever (`MEMORABLE` below): coming to the
  *   world, lighting the first fire of the camp, fainting from want of sleep, nearly dying of
  *   hunger, thirst or cold (health below `life.nearDeathHealth`), the death of a relative or of an
- *   acquaintance (step 2.2: of someone one knew — ./social.ts).
+ *   acquaintance (step 2.2: of someone one knew — ./social.ts); step 2.3 — beginning to live with
+ *   someone, the birth of one's child, one's own birth.
  *   The everyday — eating (even for the first time), drinking, sleeping, work, the weather, a need
  *   at zero — is not remembered.
  *
@@ -46,6 +47,12 @@ export type Memory = {
   | { kind: 'near_death'; need: Deadly }
   /** Another villager died: who (its name and sex — it is gone from the world) and of what. */
   | { kind: 'loss'; villager: number; name: string; sex: Sex; reason: DeathReason }
+  /** It began to live with `villager` (step 2.3): the spouse's name and sex. */
+  | { kind: 'union'; villager: number; name: string; sex: Sex }
+  /** Its child was born (step 2.3): who, with its name and sex. */
+  | { kind: 'child'; villager: number; name: string; sex: Sex }
+  /** It was born (step 2.3) — the first memory of one born in the world. */
+  | { kind: 'born' }
 );
 
 export type MemoryKind = Memory['kind'];
@@ -113,6 +120,12 @@ export function addMemory(villager: Villager, memory: Memory): void {
  */
 type Remembered = { who: number | null; close?: number; memory: Memory };
 
+/** A villager's name and sex for a memory of it; a stranger to the world — by the id. */
+function whoIs(world: World, id: number): { name: string; sex: Sex } {
+  const villager = world.villagers.list.find((v) => v.id === id);
+  return villager ? { name: villager.name, sex: villager.sex } : { name: `#${id}`, sex: 'male' };
+}
+
 /** Is `id` kin of the villager: mother, father, spouse, child? */
 export function isKin(villager: Villager, id: number): boolean {
   return (
@@ -125,34 +138,53 @@ export function isKin(villager: Villager, id: number): boolean {
 
 /**
  * The rule of memory: which events of the journal are significant and for whom (see the comment
- * at the top). Everything else returns nothing.
+ * at the top; step 2.3 — a union for both, a birth for the parents and the child). Everything else
+ * returns nothing. `world` gives the names of the living an event names by id.
  */
-export function memorable(event: WorldEvent): Remembered | null {
+export function memorable(event: WorldEvent, world: World): Remembered[] {
   const at = { tick: event.tick, event: event.id };
   switch (event.type) {
     case 'villager_arrived':
-      return { who: event.villager, memory: { ...at, kind: 'arrived' } };
+      return [{ who: event.villager, memory: { ...at, kind: 'arrived' } }];
     case 'fire_lit':
-      return event.first ? { who: event.villager, memory: { ...at, kind: 'first_fire' } } : null;
+      return event.first ? [{ who: event.villager, memory: { ...at, kind: 'first_fire' } }] : [];
     case 'villager_fainted':
-      return { who: event.villager, memory: { ...at, kind: 'fainted' } };
+      return [{ who: event.villager, memory: { ...at, kind: 'fainted' } }];
     case 'villager_nearly_died':
-      return { who: event.villager, memory: { ...at, kind: 'near_death', need: event.need } };
+      return [{ who: event.villager, memory: { ...at, kind: 'near_death', need: event.need } }];
+    case 'villagers_united':
+      return [
+        [event.villager, event.other],
+        [event.other, event.villager],
+      ].map(([who, whom]) => ({
+        who: who!,
+        memory: { ...at, kind: 'union', villager: whom!, ...whoIs(world, whom!) },
+      }));
+    case 'villager_born': {
+      const child = { villager: event.villager, name: event.name, sex: event.sex };
+      return [
+        { who: event.villager, memory: { ...at, kind: 'born' } },
+        { who: event.mother, memory: { ...at, kind: 'child', ...child } },
+        { who: event.father, memory: { ...at, kind: 'child', ...child } },
+      ];
+    }
     case 'villager_died':
-      return {
-        who: null,
-        close: event.villager,
-        memory: {
-          ...at,
-          kind: 'loss',
-          villager: event.villager,
-          name: event.name,
-          sex: event.sex,
-          reason: event.reason,
+      return [
+        {
+          who: null,
+          close: event.villager,
+          memory: {
+            ...at,
+            kind: 'loss',
+            villager: event.villager,
+            name: event.name,
+            sex: event.sex,
+            reason: event.reason,
+          },
         },
-      };
+      ];
     default:
-      return null;
+      return [];
   }
 }
 
@@ -162,17 +194,17 @@ export function recallTick(world: World): void {
   let first = list.length;
   while (first > 0 && list[first - 1]!.tick === world.tick) first--;
   for (let i = first; i < list.length; i++) {
-    const remembered = memorable(list[i]!);
-    if (!remembered) continue;
-    const { who, close } = remembered;
-    for (const villager of world.villagers.list) {
-      if (who !== null && villager.id !== who) continue;
-      // Step 2.2: a death is remembered by the kin and the acquaintances only.
-      if (close !== undefined && !isKin(villager, close) && !knows(world, villager.id, close)) {
-        continue;
+    for (const remembered of memorable(list[i]!, world)) {
+      const { who, close } = remembered;
+      for (const villager of world.villagers.list) {
+        if (who !== null && villager.id !== who) continue;
+        // Step 2.2: a death is remembered by the kin and the acquaintances only.
+        if (close !== undefined && !isKin(villager, close) && !knows(world, villager.id, close)) {
+          continue;
+        }
+        // The dead are gone from the list; one does not mourn oneself.
+        addMemory(villager, { ...remembered.memory });
       }
-      // The dead are gone from the list; one does not mourn oneself.
-      addMemory(villager, { ...remembered.memory });
     }
   }
   // Once mourned, the relations of the dead are forgotten (./social.ts).

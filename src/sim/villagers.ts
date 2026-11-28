@@ -55,6 +55,7 @@
 import { DATA } from '../data/index.ts';
 import { calendarAt } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
+import { handsOf, tryUnite, workTicks } from './family.ts';
 import {
   feedFire,
   fireRoom,
@@ -73,7 +74,6 @@ import {
   pileSpot,
   type Stack,
   spoilsAt,
-  stackOf,
   takeItem,
 } from './items.ts';
 import { inside } from './map.ts';
@@ -111,7 +111,7 @@ import {
 } from './needs.ts';
 import { findObject, hasFood, objectAt, takeFood } from './objects.ts';
 import { canStep, DIAGONAL, findPath, type PathResult, type Tile, tileSpeed } from './path.ts';
-import { firstComer, type Memory } from './profile.ts';
+import { firstComer, type Memory, type Profile } from './profile.ts';
 import { intRange } from './rng.ts';
 import { changeRelation, meet, talkDelta } from './social.ts';
 import { isFreezing } from './weather.ts';
@@ -222,7 +222,22 @@ export type VillagerAction =
   /** Waits for villager `with`, who comes to talk (step 2.2), facing it; gives up at tick `until`. */
   | { kind: 'await'; with: number; until: number }
   /** At the end of a stroll (step 2.2) stands and looks around till tick `until`. */
-  | { kind: 'gaze'; until: number };
+  | { kind: 'gaze'; until: number }
+  /**
+   * An infant (step 2.3, GDD §4.3): carried in a sling by `carrier` (./family.ts) — it does not walk
+   * or think; it is where its carrier is.
+   */
+  | { kind: 'carried' };
+
+/**
+ * A pregnancy (step 2.3, GDD §4.8): since the tick of the conception, by `father`; `event` — the
+ * journal event of the conception (the cause of the birth).
+ */
+export interface Pregnancy {
+  since: number;
+  father: number;
+  event: number;
+}
 
 export interface Villager {
   id: number;
@@ -243,6 +258,13 @@ export interface Villager {
   children: number[];
   /** The last significant events of its life, the oldest first (./profile.ts `Memory`). */
   memories: Memory[];
+  /** A woman with child (step 2.3, ./family.ts); null — not pregnant. */
+  pregnancy: Pregnancy | null;
+  /**
+   * An infant (step 2.3, action `carried`): who carries it, by id; null — no one (it is not an
+   * infant, or no adult is left to carry it).
+   */
+  carrier: number | null;
   /** Skin tone and hair colour: indices below LOOKS.skinTones / LOOKS.hairColors. */
   skin: number;
   hair: number;
@@ -385,7 +407,7 @@ export function carries(plan: Plan): boolean {
 /** Does another villager than `self` stand on tile (x, y) or step onto it? */
 export function isTaken(world: World, x: number, y: number, self?: Villager): boolean {
   for (const other of world.villagers.list) {
-    if (other === self) continue;
+    if (other === self || other.action.kind === 'carried') continue;
     if ((other.x === x && other.y === y) || (other.toX === x && other.toY === y)) return true;
   }
   return false;
@@ -447,6 +469,8 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
     spouse: profile.spouse,
     children: profile.children,
     memories: profile.memories,
+    pregnancy: null,
+    carrier: null,
     skin,
     hair,
     home: { ...home },
@@ -478,6 +502,66 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
   world.villagers.list.push(villager);
   look(world, villager);
   return villager;
+}
+
+/**
+ * A child born to `mother` by `father` (step 2.3, ./family.ts): an infant carried by its mother, on
+ * her tile, with the `profile` the family made for it (name, birth, kin) and looks of its parents —
+ * the skin of one and the hair of the other, by coin tosses of the stream `family` (genes —
+ * step 2.5).
+ */
+export function addNewborn(
+  world: World,
+  sex: Sex,
+  mother: Villager,
+  father: Villager | undefined,
+  profile: Profile,
+): Villager {
+  const rng = world.rng.family;
+  const pick = (of: 'skin' | 'hair') =>
+    father && intRange(rng, 0, 1) === 1 ? father[of] : mother[of];
+  const skin = pick('skin');
+  const hair = pick('hair');
+  const villager: Villager = {
+    id: world.villagers.nextId,
+    ...profile,
+    sex,
+    pregnancy: null,
+    carrier: mother.id,
+    skin,
+    hair,
+    home: { ...mother.home },
+    x: mother.x,
+    y: mother.y,
+    toX: mother.toX,
+    toY: mother.toY,
+    progress: mother.progress,
+    prevX: mother.prevX,
+    prevY: mother.prevY,
+    facing: mother.facing,
+    walked: 0,
+    action: { kind: 'carried' },
+    needs: fullNeeds(),
+    health: FULL,
+    ranOut: perNeed(0),
+    nowhere: perNeed(0),
+    tooFar: perNeed(0),
+    load: null,
+    noWork: 0,
+    noStore: 0,
+    ...emptyMemory(world.map),
+    plan: { activity: 'rest', utility: 0, since: world.tick, steps: [] },
+    thought: world.tick,
+    log: [],
+  };
+  world.villagers.nextId += 1;
+  world.villagers.list.push(villager);
+  return villager;
+}
+
+/** Is the villager an infant carried in a sling (step 2.3)? It neither walks nor takes up a tile. */
+export function isCarried(villager: Villager): boolean {
+  return villager.action.kind === 'carried';
 }
 
 /**
@@ -921,7 +1005,9 @@ function begin(world: World, villager: Villager, source: Source): void {
     fail(world, villager, 0);
     return;
   }
-  const { pickUpTicks, putDownTicks } = DATA.balance.items;
+  // Step 2.3: with an infant in the sling work takes longer (./family.ts).
+  const pickUpTicks = workTicks(world, villager, DATA.balance.items.pickUpTicks);
+  const putDownTicks = workTicks(world, villager, DATA.balance.items.putDownTicks);
   if (source.kind === 'item') {
     villager.action = {
       kind: 'pick_up',
@@ -981,7 +1067,7 @@ function begin(world: World, villager: Villager, source: Source): void {
       kind: 'pick',
       bush: source.object,
       food: foodOf(world, source.object),
-      next: world.tick + DATA.balance.stores.pickTicks,
+      next: world.tick + workTicks(world, villager, DATA.balance.stores.pickTicks),
     };
     return;
   }
@@ -1083,7 +1169,7 @@ function gather(world: World, villager: Villager): void {
     return;
   }
   // In the evening (step 1.10) one takes what one holds home, to the fire, gathering no more.
-  if (load.count < DATA.resources.get(load.resource).stack && !isEveningOrNight(world.tick)) {
+  if (load.count < handsOf(world, villager, load.resource) && !isEveningOrNight(world.tick)) {
     // In the cold (step 1.10) no farther than one's warmth lasts on the way home.
     const more = searchLoose(world, villager, {
       resource: load.resource,
@@ -1104,7 +1190,7 @@ function gather(world: World, villager: Villager): void {
  * there too; otherwise on to the store.
  */
 function gatherFood(world: World, villager: Villager, load: Stack): void {
-  if (load.count < stackOf(load.resource) && !isEveningOrNight(world.tick)) {
+  if (load.count < handsOf(world, villager, load.resource) && !isEveningOrNight(world.tick)) {
     const more = searchPick(
       world,
       villager,
@@ -1136,7 +1222,8 @@ function pick(world: World, villager: Villager, action: Extract<VillagerAction, 
   const ripe = bush !== undefined && hasFood(bush, calendarAt(world.tick).season);
   const load = villager.load;
   const room = load === null || load.resource === action.food;
-  const full = load !== null && load.count >= stackOf(action.food);
+  const hands = handsOf(world, villager, action.food);
+  const full = load !== null && load.count >= hands;
   if (bush && ripe && room && !full) {
     const taken = takeFood(bush, unit);
     if (taken >= unit - 1e-9) {
@@ -1155,10 +1242,9 @@ function pick(world: World, villager: Villager, action: Extract<VillagerAction, 
       // A crumb, less than a handful: eaten on the spot.
       gain(villager, 'food', taken * satietyPerRation());
     }
-    const more =
-      bush.stock > 0 && villager.load !== null && villager.load.count < stackOf(action.food);
+    const more = bush.stock > 0 && villager.load !== null && villager.load.count < hands;
     if (more) {
-      action.next = world.tick + DATA.balance.stores.pickTicks;
+      action.next = world.tick + workTicks(world, villager, DATA.balance.stores.pickTicks);
       return;
     }
   }
@@ -1274,7 +1360,8 @@ function tend(world: World, villager: Villager, source: Source): void {
   }
   villager.facing = facingOf(source.x - villager.x, source.y - villager.y);
   // Whatever the plan said: a fire that went out meanwhile is lit again, one lit meanwhile is fed.
-  const { kindleTicks, stokeTicks } = DATA.balance.fire;
+  const kindleTicks = workTicks(world, villager, DATA.balance.fire.kindleTicks);
+  const stokeTicks = workTicks(world, villager, DATA.balance.fire.stokeTicks);
   villager.action = !isBurning(world)
     ? { kind: 'kindle', until: world.tick + kindleTicks }
     : { kind: 'stoke', until: world.tick + stokeTicks };
@@ -1464,6 +1551,7 @@ function decide(world: World, villager: Villager): boolean {
       if (world.tick >= action.until) nextStep(world, villager);
       break;
     case 'walk':
+    case 'carried':
       break;
   }
   return stepOn(world, villager);
@@ -1511,7 +1599,7 @@ function startTalk(world: World, villager: Villager, partner: Villager, seated: 
   share(villager, partner);
   const relation = meet(world, villager.id, partner.id);
   changeRelation(world, villager.id, partner.id, talkDelta(relation));
-  emit(
+  const talked = emit(
     world,
     {
       type: 'villagers_talked',
@@ -1524,6 +1612,8 @@ function startTalk(world: World, villager: Villager, partner: Villager, seated: 
     },
     { kind: 'decision', villager: villager.id, activity: 'talk' },
   );
+  // Close enough (step 2.3): they begin to live together.
+  tryUnite(world, villager, partner, talked.id);
 }
 
 /** Come to the partner's side: it still waits for this one, a tile away — the talk begins. */
@@ -1627,6 +1717,7 @@ function patience(world: World, villager: Villager, next: Tile): number {
   const other = world.villagers.list.find(
     (v) =>
       v !== villager &&
+      v.action.kind !== 'carried' &&
       ((v.x === next.x && v.y === next.y) || (v.toX === next.x && v.toY === next.y)),
   );
   if (other?.action.kind !== 'walk') return giveWay;
@@ -1698,6 +1789,8 @@ export const villagersSystem: System = {
   id: 'villagers',
   step(world) {
     for (const villager of world.villagers.list) {
+      // Infants (step 2.3) are carried: ./family.ts keeps them where their carrier is.
+      if (villager.action.kind === 'carried') continue;
       const at = positionOf(villager);
       villager.prevX = at.x;
       villager.prevY = at.y;

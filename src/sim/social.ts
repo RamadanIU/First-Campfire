@@ -178,14 +178,17 @@ export const socialSystem: System = {
   id: 'social',
   step(world) {
     const list = world.villagers.list;
-    for (const villager of list) soulTick(villager);
+    // Infants in arms (step 2.3) are nursed (./life.ts) and make no acquaintances yet.
+    for (const villager of list) if (villager.action.kind !== 'carried') soulTick(villager);
     const { sightTiles, thinkTicks } = DATA.balance.ai;
     const looking = world.tick % thinkTicks === 0;
     const perTick = DATA.balance.social.togetherPerDay / DATA.balance.time.ticksPerDay;
     for (let i = 0; i < list.length; i++) {
       const a = list[i]!;
+      if (a.action.kind === 'carried') continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j]!;
+        if (b.action.kind === 'carried') continue;
         if (looking) {
           const dx = a.x - b.x;
           const dy = a.y - b.y;

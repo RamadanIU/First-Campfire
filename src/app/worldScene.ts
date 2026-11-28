@@ -145,6 +145,7 @@ const PORTRAIT = { scale: 4, rows: 14 } as const;
  * face to the viewer, the top `PORTRAIT.rows` pixels — head and shoulders — at ×`PORTRAIT.scale`.
  */
 function portraitCanvas(sheet: SpriteSheet, villager: Villager): HTMLCanvasElement {
+  if (villager.action.kind === 'carried') return infantPortrait(sheet, villager);
   const name = spriteOf(villager);
   const entry = sheet.entry(name);
   const { scale, rows } = PORTRAIT;
@@ -158,6 +159,25 @@ function portraitCanvas(sheet: SpriteSheet, villager: Villager): HTMLCanvasEleme
     scale,
     frame: 0,
     animation: 'idle_s',
+    swap: swapOf(villager),
+  });
+  return canvas;
+}
+
+/** The portrait of an infant (step 2.3): the bundle from the front, whole, as large as a head. */
+function infantPortrait(sheet: SpriteSheet, villager: Villager): HTMLCanvasElement {
+  const entry = sheet.entry('infant');
+  const scale = PORTRAIT.scale + 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = entry.width * scale;
+  canvas.height = entry.height * scale;
+  canvas.className = 'pixel-icon';
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  sheet.draw(ctx, 'infant', entry.anchor.x * scale, entry.anchor.y * scale, {
+    scale,
+    frame: 0,
+    animation: 'sling_s',
     swap: swapOf(villager),
   });
   return canvas;

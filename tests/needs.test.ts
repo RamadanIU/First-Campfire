@@ -63,7 +63,14 @@ describe('критерий: на зёрнах 1…20 двое живут 7 су�
           if (v.action.kind === 'drink') drank.add(v.id);
         }
       }
-      expect(world.villagers.list, `зерно ${seed}: живы оба`).toHaveLength(2);
+      // The first pair lives (step 2.3: children may be born by now; a mother may die in childbirth —
+      // no need's death).
+      const pair = world.villagers.list.filter((v) => v.id <= 2);
+      const inChildbirth = events(world, 'villager_died').filter((e) => e.reason === 'childbirth');
+      expect(pair.length + inChildbirth.length, `зерно ${seed}: живы оба`).toBe(2);
+      expect(events(world, 'villager_died').length, `зерно ${seed}: смерти`).toBe(
+        inChildbirth.length,
+      );
       // Hunger and thirst (company and leisure — step 2.2 — are needs of their own).
       const meals = events(world, 'need_ran_out').filter(
         (e) => e.need === 'food' || e.need === 'water',
@@ -196,6 +203,8 @@ describe('критерий: житель не умирает при доступ
         }
       }
       for (const death of events(world, 'villager_died')) {
+        // Step 2.3: death in childbirth is no need's — and an infant left alone reaches nothing.
+        if (death.reason === 'childbirth' || death.villager > 2) continue;
         deaths.push(`${seed}: ${death.reason}`);
         expect(
           death.foodReachable && death.waterReachable,
@@ -232,7 +241,9 @@ describe('критерий: житель не умирает при доступ
       stepWarm(world);
       plenty(world);
     }
-    expect(world.villagers.list).toHaveLength(2);
+    // The two live (step 2.3: and so do the children born to them, in arms).
+    expect(world.villagers.list.filter((v) => v.id <= 2)).toHaveLength(2);
+    expect(events(world, 'villager_died')).toEqual([]);
     expect(events(world, 'need_ran_out')).toEqual([]);
     for (const v of world.villagers.list) expect(v.health).toBe(FULL);
   });

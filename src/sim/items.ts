@@ -29,9 +29,11 @@
  * Falls are not written to the journal: they happen several times a day and are of no news (the
  * tree beside the branches is their visible cause). Plain data (docs/ARCHITECTURE.md, rule 7).
  */
+
 import { DATA } from '../data/index.ts';
 import type { MapObjectDef } from '../data/tables.ts';
 import { TIME } from './calendar.ts';
+import { handsOf } from './family.ts';
 import { inside, type WorldMap } from './map.ts';
 import { findCampSite } from './mapgen.ts';
 import { defOf, type MapObject, type MapObjects, objectAt } from './objects.ts';
@@ -371,7 +373,8 @@ export function lay(
 export function takeItem(world: World, villager: Villager, item: Item, count: number): number {
   const load = villager.load;
   if (load && load.resource !== item.resource) return 0;
-  const room = stackOf(item.resource) - (load?.count ?? 0);
+  // Step 2.3: with an infant in the sling the hands hold half (./family.ts).
+  const room = handsOf(world, villager, item.resource) - (load?.count ?? 0);
   const taken = Math.min(count, item.count, room);
   if (taken <= 0) return 0;
   item.count -= taken;

@@ -16,6 +16,7 @@ import { calendarAt, type Season, TIME } from './calendar.ts';
 import type { Cause } from './events.ts';
 import { countAll, inPile, inStore } from './items.ts';
 import type { Activity } from './minds.ts';
+import { cameFromOutside } from './profile.ts';
 import { count, gauge, type Metric, max, mean, min, share, sum } from './stats.ts';
 import type { Villager } from './villagers.ts';
 
@@ -52,8 +53,13 @@ export const METRICS: readonly Metric[] = [
     'deaths_mind',
     'Умерли при доступной еде и воде (ошибка ИИ)',
     'villager_died',
-    // Of cold (step 1.10) — a mistake only if warmth was in reach too.
-    (e) => e.foodReachable && e.waterReachable && (e.reason !== 'cold' || e.warmReachable),
+    // Of cold (step 1.10) — a mistake only if warmth was in reach too; childbirth (step 2.3) is
+    // no need's.
+    (e) =>
+      e.reason !== 'childbirth' &&
+      e.foodReachable &&
+      e.waterReachable &&
+      (e.reason !== 'cold' || e.warmReachable),
   ),
   min('first_death_day', 'Первая смерть, день', 'villager_died', (e) => dayOf(e.tick)),
   // Step 2.1: health fell below `life.nearDeathHealth` — remembered by the villager.
@@ -94,8 +100,9 @@ export const METRICS: readonly Metric[] = [
   gauge('wood_burned', 'Сожжено веток (на конец)', (world) => world.items.burned),
   gauge('wood_rotted', 'Сгнило веток на земле (на конец)', (world) => world.items.rotted),
   // Warmth, seasons, weather (step 1.10): winter is cold, rain soaks the fire.
+  // Step 2.3: the first pair — both who came at the creation (children do not count).
   gauge('pair_alive', 'Пара жива (на конец года): 1 — да', (world) =>
-    world.villagers.list.length >= 2 ? 1 : 0,
+    world.villagers.list.filter((villager) => cameFromOutside(villager)).length >= 2 ? 1 : 0,
   ),
   count('deaths_cold', 'Умерли от холода', 'villager_died', (e) => e.reason === 'cold'),
   count('freezing', 'Тепло падало до нуля, раз', 'need_ran_out', (e) => e.need === 'warmth'),
@@ -196,6 +203,29 @@ export const METRICS: readonly Metric[] = [
       ? 0
       : Math.round(Math.min(...world.relations.map((relation) => relation.value))),
   ),
+  // Step 2.3: the family — unions, conceptions, births, death in childbirth, infants in arms.
+  count('unions', 'Союзов (стали жить вместе)', 'villagers_united'),
+  min('union_year', 'Первый союз, год', 'villagers_united', (e) => yearOf(e.tick)),
+  count('conceptions', 'Зачатий', 'villager_conceived'),
+  mean(
+    'conception_chance',
+    'Шанс зачатия за сезон (при удаче), среднее',
+    'villager_conceived',
+    (e) => e.chance,
+  ),
+  count('births', 'Родилось детей', 'villager_born'),
+  count('twins', 'Из них близнецов', 'villager_born', (e) => e.twin),
+  min('first_birth_year', 'Первый ребёнок, год', 'villager_born', (e) => yearOf(e.tick)),
+  count('deaths_childbirth', 'Умерли в родах', 'villager_died', (e) => e.reason === 'childbirth'),
+  gauge('children', 'Детей (рождённых в мире) живо (на конец)', (world) =>
+    world.villagers.list.reduce((n, villager) => n + (villager.mother === null ? 0 : 1), 0),
+  ),
+  gauge('infants', 'Из них на руках (на конец)', (world) =>
+    world.villagers.list.reduce(
+      (n, villager) => n + (villager.action.kind === 'carried' ? 1 : 0),
+      0,
+    ),
+  ),
 ];
 
 /** Work — what the villager does for the camp: wood, the fire, food for the store, scouting. */
@@ -216,6 +246,11 @@ export function timeOf(villager: Villager): 'work' | 'sleep' | 'leisure' {
 /** Is the cause of an event this rule of the world? */
 function isRule(cause: Cause, rule: string): boolean {
   return cause.kind === 'rule' && cause.rule === rule;
+}
+
+/** Year of the world a tick falls in, from 1. */
+function yearOf(tick: number): number {
+  return calendarAt(tick).year;
 }
 
 /** Day of the world's life a tick falls on, from 1. */

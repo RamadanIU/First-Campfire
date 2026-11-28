@@ -124,6 +124,25 @@ export const STILL: Placement[] = [
   { sprite: 'tree_young', x: 402, y: 236, phase: 300 },
   { sprite: 'birch', x: 452, y: 286, phase: 600 },
   { sprite: 'berry_bush', x: 432, y: 258, animation: 'ripe' },
+  // The family (step 2.3), on the far bank — out of the ×4 close-up: a woman with child, and a
+  // mother with an infant in a sling on her chest.
+  {
+    sprite: 'woman_pregnant',
+    x: 440,
+    y: 182,
+    animation: 'idle_w',
+    swap: { hair_brown: 'hair_chestnut' },
+    phase: 200,
+  },
+  {
+    sprite: 'woman',
+    x: 466,
+    y: 254,
+    animation: 'idle_s',
+    swap: { skin_light: 'skin_pale', hair_brown: 'hair_blond' },
+    phase: 700,
+  },
+  { sprite: 'infant', x: 466, y: 247, animation: 'sling_s', over: true },
   // Flowers and tall grass on the glades.
   { sprite: 'flowers', x: 206, y: 222 },
   { sprite: 'flowers', x: 150, y: 214 },

@@ -312,7 +312,8 @@ function shapeOf(value: unknown, path: string, out: Set<string>): void {
 function sampleShape(): string[] {
   const out = new Set<string>();
   const world = createWorld(1);
-  for (let tick = 0; tick <= 2 * TICKS_PER_YEAR; tick += 10) {
+  // Three years (step 2.3): world 1 has a union, a pregnancy and its first child by then.
+  for (let tick = 0; tick <= 3 * TICKS_PER_YEAR; tick += 10) {
     shapeOf(world, '', out);
     runTicks(world, 10);
   }
@@ -350,14 +351,17 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].cause.rule: string',
   'events.list[].cause.villager: number',
   'events.list[].cause: object',
+  'events.list[].chance: number',
   'events.list[].count: number',
   'events.list[].day: number',
   'events.list[].distance: number',
+  'events.list[].father: number',
   'events.list[].first: boolean',
   'events.list[].food: string',
   'events.list[].from: string',
   'events.list[].id: number',
   'events.list[].lit: number',
+  'events.list[].mother: number',
   'events.list[].name: string',
   'events.list[].object: number',
   'events.list[].other: number',
@@ -370,6 +374,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].stored: boolean',
   'events.list[].tick: number',
   'events.list[].to: string',
+  'events.list[].twin: boolean',
   'events.list[].type = "fire_lit"',
   'events.list[].type = "fire_out"',
   'events.list[].type = "fireflies_gone"',
@@ -378,7 +383,10 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].type = "phase_started"',
   'events.list[].type = "season_started"',
   'events.list[].type = "villager_arrived"',
+  'events.list[].type = "villager_born"',
+  'events.list[].type = "villager_conceived"',
   'events.list[].type = "villagers_talked"',
+  'events.list[].type = "villagers_united"',
   'events.list[].type = "weather_changed"',
   'events.list[].type = "world_created"',
   'events.list[].type = "year_started"',
@@ -450,6 +458,11 @@ const CURRENT_SHAPE: string[] = [
   'relations[].since: number',
   'relations[].value: number',
   'relations[]: object',
+  'rng.family.a: number',
+  'rng.family.b: number',
+  'rng.family.c: number',
+  'rng.family.d: number',
+  'rng.family: object',
   'rng.fireflies.a: number',
   'rng.fireflies.b: number',
   'rng.fireflies.c: number',
@@ -502,6 +515,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.goal: object',
   'villagers.list[].action.item: number',
   'villagers.list[].action.kind = "await"',
+  'villagers.list[].action.kind = "carried"',
   'villagers.list[].action.kind = "drink"',
   'villagers.list[].action.kind = "eat"',
   'villagers.list[].action.kind = "gaze"',
@@ -552,9 +566,13 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].birthplace.y: number',
   'villagers.list[].birthplace: object',
   'villagers.list[].born: number',
+  'villagers.list[].carrier: null',
+  'villagers.list[].carrier: number',
   'villagers.list[].children: array',
+  'villagers.list[].children[]: number',
   'villagers.list[].facing: string',
   'villagers.list[].father: null',
+  'villagers.list[].father: number',
   'villagers.list[].foods: array',
   'villagers.list[].foods[].at: number',
   'villagers.list[].foods[].full: boolean',
@@ -604,10 +622,17 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].memories: array',
   'villagers.list[].memories[].event: number',
   'villagers.list[].memories[].kind = "arrived"',
+  'villagers.list[].memories[].kind = "born"',
+  'villagers.list[].memories[].kind = "child"',
   'villagers.list[].memories[].kind = "first_fire"',
+  'villagers.list[].memories[].kind = "union"',
+  'villagers.list[].memories[].name: string',
+  'villagers.list[].memories[].sex: string',
   'villagers.list[].memories[].tick: number',
+  'villagers.list[].memories[].villager: number',
   'villagers.list[].memories[]: object',
   'villagers.list[].mother: null',
+  'villagers.list[].mother: number',
   'villagers.list[].name: string',
   'villagers.list[].needs.food: number',
   'villagers.list[].needs.leisure: number',
@@ -631,6 +656,11 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].plan.steps[]: string',
   'villagers.list[].plan.utility: number',
   'villagers.list[].plan: object',
+  'villagers.list[].pregnancy.event: number',
+  'villagers.list[].pregnancy.father: number',
+  'villagers.list[].pregnancy.since: number',
+  'villagers.list[].pregnancy: null',
+  'villagers.list[].pregnancy: object',
   'villagers.list[].prevX: number',
   'villagers.list[].prevY: number',
   'villagers.list[].progress: number',
@@ -646,6 +676,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].sex: string',
   'villagers.list[].skin: number',
   'villagers.list[].spouse: null',
+  'villagers.list[].spouse: number',
   'villagers.list[].thought: number',
   'villagers.list[].toX: number',
   'villagers.list[].toY: number',
@@ -686,6 +717,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   11: 'd5667b56b227a0aa', // step 1.11b: memory of the land and of food, scouting, the store of food, spoiling
   12: 'a178a2746a5d3b29', // step 2.1: the profile — name, birth, kin, memories; names in events; «nearly died»
   13: 'a9011e1751db4eee', // step 2.2: company and leisure, relations and chemistry, talks, strolls
+  14: '13b4441538fdd3c1', // step 2.3: unions, pregnancies, births, infants carried; the family stream
 };
 
 describe('форма мира и версия формата сохранения', () => {

@@ -91,7 +91,11 @@ describe('критерий: у живущих рядом отношения ра
       const first = year!.value;
       runTicks(world, 12 * DAY);
       expect(relationOf(world, 1, 2)!.value, `зерно ${seed}: ещё ближе`).toBeGreaterThan(first);
-      expect(world.villagers.list, `зерно ${seed}: живы оба`).toHaveLength(2);
+      // The first pair (step 2.3: a child may be born by the 24th day).
+      expect(
+        world.villagers.list.filter((v) => v.id <= 2),
+        `зерно ${seed}: живы оба`,
+      ).toHaveLength(2);
     }
   }, 60_000);
 

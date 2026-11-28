@@ -241,7 +241,17 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       return 'ждёт собеседника';
     case 'gaze':
       return 'гуляет: любуется округой';
+    case 'carried':
+      return carriedText(villager);
   }
+}
+
+/** Where an infant is (step 2.3): in whose arms — by kinship, no name (no cases to decline). */
+function carriedText(villager: Villager): string {
+  if (villager.carrier === null) return 'лежит один — некому взять на руки';
+  if (villager.carrier === villager.mother) return 'на руках у матери';
+  if (villager.carrier === villager.father) return 'на руках у отца';
+  return 'на руках у взрослых';
 }
 
 /** Names of the scales of a villager, as in its card. */
@@ -379,6 +389,7 @@ export const DIED_OF: Record<DeathReason, string> = {
   hunger: 'голод',
   thirst: 'жажда',
   cold: 'холод',
+  childbirth: 'роды',
 };
 
 /** «от голода» — what a villager nearly died of (step 2.1). */
@@ -475,6 +486,12 @@ export function describeEvent(event: WorldEvent): string {
       return `житель ${event.villager} сложил в запас: ${FOOD_NAME[event.food] ?? event.food}, ${event.count} ${plural(event.count, ['горсть', 'горсти', 'горстей'])}`;
     case 'villagers_talked':
       return `житель ${event.villager} говорит с жителем ${event.other}${event.seated ? ' у костра' : ''} (отношения ${String(event.relation).replace('.', ',')})`;
+    case 'villagers_united':
+      return `жители ${event.villager} и ${event.other} стали жить вместе (отношения ${String(event.relation).replace('.', ',')})`;
+    case 'villager_conceived':
+      return `жительница ${event.villager} ждёт ребёнка от жителя ${event.father} (шанс сезона ${Math.round(event.chance * 100)} %)`;
+    case 'villager_born':
+      return `${event.sex === 'male' ? 'родился' : 'родилась'} ${event.name} (житель ${event.villager}), мать ${event.mother}, отец ${event.father}${event.twin ? ' — близнецы' : ''}`;
   }
 }
 
@@ -547,9 +564,21 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
       return event.cause.kind === 'rule' && event.cause.rule === 'rain'
         ? 'Костёр залило дождём'
         : 'Костёр погас — прогорели дрова';
+    case 'villager_conceived':
+      return `${capitalize(name)} ждёт ребёнка`;
+    case 'villager_born': {
+      const born = event.sex === 'female' ? 'Родилась' : 'Родился';
+      const twin = event.twin ? ' — двойня' : '';
+      return `${born} ${event.name}${twin}`;
+    }
     default:
       return null;
   }
+}
+
+/** «Зоран и Весана стали жить вместе» — a union for the feed (step 2.3), by the names it knows. */
+export function unionText(a: FeedWho | undefined, b: FeedWho | undefined): string {
+  return `${a?.name ?? 'житель'} и ${b?.name ?? 'жительница'} стали жить вместе`;
 }
 
 // ── The villager's card (step 2.1) ───────────────────────────────────────────────────────────
@@ -574,6 +603,12 @@ export function memoryText(memory: Memory, sex: Sex): string {
       return `Чуть не ${bySex(sex, 'умер', 'умерла')} ${NEAR_DEATH_OF[memory.need]}`;
     case 'loss':
       return `${bySex(memory.sex, 'Умер', 'Умерла')} ${memory.name} — ${DIED_OF[memory.reason]}`;
+    case 'union':
+      return `${bySex(sex, 'Стал жить вместе с женой', 'Стала жить вместе с мужем')} — ${memory.name}`;
+    case 'child':
+      return `${bySex(memory.sex, 'Родился сын', 'Родилась дочь')} ${memory.name}`;
+    case 'born':
+      return `${bySex(sex, 'Родился', 'Родилась')} у стоянки`;
   }
 }
 
@@ -586,6 +621,7 @@ export function memoryText(memory: Memory, sex: Sex): string {
 export function whyOf(villager: Villager, decision: Decision | undefined, night: boolean): string {
   const sex = villager.sex;
   const value = (need: Need) => Math.round(villager.needs[need]);
+  if (villager.action.kind === 'carried') return 'младенец — сам ещё не ходит';
   if (!decision) return `ещё ничего не ${bySex(sex, 'решал', 'решала')} — отдыхает с начала мира`;
   if (decision.why === 'faint') {
     return `${bySex(sex, 'упал', 'упала')} без сил — долго не ${bySex(sex, 'спал', 'спала')}`;
