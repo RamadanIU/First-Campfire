@@ -473,8 +473,9 @@ try {
   );
 
   // A world near the end of its first year fits into the storage; the save at the new year
-  // (the journal grew) does not. The limit lies between the two sizes.
-  const fullWorld = createWorld(8);
+  // (the journal grew) does not. The limit lies between the two sizes. World 7 (step 2.3: in world 8
+  // the save at the new year came out smaller — stores and memories shrink as well as grow).
+  const fullWorld = createWorld(7);
   runTicks(fullWorld, 4000);
   const fits = saveWorld(fullWorld).length;
   runTicks(fullWorld, 801);
@@ -482,7 +483,7 @@ try {
   await scenario(
     'Хранилище переполнено',
     async (page) => {
-      await open(page, '?scene=world&slot=world&seed=8&ticks=4000&speed=20');
+      await open(page, '?scene=world&slot=world&seed=7&ticks=4000&speed=20');
       await page.waitForFunction('window.__fc.world.tick > 4850', null, { timeout: 30_000 });
       await page.keyboard.press('Space');
       const status = await text(page, '.world-panel-status');
@@ -856,6 +857,36 @@ try {
   );
 
   // Step 1.6: the observer's panel. Seed 1 at tick 0: the man at (28, 27), the woman at (30, 27).
+  await scenario('Семья (шаг 2.3): дети в карточке матери, карточка младенца', async (page) => {
+    // World 1, year 3, summer: Vesana carries her daughter born a season ago.
+    await open(page, '?scene=world&seed=1&ticks=11300&speed=0&zoom=2&select=2');
+    const villagers = await page.evaluate<VillagerState[]>('window.__fc.world.villagers()');
+    const child = villagers.find((v) => v.action === 'carried');
+    const mother = villagers.find((v) => v.id === 2)!;
+    const family = await text(page, '.hud-card');
+    check(
+      child !== undefined && family.includes('Дети') && family.includes(child.name),
+      `в карточке матери «${mother.name}» — дети: ${family.replace(/\s+/g, ' ')}`,
+    );
+    if (!child) return;
+    await page.click(`.hud-kin[data-villager="${child.id}"]`);
+    await page.waitForTimeout(100);
+    const card = await text(page, '.hud-card');
+    check(
+      (await text(page, '.hud-card-title')) === child.name &&
+        /(мальчик|девочка), меньше года/.test(card) &&
+        card.includes('на руках у матери') &&
+        card.includes(mother.name),
+      `щелчок по ребёнку — его карточка: ${card.replace(/\s+/g, ' ')}`,
+    );
+    // The feed tells of the birth.
+    const feed = await text(page, '.hud-feed');
+    check(
+      feed.includes(`${child.sex === 'female' ? 'Родилась' : 'Родился'} ${child.name}`),
+      `в ленте — рождение: ${feed.replace(/\s+/g, ' ')}`,
+    );
+  });
+
   await scenario('Панель наблюдателя: скорость, выбор жителя, лента событий', async (page) => {
     await open(page, '?scene=world&seed=1&speed=0&zoom=2');
     const tick = () => page.evaluate<number>('window.__fc.world.tick');

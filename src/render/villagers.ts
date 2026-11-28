@@ -181,7 +181,7 @@ const STANDING_TOP = 24;
  * middle) above the carrier's feet, px — on the chest standing; lower squatting and sitting (the
  * body is lower by as much as the head); in profile in front of the chest, a pixel out of it.
  */
-const SLING = { chest: 7, side: 5 } as const;
+const SLING = { chest: 7, side: 4 } as const;
 /** Beside one asleep the infant lies on the ground, in front of the chest (px from the feet). */
 const LYING = { x: -3, y: 3 } as const;
 /** A load overhead reaches this far above its anchor (a bundle 6 px, an item's icon up to 10). */

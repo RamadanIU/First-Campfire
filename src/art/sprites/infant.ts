@@ -51,12 +51,12 @@ export default defineSprite({
         `
           ........
           ........
-          ...oo...
-          ..ojJo..
-          ..oKko..
-          ..oWwo..
-          ..oWwo..
-          ...oo...
+          ..oo....
+          .oJjo...
+          .oKkKo..
+          oWWWWwo.
+          oWWWwwo.
+          .ooooo..
         `,
       ],
       frameMs: 1000,
@@ -66,12 +66,12 @@ export default defineSprite({
         `
           ........
           ........
-          ...oo...
-          ..oJjo..
-          ..okKo..
-          ..owWo..
-          ..owWo..
-          ...oo...
+          ....oo..
+          ...ojJo.
+          ..oKkKo.
+          .owWWWWo
+          .owwWWWo
+          ..ooooo.
         `,
       ],
       frameMs: 1000,

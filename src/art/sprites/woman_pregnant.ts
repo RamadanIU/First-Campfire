@@ -31,8 +31,8 @@ const parts: PersonParts = {
     ......oGGgfo....
     .....oGGwWgfo...
     ....oGGggggffo..
-    ....oGgggggggfo.
-    ....oGggggGggfo.
+    ....oGggggggGfo.
+    ....oGggggggGGfo
   `,
   skirt: {
     ...womanParts.skirt!,
@@ -42,8 +42,8 @@ const parts: PersonParts = {
       ..oGgfgfgfgffo..
     `,
     e: `
-      ....oGgggggggfo.
-      ...oGGgggggffo..
+      ....oGgggggggGfo
+      ...oGGggggggfo..
       ...ogfgfgfgfgo..
     `,
   },

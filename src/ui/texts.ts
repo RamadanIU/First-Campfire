@@ -708,6 +708,11 @@ function signed(value: number): string {
 export const CARD = {
   /** «мужчина, 20 лет». */
   who: (sex: Sex, years: number) => `${WHO[sex]}, ${countOf(years, FORMS.year)}`,
+  /** A child (step 2.3): «девочка, меньше года», «мальчик, 2 года». */
+  child: (sex: Sex, years: number) =>
+    `${bySex(sex, 'мальчик', 'девочка')}, ${years < 1 ? 'меньше года' : countOf(years, FORMS.year)}`,
+  /** A woman with child (step 2.3). */
+  expecting: 'ждёт ребёнка',
   /** Where it comes from: the first pair came at the creation; the born — their date of birth. */
   origin: (sex: Sex, came: boolean, born: string) =>
     came
