@@ -21,6 +21,7 @@
 
 import { DATA } from '../data/index.ts';
 import { type Cause, type DeathReason, emit } from './events.ts';
+import { rationOf } from './family.ts';
 import { hearthOf, isBurning, WOOD } from './fire.ts';
 import { inPile } from './items.ts';
 import { findSource, searchSeat } from './minds.ts';
@@ -161,7 +162,13 @@ export const lifeSystem: System = {
       const asleep = villager.action.kind === 'sleep';
       const felt = feltAt(world, villager.x, villager.y);
       const before = villager.health;
-      const { ranOut, empty, health } = liveTick(villager.needs, villager.health, asleep, felt);
+      const { ranOut, empty, health } = liveTick(
+        villager.needs,
+        villager.health,
+        asleep,
+        felt,
+        rationOf(villager, world.tick),
+      );
       // An infant left alone (step 2.3) longs for no company yet: only its body's needs fall.
       if (isCarried(villager)) {
         villager.needs.social = FULL;

@@ -3,7 +3,12 @@
     "ticksPerSecond": 10,
     "ticksPerDay": 400,
     "daysPerSeason": 3,
-    "phasePercent": { "dawn": 10, "day": 50, "dusk": 10, "night": 30 }
+    "phasePercent": {
+      "dawn": 10,
+      "day": 50,
+      "dusk": 10,
+      "night": 30
+    }
   },
   "movement": {
     "walkTicksPerTile": 4,
@@ -12,35 +17,84 @@
     "hungrySpeed": 0.85
   },
   "life": {
-    "dayPercent": { "work": 55, "sleep": 30, "leisure": 15 },
+    "dayPercent": {
+      "work": 55,
+      "sleep": 30,
+      "leisure": 15
+    },
     "adultAge": 15,
-    "fertileAge": { "from": 16, "to": 45 },
+    "fertileAge": {
+      "from": 16,
+      "to": 45
+    },
     "pregnancySeasons": 3,
     "minYearsBetweenChildren": 2,
-    "firstPairAge": { "min": 18, "max": 22 },
+    "firstPairAge": {
+      "min": 18,
+      "max": 22
+    },
     "memorySize": 8,
-    "nearDeathHealth": 30
+    "nearDeathHealth": 30,
+    "childAge": 3,
+    "teenAge": 8,
+    "elderAge": 50,
+    "rations": {
+      "child": 0.5,
+      "teen": 0.75,
+      "adult": 1,
+      "elder": 0.75
+    }
   },
   "villagers": {
     "wanderRadius": 6,
-    "restTicks": { "min": 30, "max": 120 },
+    "restTicks": {
+      "min": 30,
+      "max": 120
+    },
     "giveWayTicks": 6
   },
   "needs": {
-    "food": { "emptyDays": 25, "deathDays": 40 },
-    "water": { "emptyDays": 15, "deathDays": 20 },
-    "sleep": { "emptyDays": 1.5 },
-    "warmth": { "comfort": 10, "pointsPerDegreeDay": 6, "deathDays": 1, "shiverPoints": 40 },
-    "social": { "emptyDays": 4 },
-    "leisure": { "emptyDays": 5 },
+    "food": {
+      "emptyDays": 25,
+      "deathDays": 40
+    },
+    "water": {
+      "emptyDays": 15,
+      "deathDays": 20
+    },
+    "sleep": {
+      "emptyDays": 1.5
+    },
+    "warmth": {
+      "comfort": 10,
+      "pointsPerDegreeDay": 6,
+      "deathDays": 1,
+      "shiverPoints": 40
+    },
+    "social": {
+      "emptyDays": 4
+    },
+    "leisure": {
+      "emptyDays": 5
+    },
     "healDays": 2
   },
   "sleeping": {
     "fillDays": 0.25,
     "groundFactor": 0.5,
     "faintWakePoints": 50,
-    "factor": { "dawn": 0.5, "day": 0.5, "dusk": 1, "night": 2 },
-    "wish": { "dawn": 0, "day": 0, "dusk": 0, "night": 0.5 }
+    "factor": {
+      "dawn": 0.5,
+      "day": 0.5,
+      "dusk": 1,
+      "night": 2
+    },
+    "wish": {
+      "dawn": 0,
+      "day": 0,
+      "dusk": 0,
+      "night": 0.5
+    }
   },
   "eating": {
     "rationPoints": 40,
@@ -86,7 +140,12 @@
     "pickTicks": 15
   },
   "fire": {
-    "fuelPerDay": { "spring": 1, "summer": 1, "autumn": 1, "winter": 3 },
+    "fuelPerDay": {
+      "spring": 1,
+      "summer": 1,
+      "autumn": 1,
+      "winter": 3
+    },
     "maxFuel": 6,
     "kindleBranches": 3,
     "kindleTicks": 40,
@@ -96,7 +155,12 @@
     "eveningStoke": 0.5,
     "eveningWork": 0.6,
     "sitUtility": 0.35,
-    "eveningTicks": { "spring": 40, "summer": 40, "autumn": 40, "winter": 120 },
+    "eveningTicks": {
+      "spring": 40,
+      "summer": 40,
+      "autumn": 40,
+      "winter": 120
+    },
     "nearTiles": 2,
     "sleepWalkTiles": 6,
     "coldSleepWalkTiles": 60,
@@ -108,7 +172,10 @@
     "woodBoost": 0.2
   },
   "social": {
-    "talkTicks": { "min": 40, "max": 80 },
+    "talkTicks": {
+      "min": 40,
+      "max": 80
+    },
     "talkFillDays": 0.3,
     "reachTiles": 24,
     "seatedTiles": 2,
@@ -123,8 +190,14 @@
   "leisure": {
     "fireFillDays": 1,
     "roamFillDays": 0.25,
-    "roamTiles": { "min": 6, "max": 14 },
-    "gazeTicks": { "min": 30, "max": 60 },
+    "roamTiles": {
+      "min": 6,
+      "max": 14
+    },
+    "gazeTicks": {
+      "min": 30,
+      "max": 60
+    },
     "roamTries": 6
   },
   "family": {
@@ -137,7 +210,13 @@
     "scarce": 0.4,
     "hunger": 0.05,
     "room": 1.2,
-    "age": { "primeTo": 30, "prime": 1, "matureTo": 40, "mature": 0.6, "late": 0.15 },
+    "age": {
+      "primeTo": 30,
+      "prime": 1,
+      "matureTo": 40,
+      "mature": 0.6,
+      "late": 0.15
+    },
     "manyChildren": 4,
     "manyChildrenFactor": 0.6,
     "childLostYears": 1,
@@ -150,18 +229,79 @@
     "twins": 2,
     "infantYears": 3,
     "carrierWork": 0.5,
-    "nursingRations": 0.5
+    "nursingRations": 0.5,
+    "errandAge": 5,
+    "childWork": 0.25,
+    "childErrandTiles": 10,
+    "teenWork": {
+      "min": 0.3,
+      "max": 0.6
+    },
+    "elderWork": 0.7,
+    "elderSpeed": 0.85,
+    "childDeath": 30,
+    "childDeathAge": 5,
+    "childPlayUtility": 0.38,
+    "childFollowUtility": 0.3,
+    "childPlayTicks": {
+      "min": 40,
+      "max": 90
+    },
+    "childPlayFillDays": 0.25,
+    "childFollowTiles": 3,
+    "childFeedPoints": 45,
+    "childFeedPortion": 25,
+    "childFeedMinGuardian": 35,
+    "childReachTiles": 14
   },
   "weather": {
-    "seasonTemp": { "spring": 12, "summer": 20, "autumn": 8, "winter": -6 },
-    "phaseTemp": { "dawn": -3, "day": 3, "dusk": 0, "night": -5 },
-    "kindTemp": { "clear": 0, "cloudy": -1, "rain": -3, "snow": -2 },
-    "spellTicks": { "min": 120, "max": 480 },
+    "seasonTemp": {
+      "spring": 12,
+      "summer": 20,
+      "autumn": 8,
+      "winter": -6
+    },
+    "phaseTemp": {
+      "dawn": -3,
+      "day": 3,
+      "dusk": 0,
+      "night": -5
+    },
+    "kindTemp": {
+      "clear": 0,
+      "cloudy": -1,
+      "rain": -3,
+      "snow": -2
+    },
+    "spellTicks": {
+      "min": 120,
+      "max": 480
+    },
     "chances": {
-      "spring": { "clear": 45, "cloudy": 35, "rain": 20, "snow": 0 },
-      "summer": { "clear": 55, "cloudy": 30, "rain": 15, "snow": 0 },
-      "autumn": { "clear": 30, "cloudy": 40, "rain": 30, "snow": 0 },
-      "winter": { "clear": 30, "cloudy": 35, "rain": 0, "snow": 35 }
+      "spring": {
+        "clear": 45,
+        "cloudy": 35,
+        "rain": 20,
+        "snow": 0
+      },
+      "summer": {
+        "clear": 55,
+        "cloudy": 30,
+        "rain": 15,
+        "snow": 0
+      },
+      "autumn": {
+        "clear": 30,
+        "cloudy": 40,
+        "rain": 30,
+        "snow": 0
+      },
+      "winter": {
+        "clear": 30,
+        "cloudy": 35,
+        "rain": 0,
+        "snow": 35
+      }
     }
   },
   "map": {
@@ -170,10 +310,23 @@
     "chunkSize": 32,
     "lakePercent": 35,
     "forestPercent": 40,
-    "bushes": { "min": 12, "max": 22 },
-    "boulders": { "min": 5, "max": 10 },
-    "forage": { "min": 8, "max": 14 },
+    "bushes": {
+      "min": 12,
+      "max": 22
+    },
+    "boulders": {
+      "min": 5,
+      "max": 10
+    },
+    "forage": {
+      "min": 8,
+      "max": 14
+    },
     "meadowDecorPercent": 7,
-    "camp": { "size": 5, "waterDistance": 12, "forestDistance": 10 }
+    "camp": {
+      "size": 5,
+      "waterDistance": 12,
+      "forestDistance": 10
+    }
   }
 }

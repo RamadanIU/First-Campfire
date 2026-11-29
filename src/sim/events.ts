@@ -37,7 +37,7 @@ export type Cause =
  * What a villager died of (step 1.4; cold — step 1.10; childbirth — step 2.3). Later: old age,
  * illness… (GDD §4.3).
  */
-export type DeathReason = 'hunger' | 'thirst' | 'cold' | 'childbirth';
+export type DeathReason = 'hunger' | 'thirst' | 'cold' | 'childbirth' | 'childhood';
 
 /** What happened. One member per event type. */
 export type EventBody =

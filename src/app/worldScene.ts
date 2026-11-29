@@ -17,7 +17,8 @@
 import { PALETTE } from '../art/palette.ts';
 import { SPRITES } from '../art/registry.ts';
 import { createSpriteSheet, type SpriteSheet } from '../render/spriteSheet.ts';
-import { spriteOf, swapOf } from '../render/villagers.ts';
+import { bodyOf, swapOf } from '../render/villagers.ts';
+import { stageOf } from '../sim/family.ts';
 import { hashState } from '../sim/hash.ts';
 import type { LoadWarning } from '../sim/save.ts';
 import { saveWorld } from '../sim/save.ts';
@@ -71,7 +72,7 @@ export function createWorldScene(context: SceneContext): Scene {
       flyToTile: view.flyToTile,
       flyToVillager: view.flyToVillager,
       icon: (name, scale) => iconCanvas(sheet, name, scale),
-      portrait: (villager) => portraitCanvas(sheet, villager),
+      portrait: (villager) => portraitCanvas(sheet, villager, world.tick),
       menuOpen: params.menu,
     });
     panel = createWorldPanel(hud, world, view, autosave, origin, warnings);
@@ -144,22 +145,24 @@ const PORTRAIT = { scale: 4, rows: 14 } as const;
  * The portrait of a villager for its card (step 2.1): its own sprite with its skin and hair, standing
  * face to the viewer, the top `PORTRAIT.rows` pixels — head and shoulders — at ×`PORTRAIT.scale`.
  */
-function portraitCanvas(sheet: SpriteSheet, villager: Villager): HTMLCanvasElement {
+function portraitCanvas(sheet: SpriteSheet, villager: Villager, tick: number): HTMLCanvasElement {
   if (villager.action.kind === 'carried') return infantPortrait(sheet, villager);
-  const name = spriteOf(villager);
+  const stage = stageOf(villager, tick);
+  const name = bodyOf(villager, tick);
   const entry = sheet.entry(name);
   const { scale, rows } = PORTRAIT;
+  const headShift = stage === 'child' ? 8 : stage === 'teen' ? 5 : stage === 'elder' ? 2 : 0;
   const canvas = document.createElement('canvas');
   canvas.width = entry.width * scale;
   canvas.height = rows * scale;
   canvas.className = 'pixel-icon';
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
-  sheet.draw(ctx, name, entry.anchor.x * scale, entry.anchor.y * scale, {
+  sheet.draw(ctx, name, entry.anchor.x * scale, (entry.anchor.y - headShift) * scale, {
     scale,
     frame: 0,
     animation: 'idle_s',
-    swap: swapOf(villager),
+    swap: swapOf(villager, tick),
   });
   return canvas;
 }

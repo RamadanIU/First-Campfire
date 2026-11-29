@@ -148,6 +148,8 @@ const WALKS_TO = {
   pick: 'идёт собирать еду впрок',
   talk: 'идёт поговорить',
   roam: 'гуляет',
+  play: 'бежит играть',
+  follow: 'идёт за старшими',
 } as const;
 
 /**
@@ -241,6 +243,8 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       return 'ждёт собеседника';
     case 'gaze':
       return 'гуляет: любуется округой';
+    case 'play':
+      return 'играет';
     case 'carried':
       return carriedText(villager);
   }
@@ -288,6 +292,8 @@ export const ACTIVITY_NAME: Record<Activity, string> = {
   store: 'запас',
   talk: 'разговор',
   roam: 'прогулка',
+  play: 'игра',
+  follow: 'за старшими',
   order: 'приказ',
 };
 
@@ -314,6 +320,7 @@ const STEP_NAME: Record<PlanStep, string> = {
   pick: 'собрать',
   talk: 'поговорить',
   gaze: 'полюбоваться',
+  play: 'поиграть',
 };
 
 /** A score of the mind: «0,52». */
@@ -390,6 +397,7 @@ export const DIED_OF: Record<DeathReason, string> = {
   thirst: 'жажда',
   cold: 'холод',
   childbirth: 'роды',
+  childhood: 'детская хворь',
 };
 
 /** «от голода» — what a villager nearly died of (step 2.1). */
@@ -663,6 +671,10 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
         : `хочется поговорить — общение ${value('social')}`;
     case 'roam':
       return `хочется отдохнуть душой — досуг ${value('leisure')}`;
+    case 'play':
+      return 'ребёнок играет у стоянки';
+    case 'follow':
+      return 'держится рядом со старшими';
     case 'order':
       return 'так велел наблюдатель';
   }
@@ -683,6 +695,8 @@ const AHEAD_WORDS: Readonly<Record<string, string>> = {
   store: 'запасы',
   talk: 'поговорить',
   roam: 'прогулка',
+  play: 'поиграть',
+  follow: 'за старшими',
 };
 
 /**
@@ -711,6 +725,11 @@ export const CARD = {
   /** A child (step 2.3): «девочка, меньше года», «мальчик, 2 года». */
   child: (sex: Sex, years: number) =>
     `${bySex(sex, 'мальчик', 'девочка')}, ${years < 1 ? 'меньше года' : countOf(years, FORMS.year)}`,
+  /** A teenager (8–14, step 2.4): «подросток, 10 лет». */
+  teen: (_sex: Sex, years: number) => `подросток, ${countOf(years, FORMS.year)}`,
+  /** An elder (50+, step 2.4): «старик, 54 года» / «пожилая женщина, 54 года». */
+  elder: (sex: Sex, years: number) =>
+    `${bySex(sex, 'старик', 'пожилая женщина')}, ${countOf(years, FORMS.year)}`,
   /** A woman with child (step 2.3). */
   expecting: 'ждёт ребёнка',
   /** Where it comes from: the first pair came at the creation; the born — their date of birth. */

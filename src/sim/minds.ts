@@ -56,7 +56,7 @@
  */
 import { DATA } from '../data/index.ts';
 import { calendarAt, PHASE_START } from './calendar.ts';
-import { mouthsOf, workFactor } from './family.ts';
+import { guardianOf, isChild, mouthsOf, workFactor } from './family.ts';
 import {
   eveningStart,
   fireRoom,
@@ -642,6 +642,8 @@ export type Activity =
   | 'store'
   | 'talk'
   | 'roam'
+  | 'play'
+  | 'follow'
   | 'order';
 
 /**
@@ -694,7 +696,8 @@ export type PlanStep =
   | 'bed'
   | 'pick'
   | 'talk'
-  | 'gaze';
+  | 'gaze'
+  | 'play';
 
 /**
  * How a begun plan holds on (hysteresis): `firm` — broken off only for an option better than its
@@ -832,6 +835,26 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
     utility: pressingSoul('leisure'),
     hold: 'firm',
     steps: ['go', 'gaze'],
+  },
+  play: {
+    id: 'play',
+    need: 'leisure',
+    utility: (world, villager) =>
+      isChild(world, villager)
+        ? DATA.balance.family.childPlayUtility * (0.5 + 0.5 * urgency(villager.needs.leisure))
+        : 0,
+    hold: 'firm',
+    steps: ['go', 'play'],
+  },
+  follow: {
+    id: 'follow',
+    need: 'social',
+    utility: (world, villager) =>
+      isChild(world, villager) && guardianOf(world, villager) !== undefined
+        ? DATA.balance.family.childFollowUtility * (0.5 + 0.5 * urgency(villager.needs.social))
+        : 0,
+    hold: 'firm',
+    steps: ['go'],
   },
   order: {
     id: 'order',
@@ -1043,7 +1066,15 @@ export type Choice =
   | Stock
   | Tend
   | Chat
-  | Roam;
+  | Roam
+  | Play
+  | Follow;
+
+/** A child's choice to play near camp or another playing child (step 2.4). */
+export type Play = { kind: 'play'; utility: number } & Found;
+
+/** A child's choice to tag along behind its parent or guardian (step 2.4). */
+export type Follow = { kind: 'follow'; utility: number; guardian: number } & Found;
 
 /**
  * A choice to talk (step 2.2) with villager `partner`: walk to the tile beside it (the found
@@ -1264,7 +1295,10 @@ function weigh(
       note({ kind: option.id, utility: 0, searched: false, nowhere: false });
       continue;
     }
-    const maxCost = reachFor(option.ceiling, beat());
+    const childCap = isChild(world, villager)
+      ? DATA.balance.family.childReachTiles
+      : Number.POSITIVE_INFINITY;
+    const maxCost = Math.min(reachFor(option.ceiling, beat()), childCap);
     // What it has to beat, before this option changes the best.
     const bound = beat();
     const vainFar = vainIfFar();
@@ -1344,7 +1378,126 @@ function weigh(
   } else {
     best = roam(world, villager, roaming, best, beat(), note) ?? best;
   }
+  // Children (3–7, step 2.4): play near camp or follow their parent/guardian. Drawn only for
+  // children so adults' `minds` RNG stream stays untouched.
+  if (isChild(world, villager)) {
+    const playing = score('play');
+    const following = score('follow');
+    if (current === 'play') {
+      note({ kind: 'play', utility: bar, searched: false, nowhere: false });
+    } else {
+      best = childPlay(world, villager, playing, best, beat(), note) ?? best;
+    }
+    if (current === 'follow') {
+      note({ kind: 'follow', utility: bar, searched: false, nowhere: false });
+    } else {
+      best = childFollow(world, villager, following, best, beat(), note) ?? best;
+    }
+  }
   return best;
+}
+
+/**
+ * A child's play (step 2.4): pick a free tile near camp (or near another playing child), walk
+ * there and play; not at night or in freezing weather away from the fire.
+ */
+function childPlay(
+  world: World,
+  villager: Villager,
+  ceiling: number,
+  best: Choice,
+  beat: number,
+  note: (entry: Omit<Considered, 'current'>) => void,
+): Play | null {
+  if (ceiling <= beat) {
+    note({ kind: 'play', utility: ceiling, searched: false, nowhere: false });
+    return null;
+  }
+  if (hearthOf(world) && isEveningOrNight(world.tick)) {
+    note({ kind: 'play', utility: 0, searched: false, nowhere: false });
+    return null;
+  }
+  const { map, objects, camp } = world;
+  const rng = world.rng.minds;
+  const playmate = world.villagers.list.find(
+    (other) => other !== villager && other.action.kind === 'play' && isChild(world, other),
+  );
+  const center = playmate ? { x: playmate.x, y: playmate.y } : { x: camp.x, y: camp.y };
+  const radius = playmate ? 2 : 4;
+  let target: Tile | null = null;
+  for (let tries = 0; tries < 8; tries++) {
+    const x = center.x + intRange(rng, -radius, radius);
+    const y = center.y + intRange(rng, -radius, radius);
+    if (!inside(map, x, y)) continue;
+    if (x === camp.x && y === camp.y) continue;
+    if (tileSpeed(map, objects, x, y) <= 0) continue;
+    if (objectAt(map, objects, x, y) !== undefined) continue;
+    if (isTaken(world, x, y, villager) || isGoalOfAnother(world, { x, y }, villager)) continue;
+    target = { x, y };
+    break;
+  }
+  if (!target) {
+    note({ kind: 'play', utility: 0, searched: true, nowhere: true });
+    return null;
+  }
+  const result = findPath(map, objects, { x: villager.x, y: villager.y }, target, {
+    avoid: (x, y) => isTaken(world, x, y, villager),
+  });
+  if (!result.ok) {
+    note({ kind: 'play', utility: 0, searched: true, nowhere: true });
+    return null;
+  }
+  const utility = ceiling * availability(result.cost);
+  note({ kind: 'play', utility, searched: true, nowhere: false });
+  if (utility <= best.utility) return null;
+  return {
+    kind: 'play',
+    utility,
+    source: { kind: 'spot', x: target.x, y: target.y },
+    goal: target,
+    path: result.path,
+    cost: result.cost,
+  };
+}
+
+/**
+ * A child following its parent or guardian (step 2.4): walks to a free tile within
+ * `family.childFollowTiles` of the guardian when they are awake and within reach.
+ */
+function childFollow(
+  world: World,
+  villager: Villager,
+  ceiling: number,
+  best: Choice,
+  beat: number,
+  note: (entry: Omit<Considered, 'current'>) => void,
+): Follow | null {
+  if (ceiling <= beat) {
+    note({ kind: 'follow', utility: ceiling, searched: false, nowhere: false });
+    return null;
+  }
+  const guardian = guardianOf(world, villager);
+  if (!guardian || guardian.action.kind === 'sleep') {
+    note({ kind: 'follow', utility: 0, searched: false, nowhere: true });
+    return null;
+  }
+  const maxDist = DATA.balance.family.childFollowTiles;
+  const dist = Math.max(Math.abs(guardian.x - villager.x), Math.abs(guardian.y - villager.y));
+  // Already tagging right behind the guardian — no need to start a new follow walk.
+  if (dist <= maxDist) {
+    note({ kind: 'follow', utility: 0, searched: false, nowhere: false });
+    return null;
+  }
+  const maxCost = Math.min(
+    reachFor(ceiling, beat),
+    DATA.balance.family.childReachTiles,
+    coldReach(world, villager),
+  );
+  const found = searchBeside(world, villager, guardian, maxCost);
+  const utility = found ? ceiling * availability(found.cost) : 0;
+  note({ kind: 'follow', utility, searched: true, nowhere: found === null });
+  if (!found || utility <= best.utility) return null;
+  return { kind: 'follow', utility, guardian: guardian.id, ...found };
 }
 
 /**
@@ -1780,7 +1933,10 @@ function haul(
   }
   // Work that would last into the evening is worth less (step 1.9): if that is too little to win,
   // only work done by the evening is worth looking for — a shorter search.
-  let maxCost = reachFor(ceiling, beat);
+  let maxCost = Math.min(
+    reachFor(ceiling, beat),
+    isChild(world, villager) ? DATA.balance.family.childErrandTiles : Number.POSITIVE_INFINITY,
+  );
   if (hearthOf(world) && ceiling * DATA.balance.fire.eveningWork <= beat) {
     maxCost = Math.min(
       maxCost,

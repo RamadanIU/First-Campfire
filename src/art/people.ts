@@ -1109,3 +1109,144 @@ export function personAnimations(parts: PersonParts): Record<string, AnimationDe
     ...actionAnimations(parts),
   };
 }
+
+// ---- Life-stage proportions (step 2.4, GDD §4.3): child, teen, elder from the same parts. ----
+
+export type SpriteStage = 'child' | 'teen' | 'elder';
+
+/** Row & column resampling maps (16×24 → feet stay on row 23, eyes & outlines preserved). */
+const STAGE_MAP: Readonly<
+  Record<
+    SpriteStage,
+    {
+      readonly rows: readonly number[];
+      readonly cols: readonly number[];
+      readonly shiftHead: boolean;
+    }
+  >
+> = {
+  // Child (3–7): 15 px tall (9 px empty on top), 12 px wide — compact body, large head.
+  child: {
+    rows: [0, 2, 4, 5, 6, 7, 8, 10, 11, 13, 15, 17, 18, 21, 23],
+    cols: [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14],
+    shiftHead: false,
+  },
+  // Teen (8–14): 19 px tall (5 px empty on top), 14 px wide — leaner and shorter than an adult.
+  teen: {
+    rows: [0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 14, 16, 17, 18, 19, 21, 22, 23],
+    cols: [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15],
+    shiftHead: false,
+  },
+  // Elder (50+): 22 px tall, slightly stooped (head 2 px lower, 1 px forward in profile).
+  elder: {
+    rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+    cols: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    shiftHead: true,
+  },
+};
+
+function resampleFrame(frame: string, stage: SpriteStage, dir: Direction): string {
+  const src = frame
+    .trim()
+    .split('\n')
+    .map((r) => r.trim());
+  const { rows, cols, shiftHead } = STAGE_MAP[stage];
+  const padTop = H - rows.length;
+  const padLeft = Math.floor((W - cols.length) / 2);
+  const padRight = W - cols.length - padLeft;
+  const empty = '.'.repeat(W);
+  const out: string[] = [];
+  for (let i = 0; i < padTop; i++) out.push(empty);
+  for (let ri = 0; ri < rows.length; ri++) {
+    const sy = rows[ri]!;
+    const row = src[sy] ?? empty;
+    let line = '.'.repeat(padLeft);
+    for (const sx of cols) line += row[sx] ?? '.';
+    line += '.'.repeat(padRight);
+    // Elder stoop in profile: shift the head rows 1 px forward.
+    if (shiftHead && sy <= 9 && (dir === 'e' || dir === 'w')) {
+      line = dir === 'e' ? `.${line.slice(0, W - 1)}` : `${line.slice(1)}.`;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
+/** Shift a frame upward by `dy` pixels (for a child's joyful play hop). */
+function liftFrame(frame: string, dy: number): string {
+  if (dy <= 0) return frame;
+  const rows = frame.trim().split('\n');
+  const empty = '.'.repeat(W);
+  return [...rows.slice(dy), ...Array.from({ length: dy }, () => empty)].join('\n');
+}
+
+/** Draw a wooden walking staff (`t`/`T` = bark.1/bark.2) beside an elder on idle/walk frames. */
+function addStaff(frame: string, dir: Direction): string {
+  const rows = frame
+    .trim()
+    .split('\n')
+    .map((r) => [...r]);
+  const col = dir === 'w' ? 2 : 13;
+  for (let y = 11; y <= 23; y++) {
+    const row = rows[y];
+    if (!row) continue;
+    if (row[col] === '.') row[col] = y % 2 === 0 ? 'T' : 't';
+  }
+  return rows.map((r) => r.join('')).join('\n');
+}
+
+function directionOfAnim(name: string): Direction {
+  const suffix = name.slice(-1);
+  if (suffix === 'n' || suffix === 'e' || suffix === 'w') return suffix;
+  return 's';
+}
+
+/**
+ * Build every animation of a person for a non-adult life stage (child 3–7, teen 8–14, elder 50+)
+ * from the same `PersonParts` (ADR-033, step 2.4). Children also get `play_s/n/e/w`.
+ */
+export function stageAnimations(
+  parts: PersonParts,
+  stage: SpriteStage,
+): Record<string, AnimationDef> {
+  const base = personAnimations(parts);
+  const result: Record<string, AnimationDef> = {};
+  for (const [name, anim] of Object.entries(base)) {
+    const dir = directionOfAnim(name);
+    const withStaff = stage === 'elder' && (name.startsWith('idle_') || name.startsWith('walk_'));
+    const frames = anim.frames.map((frame) => {
+      const scaled = resampleFrame(frame, stage, dir);
+      return withStaff ? addStaff(scaled, dir) : scaled;
+    });
+    result[name] = { ...anim, frames };
+  }
+  if (stage === 'child') {
+    for (const dir of DIRECTIONS) {
+      const stand = result[`idle_${dir}`]!.frames[0]!;
+      const armsUp = result[`hold_${dir}`]!.frames[0]!;
+      result[`play_${dir}`] = {
+        frameMs: 140,
+        frames: [stand, liftFrame(armsUp, 1), liftFrame(armsUp, 2), liftFrame(stand, 1)],
+      };
+    }
+  }
+  return result;
+}
+
+/** Keep only legend entries that appear in at least one frame of `animations`. */
+export function usedLegend<T extends string>(
+  legend: Readonly<Record<string, T>>,
+  animations: Readonly<Record<string, AnimationDef>>,
+): Record<string, T> {
+  const seen = new Set<string>();
+  for (const anim of Object.values(animations)) {
+    for (const frame of anim.frames) {
+      for (const ch of frame) seen.add(ch);
+    }
+  }
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(legend)) {
+    if (seen.has(k)) out[k] = v;
+  }
+  return out;
+}

@@ -207,6 +207,8 @@ const STEPS_OF: Record<Activity, readonly string[]> = {
   store: ['walk:pick', 'pick', 'walk:carry', 'put_down'],
   talk: ['walk:talk', 'await', 'talk'],
   roam: ['walk:roam', 'gaze'],
+  play: ['walk:play', 'play'],
+  follow: ['walk:follow'],
   order: ['walk:order'],
 };
 

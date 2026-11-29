@@ -17,7 +17,7 @@ import { defineSprite } from '../sprite.ts';
  * four hair colours are ramp swaps (`variants`; the game combines them freely).
  */
 
-const parts: PersonParts = {
+export const parts: PersonParts = {
   headS: `
     ......oooo......
     ....ooJJjjoo....

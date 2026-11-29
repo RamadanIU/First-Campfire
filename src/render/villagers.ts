@@ -38,7 +38,7 @@
 import type { PaletteSwap } from '../art/palette.ts';
 import { WALK_FRAMES, walkBob } from '../art/people.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
-import { showsPregnancy } from '../sim/family.ts';
+import { showsPregnancy, stageOf } from '../sim/family.ts';
 import { isShivering } from '../sim/needs.ts';
 import { isSpeaking } from '../sim/social.ts';
 import type { Villager, VillagerAction } from '../sim/villagers.ts';
@@ -76,6 +76,12 @@ export type VillagerSprite =
   | 'man'
   | 'woman'
   | 'woman_pregnant'
+  | 'boy'
+  | 'girl'
+  | 'teen_boy'
+  | 'teen_girl'
+  | 'elder_man'
+  | 'elder_woman'
   | 'man_asleep'
   | 'woman_asleep'
   | 'infant';
@@ -125,12 +131,17 @@ export function spriteOf(villager: Villager): 'man' | 'woman' {
 }
 
 /** The palette swap for the villager's skin and hair (none for the sprite's own colours). */
-export function swapOf(villager: Villager): PaletteSwap {
+export function swapOf(villager: Villager, tick?: number): PaletteSwap {
   const swap: Record<string, string> = {};
   const skin = SKIN_RAMPS[villager.skin] ?? SKIN_RAMPS[0];
   const hair = HAIR_RAMPS[villager.hair] ?? HAIR_RAMPS[0];
   if (skin !== SKIN_RAMPS[0]) swap[SKIN_RAMPS[0]] = skin;
-  if (hair !== HAIR_RAMPS[0]) swap[HAIR_RAMPS[0]] = hair;
+  if (tick !== undefined && stageOf(villager, tick) === 'elder') {
+    // Elders (50+, GDD §4.3) have grey/silver hair (the `bone` ramp).
+    swap[HAIR_RAMPS[0]] = 'bone';
+  } else if (hair !== HAIR_RAMPS[0]) {
+    swap[HAIR_RAMPS[0]] = hair;
+  }
   return swap;
 }
 
@@ -163,6 +174,7 @@ export const ACTION_ANIMATION = {
   kindle: 'kindle',
   stoke: 'stoke',
   sit: 'sit',
+  play: 'play',
 } as const satisfies Partial<Record<VillagerAction['kind'], string>>;
 
 /** Poses low to the ground: the load is at the hands, not overhead; the head is lower. */
@@ -219,8 +231,21 @@ export function animationOf(
  * The sprite of an awake villager: a woman whose pregnancy shows (step 2.3) — rounded.
  */
 export function bodyOf(villager: Villager, tick: number): VillagerSprite {
+  const stage = stageOf(villager, tick);
+  if (stage === 'child') return villager.sex === 'male' ? 'boy' : 'girl';
+  if (stage === 'teen') return villager.sex === 'male' ? 'teen_boy' : 'teen_girl';
+  if (stage === 'elder') return villager.sex === 'male' ? 'elder_man' : 'elder_woman';
   if (villager.sex === 'female' && showsPregnancy(villager, tick)) return 'woman_pregnant';
   return spriteOf(villager);
+}
+
+/** Standing head height above feet by life stage (for thought bubbles). */
+function stageTop(villager: Villager, tick: number): number {
+  const stage = stageOf(villager, tick);
+  if (stage === 'child') return 16;
+  if (stage === 'teen') return 20;
+  if (stage === 'elder') return 22;
+  return STANDING_TOP;
 }
 
 /**
@@ -292,20 +317,24 @@ export function villagerPose(
   }
   const pose = asleep ? 'idle' : animationOf(villager, walking, load !== null, tick);
   const loaded = load !== null && !asleep && !SQUATTING.has(pose);
+  const body = bodyOf(villager, tick);
+  const safePose = pose === 'play' && body !== 'boy' && body !== 'girl' ? 'idle' : pose;
+  const standTop = stageTop(villager, tick);
+  const poseTop = TOP[safePose] !== undefined ? Math.min(TOP[safePose]!, standTop) : standTop;
   return {
     id: villager.id,
-    sprite: asleep ? `${spriteOf(villager)}_asleep` : bodyOf(villager, tick),
-    swap: swapOf(villager),
+    sprite: asleep ? `${spriteOf(villager)}_asleep` : body,
+    swap: swapOf(villager, tick),
     x: feetX,
     y: feetY,
-    animation: asleep ? 'idle' : `${pose}_${villager.facing}`,
+    animation: asleep ? 'idle' : `${safePose}_${villager.facing}`,
     frame,
     phase: (villager.id * 617) % 1600,
     depth: feetY + DEPTH_AHEAD,
     walking,
     asleep,
-    top: asleep ? 0 : Math.max(TOP[pose] ?? STANDING_TOP, loaded ? LOAD_TOP - load.y : 0),
+    top: asleep ? 0 : Math.max(poseTop, loaded ? LOAD_TOP - load.y : 0),
     load: loaded ? { sprite: load.sprite, x: feetX, y: feetY + load.y + bob } : null,
-    sling: infant ? slingOf(infant, pose, villager.facing, asleep, feetX, feetY, bob) : null,
+    sling: infant ? slingOf(infant, safePose, villager.facing, asleep, feetX, feetY, bob) : null,
   };
 }

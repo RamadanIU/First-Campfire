@@ -147,6 +147,8 @@ function together(a: Villager, b: Villager): boolean {
   if (Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > near) return false;
   if (a.action.kind === 'talk' && b.action.kind === 'talk') return false;
   if (isSeated(a) && isSeated(b)) return true;
+  if (a.action.kind === 'play' && b.action.kind === 'play') return true;
+  if (a.plan.activity === 'follow' || b.plan.activity === 'follow') return true;
   return WORK.has(a.plan.activity) && WORK.has(b.plan.activity);
 }
 
@@ -164,10 +166,18 @@ function soulTick(villager: Villager): void {
   const { fireFillDays, roamFillDays } = DATA.balance.leisure;
   const leisure = isSeated(villager)
     ? fillPerTick(fireFillDays)
-    : villager.plan.activity === 'roam'
-      ? fillPerTick(roamFillDays)
-      : 0;
+    : villager.action.kind === 'play'
+      ? fillPerTick(DATA.balance.family.childPlayFillDays)
+      : villager.plan.activity === 'roam'
+        ? fillPerTick(roamFillDays)
+        : 0;
   needs.leisure = Math.min(FULL, needs.leisure + leisure);
+  if (villager.action.kind === 'play' || villager.plan.activity === 'follow') {
+    needs.social = Math.min(
+      FULL,
+      needs.social + fillPerTick(DATA.balance.social.talkFillDays) * 0.5,
+    );
+  }
 }
 
 /**
