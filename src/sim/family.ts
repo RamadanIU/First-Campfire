@@ -37,7 +37,7 @@ import type { Option } from './minds.ts';
 import { pickName } from './names.ts';
 import { FULL } from './needs.ts';
 import { hasFood } from './objects.ts';
-import { ageOf, type Profile } from './profile.ts';
+import { ageOf, isKin, type Profile } from './profile.ts';
 import { chance } from './rng.ts';
 import { relationOf } from './social.ts';
 import {
@@ -52,9 +52,54 @@ import {
 } from './villagers.ts';
 import type { System, World } from './world.ts';
 
+/** Life stages by GDD §4.3 (step 2.4): infant 0–2, child 3–7, teen 8–14, adult 15–49, elder 50+. */
+export const LIFE_STAGES = ['infant', 'child', 'teen', 'adult', 'elder'] as const;
+export type LifeStage = (typeof LIFE_STAGES)[number];
+
+/** Which life stage `villager` is in at `tick` (GDD §4.3). */
+export function stageOf(villager: Pick<Villager, 'born'>, tick: number): LifeStage {
+  const years = ageOf(villager, tick);
+  const { childAge, teenAge, adultAge, elderAge } = DATA.balance.life;
+  if (years < childAge) return 'infant';
+  if (years < teenAge) return 'child';
+  if (years < adultAge) return 'teen';
+  if (years < elderAge) return 'adult';
+  return 'elder';
+}
+
 /** Is the villager grown up (`life.adultAge`) at the world's tick? */
 export function isAdult(world: World, villager: Villager): boolean {
   return ageOf(villager, world.tick) >= DATA.balance.life.adultAge;
+}
+
+/** Is the villager a child (3–7 years, GDD §4.3)? */
+export function isChild(world: World, villager: Villager): boolean {
+  return stageOf(villager, world.tick) === 'child';
+}
+
+/** Is the villager a teenager (8–14 years, GDD §4.3)? */
+export function isTeen(world: World, villager: Villager): boolean {
+  return stageOf(villager, world.tick) === 'teen';
+}
+
+/** Is the villager an elder (50+ years, GDD §4.3)? */
+export function isElder(world: World, villager: Villager): boolean {
+  return stageOf(villager, world.tick) === 'elder';
+}
+
+/** Can a child take on small errands (GDD §4.3: from 5 years — twigs near camp)? */
+export function canDoErrands(world: World, villager: Villager): boolean {
+  return isChild(world, villager) && ageOf(villager, world.tick) >= DATA.balance.family.errandAge;
+}
+
+/**
+ * Ration share of `villager` at `tick` relative to an adult (GDD §13.2, step 2.4):
+ * infant — `family.nursingRations` (0.5), child — 0.5, teen & elder — 0.75, adult — 1.
+ */
+export function rationOf(villager: Pick<Villager, 'born'>, tick: number): number {
+  const stage = stageOf(villager, tick);
+  if (stage === 'infant') return DATA.balance.family.nursingRations;
+  return DATA.balance.life.rations[stage];
 }
 
 /** Is it free to unite: no spouse, or the spouse is dead (a widow, a widower)? */
@@ -131,11 +176,11 @@ export function foodPerMouth(world: World): number {
   return mouths > 0 ? food / mouths : 0;
 }
 
-/** Mouths to feed: a grown-up — one, an infant in arms — `family.nursingRations` of one. */
+/** Mouths to feed by age rations (GDD §13.2, step 2.4). */
 export function mouthsOf(world: World): number {
   let mouths = 0;
   for (const villager of world.villagers.list) {
-    mouths += isCarried(villager) ? DATA.balance.family.nursingRations : 1;
+    mouths += rationOf(villager, world.tick);
   }
   return mouths;
 }
@@ -283,33 +328,70 @@ export function isCarrying(world: World, villager: Villager): boolean {
 
 /** Heavy work: carrying branches to the pile, food to the store. */
 const HEAVY: ReadonlySet<Option> = new Set(['haul', 'store']);
+/** Adult camp tasks children 3–7 never take on (fire, storing, scouting). */
+const ADULT_WORK: ReadonlySet<Option> = new Set(['store', 'kindle', 'stoke', 'scout']);
 
 /**
- * The family's factor of an activity's utility (./minds.ts): one near her term does no heavy work
- * (0). Else 1 — one carrying an infant wants to work as much, but works at half (`handsOf`,
- * `workTicks`).
+ * Work efficiency of `villager` (0…1, step 2.4, GDD §4.3):
+ * - infant or child < errandAge: 0;
+ * - child 5–7: `family.childWork`;
+ * - teen 8–14: linearly from `teenWork.min` (30 %) to `teenWork.max` (60 %);
+ * - adult: 1; elder: `family.elderWork`;
+ * - carrying an infant multiplies by `family.carrierWork` (50 %).
  */
-export function workFactor(world: World, villager: Villager, activity: Option): number {
-  return HEAVY.has(activity) && isNearTerm(villager, world.tick) ? 0 : 1;
+export function workEfficiency(world: World, villager: Villager): number {
+  const stage = stageOf(villager, world.tick);
+  const { family, life } = DATA.balance;
+  let eff = 1;
+  if (stage === 'infant') return 0;
+  if (stage === 'child') {
+    eff = ageOf(villager, world.tick) >= family.errandAge ? family.childWork : 0;
+  } else if (stage === 'teen') {
+    const span = Math.max(1, life.adultAge - 1 - life.teenAge);
+    const t = Math.min(1, Math.max(0, (ageOf(villager, world.tick) - life.teenAge) / span));
+    eff = family.teenWork.min + t * (family.teenWork.max - family.teenWork.min);
+  } else if (stage === 'elder') {
+    eff = family.elderWork;
+  }
+  if (isCarrying(world, villager)) eff *= family.carrierWork;
+  return eff;
 }
 
 /**
- * How much of `resource` the villager's hands hold (step 2.3): a whole stack (data/resources.json),
- * with an infant in the sling — `family.carrierWork` of it (at least one): one arm is for the child.
+ * The family's and age's factor of an activity's utility (./minds.ts):
+ * - near term: no heavy work;
+ * - child 3–7: no adult camp tasks (`store`, `kindle`, `stoke`, `scout`), no solo `roam`, and
+ *   `haul` only from `errandAge` (5 years) onwards;
+ * - `play` and `follow` are for children 3–7 only (their utility is already 0 for others).
+ */
+export function workFactor(world: World, villager: Villager, activity: Option): number {
+  if (HEAVY.has(activity) && isNearTerm(villager, world.tick)) return 0;
+  if (isChild(world, villager)) {
+    if (ADULT_WORK.has(activity) || activity === 'roam') return 0;
+    if (activity === 'haul' && !canDoErrands(world, villager)) return 0;
+  }
+  return 1;
+}
+
+/**
+ * How much of `resource` the villager's hands hold (steps 2.3–2.4): scaled by `workEfficiency`
+ * (at least 1 when allowed to work).
  */
 export function handsOf(world: World, villager: Villager, resource: string): number {
   const stack = DATA.resources.get(resource).stack;
-  if (!isCarrying(world, villager)) return stack;
-  return Math.max(1, Math.floor(stack * DATA.balance.family.carrierWork));
+  const eff = workEfficiency(world, villager);
+  if (eff >= 1) return stack;
+  return Math.max(1, Math.floor(stack * Math.max(eff, 0.1)));
 }
 
 /**
- * How long work that takes `ticks` takes the villager (step 2.3): with an infant in the sling —
- * `1 / family.carrierWork` times longer (GDD §4.3: «мать работает на 50 %»).
+ * How long work that takes `ticks` takes the villager (steps 2.3–2.4): divided by `workEfficiency`
+ * (GDD §4.3: carrier 50 %, teen 30–60 %, child slower).
  */
 export function workTicks(world: World, villager: Villager, ticks: number): number {
-  if (!isCarrying(world, villager)) return ticks;
-  return Math.ceil(ticks / DATA.balance.family.carrierWork);
+  const eff = workEfficiency(world, villager);
+  if (eff >= 1) return ticks;
+  return Math.ceil(ticks / Math.max(eff, 0.1));
 }
 
 /** Names worn by the living. */
@@ -336,17 +418,36 @@ function canCarry(world: World, villager: Villager | undefined): villager is Vil
   return villager !== undefined && !isCarried(villager) && isAdult(world, villager);
 }
 
+/** Are `a` and `b` siblings (sharing a known mother or father)? */
+function areSiblings(a: Villager, b: Villager): boolean {
+  return (
+    a.id !== b.id &&
+    ((a.mother !== null && a.mother === b.mother) || (a.father !== null && a.father === b.father))
+  );
+}
+
 /**
- * Give an infant whose carrier is gone (or none) to the mother, the father, else to any adult (the
- * lowest id); none left — it lies alone (carrier null).
+ * Who cares for `child` (step 2.4, GDD §4.7: parents, else kin — older sibling or relative — else
+ * any living adult of the community). Undefined if no living adult exists.
+ */
+export function guardianOf(world: World, child: Villager): Villager | undefined {
+  const mother = child.mother === null ? undefined : findVillager(world, child.mother);
+  if (canCarry(world, mother)) return mother;
+  const father = child.father === null ? undefined : findVillager(world, child.father);
+  if (canCarry(world, father)) return father;
+  const kin = world.villagers.list.find(
+    (v) => canCarry(world, v) && (isKin(v, child.id) || areSiblings(v, child)),
+  );
+  if (kin) return kin;
+  return world.villagers.list.find((v) => canCarry(world, v));
+}
+
+/**
+ * Give an infant whose carrier is gone (or none) to its guardian (mother, father, adult kin, else
+ * any adult of the community); none left — it lies alone (carrier null).
  */
 function adopt(world: World, infant: Villager): void {
-  const mother = infant.mother === null ? undefined : findVillager(world, infant.mother);
-  const father = infant.father === null ? undefined : findVillager(world, infant.father);
-  const carrier =
-    [mother, father].find((v) => canCarry(world, v)) ??
-    world.villagers.list.find((v) => canCarry(world, v));
-  infant.carrier = carrier?.id ?? null;
+  infant.carrier = guardianOf(world, infant)?.id ?? null;
 }
 
 /**
@@ -465,17 +566,116 @@ function carry(world: World): void {
 }
 
 /**
- * The system: at the start of a season — conceptions; births when a pregnancy has lasted its
- * time; infants kept with their carriers. Runs after the villagers act and social life.
+ * Deterministic `x^n` for integer `n >= 0` using only multiplication (ADR-009: no `Math.pow`).
+ */
+function powInt(base: number, exp: number): number {
+  let result = 1;
+  let b = base;
+  let e = exp;
+  while (e > 0) {
+    if ((e & 1) === 1) result *= b;
+    b *= b;
+    e >>= 1;
+  }
+  return result;
+}
+
+/**
+ * Per-season childhood mortality probability (0…1) that yields cumulative mortality `childDeath` %
+ * over `childDeathAge` years (`4 * childDeathAge` seasons), weakened by the charm of the first
+ * generations (GDD §4.8: 30 % before age 5; GDD §2.5: ×0.5 while pop < 12).
+ * Computed with Newton's method for `x^n = 1 - P` using exact arithmetic only (ADR-009).
+ */
+export function childDeathSeasonChance(world: World): number {
+  const { childDeath, childDeathAge, charm, charmPopulation } = DATA.balance.family;
+  if (childDeath <= 0 || childDeathAge <= 0) return 0;
+  const charmed = world.villagers.list.length < charmPopulation;
+  const cumulative = Math.min(0.99, (childDeath / 100) * (charmed ? charm : 1));
+  const seasons = childDeathAge * 4;
+  const target = 1 - cumulative;
+  let x = 1 - cumulative / seasons;
+  for (let i = 0; i < 6; i++) {
+    const xn1 = powInt(x, seasons - 1);
+    const xn = xn1 * x;
+    x -= (xn - target) / (seasons * xn1);
+  }
+  return Math.max(0, Math.min(1, 1 - x));
+}
+
+/**
+ * Start of a season: childhood mortality for children under `childDeathAge` born in the world
+ * (GDD §4.8, §2.5, §15.1 — restrained cause `childhood`).
+ */
+function childhoodMortality(world: World): void {
+  const rng = world.rng.growth;
+  const maxAge = DATA.balance.family.childDeathAge;
+  for (const child of [...world.villagers.list]) {
+    if (child.born < 0) continue;
+    const age = ageOf(child, world.tick);
+    if (age >= maxAge) continue;
+    // Skip newborns born on this exact tick (they already survived childbirth).
+    if (child.born === world.tick) continue;
+    const p = childDeathSeasonChance(world);
+    if (!chance(rng, p)) continue;
+    const birthEvent = world.events.list.findLast(
+      (e) => e.type === 'villager_born' && e.villager === child.id,
+    );
+    const cause: Cause = birthEvent
+      ? { kind: 'event', event: birthEvent.id }
+      : { kind: 'rule', rule: 'calendar' };
+    killVillager(world, child, 'childhood', cause);
+  }
+}
+
+/**
+ * Parents and guardians feed and care for children (3–7 years, step 2.4): when a child's satiety
+ * falls below `family.childFeedPoints`, a fed guardian shares food (at the child's half-ration
+ * cost), and likewise keeps the child from severe thirst. Children never starve while their
+ * parents or community guardians are fed.
+ */
+function careForChildren(world: World): void {
+  const { childFeedPoints, childFeedPortion, childFeedMinGuardian } = DATA.balance.family;
+  for (const child of world.villagers.list) {
+    if (!isChild(world, child)) continue;
+    if (child.needs.food >= childFeedPoints && child.needs.water >= childFeedPoints) continue;
+    const guardian = guardianOf(world, child);
+    if (!guardian) continue;
+    if (child.needs.food < childFeedPoints && guardian.needs.food >= childFeedMinGuardian) {
+      const share = Math.min(childFeedPortion, FULL - child.needs.food);
+      const cost = share * rationOf(child, world.tick);
+      if (guardian.needs.food - cost >= childFeedMinGuardian * 0.5) {
+        child.needs.food = Math.min(FULL, child.needs.food + share);
+        guardian.needs.food = Math.max(0, guardian.needs.food - cost);
+      }
+    }
+    if (child.needs.water < childFeedPoints && guardian.needs.water >= childFeedMinGuardian) {
+      const share = Math.min(childFeedPortion, FULL - child.needs.water);
+      const cost = share * 0.5;
+      if (guardian.needs.water - cost >= childFeedMinGuardian * 0.5) {
+        child.needs.water = Math.min(FULL, child.needs.water + share);
+        guardian.needs.water = Math.max(0, guardian.needs.water - cost);
+      }
+    }
+  }
+}
+
+/**
+ * The system: at the start of a season — childhood mortality and conceptions; births when a
+ * pregnancy has lasted its time; infants kept with their carriers; guardians care for children.
+ * Runs after the villagers act and social life.
  */
 export const familySystem: System = {
   id: 'family',
   step(world) {
-    if (world.tick % TICKS_PER_SEASON === 0) conceptions(world);
+    if (world.tick % TICKS_PER_SEASON === 0) {
+      childhoodMortality(world);
+      conceptions(world);
+    }
     const due = pregnancyTicks();
     for (const woman of [...world.villagers.list]) {
       if (woman.pregnancy && world.tick - woman.pregnancy.since >= due) giveBirth(world, woman);
     }
     carry(world);
+    careForChildren(world);
   },
 };

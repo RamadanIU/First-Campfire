@@ -14,6 +14,7 @@
  */
 import { calendarAt, type Season, TIME } from './calendar.ts';
 import type { Cause } from './events.ts';
+import { stageOf } from './family.ts';
 import { countAll, inPile, inStore } from './items.ts';
 import type { Activity } from './minds.ts';
 import { cameFromOutside } from './profile.ts';
@@ -57,6 +58,7 @@ export const METRICS: readonly Metric[] = [
     // no need's.
     (e) =>
       e.reason !== 'childbirth' &&
+      e.reason !== 'childhood' &&
       e.foodReachable &&
       e.waterReachable &&
       (e.reason !== 'cold' || e.warmReachable),
@@ -226,6 +228,23 @@ export const METRICS: readonly Metric[] = [
       0,
     ),
   ),
+  // Step 2.4: growing up, childhood mortality, child play.
+  count(
+    'deaths_childhood',
+    'Умерли в детстве (до 5 лет)',
+    'villager_died',
+    (e) => e.reason === 'childhood',
+  ),
+  gauge('children_young', 'Детей 3–7 лет (на конец)', (world) =>
+    world.villagers.list.reduce((n, v) => n + (stageOf(v, world.tick) === 'child' ? 1 : 0), 0),
+  ),
+  gauge('teens', 'Подростков 8–14 лет (на конец)', (world) =>
+    world.villagers.list.reduce((n, v) => n + (stageOf(v, world.tick) === 'teen' ? 1 : 0), 0),
+  ),
+  gauge('elders', 'Стариков 50+ лет (на конец)', (world) =>
+    world.villagers.list.reduce((n, v) => n + (stageOf(v, world.tick) === 'elder' ? 1 : 0), 0),
+  ),
+  share('time_play', 'Доля времени: из неё игры детей', (v) => v.plan.activity === 'play'),
 ];
 
 /** Work — what the villager does for the camp: wood, the fire, food for the store, scouting. */

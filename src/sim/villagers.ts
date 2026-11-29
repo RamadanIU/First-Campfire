@@ -55,7 +55,7 @@
 import { DATA } from '../data/index.ts';
 import { calendarAt } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
-import { handsOf, tryUnite, workTicks } from './family.ts';
+import { handsOf, isElder, tryUnite, workTicks } from './family.ts';
 import {
   feedFire,
   fireRoom,
@@ -149,7 +149,9 @@ export type WalkPurpose =
   | 'scout'
   | 'pick'
   | 'talk'
-  | 'roam';
+  | 'roam'
+  | 'play'
+  | 'follow';
 
 /**
  * What a walk leads to. A need is met (step 1.4) beside a bush with food — object `object` on
@@ -223,6 +225,8 @@ export type VillagerAction =
   | { kind: 'await'; with: number; until: number }
   /** At the end of a stroll (step 2.2) stands and looks around till tick `until`. */
   | { kind: 'gaze'; until: number }
+  /** A child (3–7, step 2.4) playing near camp or with another child till tick `until`. */
+  | { kind: 'play'; until: number }
   /**
    * An infant (step 2.3, GDD §4.3): carried in a sling by `carrier` (./family.ts) — it does not walk
    * or think; it is where its carrier is.
@@ -737,7 +741,8 @@ function stepTicks(world: World, villager: Villager): number {
   const { walkTicksPerTile, hungrySpeed } = DATA.balance.movement;
   const diagonal = villager.toX !== villager.x && villager.toY !== villager.y;
   const ground = tileSpeed(world.map, world.objects, villager.toX, villager.toY) || 1;
-  const speed = isTrudging(villager) ? ground * hungrySpeed : ground;
+  const elderMul = isElder(world, villager) ? DATA.balance.family.elderSpeed : 1;
+  const speed = (isTrudging(villager) ? ground * hungrySpeed : ground) * elderMul;
   return (walkTicksPerTile * (diagonal ? DIAGONAL : 1)) / speed;
 }
 
@@ -863,6 +868,12 @@ function startPlan(
     case 'roam':
       walkFor(world, villager, 'roam', choice);
       return;
+    case 'play':
+      walkFor(world, villager, 'play', choice);
+      return;
+    case 'follow':
+      walkFor(world, villager, 'follow', choice);
+      return;
     default:
       walkFor(world, villager, choice.kind, choice);
   }
@@ -945,6 +956,11 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
     case 'gaze': {
       const { min, max } = DATA.balance.leisure.gazeTicks;
       villager.action = { kind: 'gaze', until: world.tick + intRange(world.rng.social, min, max) };
+      return;
+    }
+    case 'play': {
+      const { min, max } = DATA.balance.family.childPlayTicks;
+      villager.action = { kind: 'play', until: world.tick + intRange(world.rng.social, min, max) };
       return;
     }
     case 'gather':
@@ -1548,6 +1564,9 @@ function decide(world: World, villager: Villager): boolean {
       awaiting(world, villager, action);
       break;
     case 'gaze':
+      if (world.tick >= action.until) nextStep(world, villager);
+      break;
+    case 'play':
       if (world.tick >= action.until) nextStep(world, villager);
       break;
     case 'walk':

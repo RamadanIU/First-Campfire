@@ -158,6 +158,7 @@ export function liveTick(
   health: number,
   asleep = false,
   felt: number = DATA.balance.needs.warmth.comfort,
+  foodFactor = 1,
 ): NeedsTick & { health: number } {
   const ranOut: Need[] = [];
   const empty: Need[] = [];
@@ -170,7 +171,7 @@ export function liveTick(
     const after =
       need === 'warmth'
         ? Math.min(FULL, Math.max(0, before + warmthPerTick(felt)))
-        : Math.max(0, before - fallPerTick(need));
+        : Math.max(0, before - fallPerTick(need) * (need === 'food' ? foodFactor : 1));
     needs[need] = after;
     if (after === 0) {
       empty.push(need);

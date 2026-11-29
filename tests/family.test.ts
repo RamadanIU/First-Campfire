@@ -369,7 +369,9 @@ describe('критерий: в прогонах первый ребёнок — 
       }
       // Nobody dies of want with the family (a death in childbirth may come — GDD §4.8).
       expect(
-        events(world, 'villager_died').filter((e) => e.reason !== 'childbirth'),
+        events(world, 'villager_died').filter(
+          (e) => e.reason !== 'childbirth' && e.reason !== 'childhood',
+        ),
         `мир ${seed}`,
       ).toEqual([]);
     }

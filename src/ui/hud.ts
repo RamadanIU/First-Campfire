@@ -25,6 +25,7 @@
  */
 import { DATA } from '../data/index.ts';
 import { calendarAt, type DayPhase } from '../sim/calendar.ts';
+import { stageOf } from '../sim/family.ts';
 import type { Decision } from '../sim/minds.ts';
 import type { Tile } from '../sim/path.ts';
 import { ageOf, cameFromOutside } from '../sim/profile.ts';
@@ -524,7 +525,8 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     }
     cardLiving.hidden = false;
     portrait.hidden = false;
-    const look = `${villager.id}:${villager.sex}:${villager.skin}:${villager.hair}`;
+    const stage = stageOf(villager, world.tick);
+    const look = `${villager.id}:${villager.sex}:${villager.skin}:${villager.hair}:${stage}`;
     if (look !== shownPortrait) {
       shownPortrait = look;
       const canvas = source.portrait(villager);
@@ -535,9 +537,13 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     const years = ageOf(villager, world.tick);
     // Step 2.3: a child — «девочка, меньше года»; a woman with child — said so.
     const who =
-      years < DATA.balance.life.adultAge
+      stage === 'infant' || stage === 'child'
         ? CARD.child(villager.sex, years)
-        : CARD.who(villager.sex, years);
+        : stage === 'teen'
+          ? CARD.teen(villager.sex, years)
+          : stage === 'elder'
+            ? CARD.elder(villager.sex, years)
+            : CARD.who(villager.sex, years);
     setText(cardWho, villager.pregnancy ? `${who} · ${CARD.expecting}` : who);
     setText(
       cardOrigin,

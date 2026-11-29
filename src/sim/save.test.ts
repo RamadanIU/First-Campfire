@@ -468,6 +468,11 @@ const CURRENT_SHAPE: string[] = [
   'rng.fireflies.c: number',
   'rng.fireflies.d: number',
   'rng.fireflies: object',
+  'rng.growth.a: number',
+  'rng.growth.b: number',
+  'rng.growth.c: number',
+  'rng.growth.d: number',
+  'rng.growth: object',
   'rng.items.a: number',
   'rng.items.b: number',
   'rng.items.c: number',
@@ -718,6 +723,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   12: 'a178a2746a5d3b29', // step 2.1: the profile — name, birth, kin, memories; names in events; «nearly died»
   13: 'a9011e1751db4eee', // step 2.2: company and leisure, relations and chemistry, talks, strolls
   14: '13b4441538fdd3c1', // step 2.3: unions, pregnancies, births, infants carried; the family stream
+  15: 'a4028ab79993a345', // step 2.4: growing up, child play/follow, childhood mortality; the growth stream
 };
 
 describe('форма мира и версия формата сохранения', () => {

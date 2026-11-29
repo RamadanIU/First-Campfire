@@ -54,7 +54,11 @@ describe('таблицы игры', () => {
   it('жизнь — из GDD §13.1', () => {
     expect(DATA.balance.life).toEqual({
       dayPercent: { work: 55, sleep: 30, leisure: 15 },
+      childAge: 3,
+      teenAge: 8,
       adultAge: 15,
+      elderAge: 50,
+      rations: { child: 0.5, teen: 0.75, adult: 1, elder: 0.75 },
       fertileAge: { from: 16, to: 45 },
       pregnancySeasons: 3,
       minYearsBetweenChildren: 2,

@@ -142,7 +142,9 @@ describe('критерий: запас еды на стоянке появляе
       for (let tick = 0; tick < 3 * TICKS_PER_YEAR; tick++) stepWorld(world);
       // No one dies of want (step 2.3: a mother may die in childbirth — GDD §4.8, 8 %).
       expect(
-        events(world, 'villager_died').filter((e) => e.reason !== 'childbirth'),
+        events(world, 'villager_died').filter(
+          (e) => e.reason !== 'childbirth' && e.reason !== 'childhood',
+        ),
         `мир ${seed}`,
       ).toEqual([]);
       expect(brokenRules(world), `мир ${seed}`).toEqual([]);
