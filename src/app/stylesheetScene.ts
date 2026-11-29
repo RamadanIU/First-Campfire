@@ -161,6 +161,33 @@ export const STILL: Placement[] = [
     phase: 500,
   },
   {
+    sprite: 'boy_asleep',
+    x: 428,
+    y: 120,
+    swap: { hair_brown: 'hair_red' },
+    phase: 150,
+  },
+  {
+    sprite: 'girl_asleep',
+    x: 454,
+    y: 126,
+    swap: { skin_light: 'skin_tan' },
+    phase: 350,
+  },
+  {
+    sprite: 'teen_boy_asleep',
+    x: 432,
+    y: 140,
+    phase: 550,
+  },
+  {
+    sprite: 'teen_girl_asleep',
+    x: 458,
+    y: 146,
+    swap: { hair_brown: 'hair_blond' },
+    phase: 750,
+  },
+  {
     sprite: 'elder_man',
     x: 460,
     y: 244,

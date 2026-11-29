@@ -55,7 +55,7 @@
 import { DATA } from '../data/index.ts';
 import { calendarAt } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
-import { handsOf, isElder, tryUnite, workTicks } from './family.ts';
+import { handsOf, hungryChildFor, isElder, tryUnite, workTicks } from './family.ts';
 import {
   feedFire,
   fireRoom,
@@ -71,6 +71,7 @@ import {
   isFood,
   isPileTile,
   lay,
+  pileHasRoom,
   pileSpot,
   type Stack,
   spoilsAt,
@@ -92,6 +93,7 @@ import {
   type PlanStep,
   reconsider,
   remember,
+  searchBeside,
   searchFireSide,
   searchLoose,
   searchPick,
@@ -151,7 +153,9 @@ export type WalkPurpose =
   | 'talk'
   | 'roam'
   | 'play'
-  | 'follow';
+  | 'follow'
+  | 'fetch_food'
+  | 'feed';
 
 /**
  * What a walk leads to. A need is met (step 1.4) beside a bush with food — object `object` on
@@ -227,6 +231,8 @@ export type VillagerAction =
   | { kind: 'gaze'; until: number }
   /** A child (3–7, step 2.4) playing near camp or with another child till tick `until`. */
   | { kind: 'play'; until: number }
+  /** Feeding a hungry child `child` in person from the carried food; next handful at `next`. */
+  | { kind: 'feed'; child: number; next: number }
   /**
    * An infant (step 2.3, GDD §4.3): carried in a sling by `carrier` (./family.ts) — it does not walk
    * or think; it is where its carrier is.
@@ -404,7 +410,8 @@ export function carries(plan: Plan): boolean {
     plan.activity === 'haul' ||
     plan.activity === 'kindle' ||
     plan.activity === 'stoke' ||
-    plan.activity === 'store'
+    plan.activity === 'store' ||
+    plan.activity === 'feed'
   );
 }
 
@@ -841,10 +848,12 @@ function startPlan(
       bed(world, villager);
       return;
     case 'haul':
+      if (villager.load && isFood(villager.load.resource)) dropLoad(world, villager);
       walkFor(world, villager, 'fetch', choice);
       return;
     case 'kindle':
     case 'stoke':
+      if (villager.load && villager.load.resource !== WOOD) dropLoad(world, villager);
       if (villager.load?.resource === WOOD) {
         // Wood in the hands already (it was carrying branches to the pile): straight to the fire.
         villager.plan.steps = [choice.kind];
@@ -858,6 +867,7 @@ function startPlan(
       walkFor(world, villager, 'sit', choice);
       return;
     case 'store':
+      if (villager.load && !isFood(villager.load.resource)) dropLoad(world, villager);
       walkFor(world, villager, 'pick', choice);
       return;
     case 'talk':
@@ -873,6 +883,18 @@ function startPlan(
       return;
     case 'follow':
       walkFor(world, villager, 'follow', choice);
+      return;
+    case 'feed':
+      if (villager.load && !isFood(villager.load.resource)) dropLoad(world, villager);
+      if (villager.load && isFood(villager.load.resource)) {
+        villager.plan.steps = ['feed'];
+        walkFor(world, villager, 'feed', choice);
+      } else if (choice.source.kind === 'bush') {
+        villager.plan.steps = ['pick', 'to_child', 'feed'];
+        walkFor(world, villager, 'fetch_food', choice);
+      } else {
+        walkFor(world, villager, 'fetch_food', choice);
+      }
       return;
     default:
       walkFor(world, villager, choice.kind, choice);
@@ -949,6 +971,13 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
     case 'to_fire':
       toFire(world, villager);
       return;
+    case 'to_child':
+      toChild(world, villager);
+      return;
+    case 'feed':
+      if (source) beginFeed(world, villager, source);
+      else fail(world, villager, 0);
+      return;
     case 'talk':
       if (source?.kind === 'villager') comeToTalk(world, villager, source.villager);
       else fail(world, villager, 0);
@@ -972,6 +1001,7 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
     case 'go':
     case 'fetch':
     case 'fetch_wood':
+    case 'fetch_food':
       // A walk is begun with its source (`startPlan`, `gather`); met here — the plan is broken.
       fail(world, villager, 0);
       return;
@@ -1077,8 +1107,11 @@ function begin(world: World, villager: Villager, source: Source): void {
   }
   villager.facing = facingOf(source.x - villager.x, source.y - villager.y);
   const { biteTicks, sipTicks } = DATA.balance.eating;
-  if (source.kind === 'bush' && villager.plan.activity === 'store') {
-    // Picking food into the hands to store it (step 1.11b).
+  if (
+    source.kind === 'bush' &&
+    (villager.plan.activity === 'store' || villager.plan.activity === 'feed')
+  ) {
+    // Picking food into the hands to store it (step 1.11b) or bring to a hungry child.
     villager.action = {
       kind: 'pick',
       bush: source.object,
@@ -1238,7 +1271,10 @@ function pick(world: World, villager: Villager, action: Extract<VillagerAction, 
   const ripe = bush !== undefined && hasFood(bush, calendarAt(world.tick).season);
   const load = villager.load;
   const room = load === null || load.resource === action.food;
-  const hands = handsOf(world, villager, action.food);
+  const hands =
+    villager.plan.activity === 'feed'
+      ? feedPortions(world, villager, action.food)
+      : handsOf(world, villager, action.food);
   const full = load !== null && load.count >= hands;
   if (bush && ripe && room && !full) {
     const taken = takeFood(bush, unit);
@@ -1352,10 +1388,139 @@ function take(world: World, villager: Villager, action: Extract<VillagerAction, 
   if (world.tick < action.until) return;
   const item = findItem(world, action.item);
   if (item && item.place === 'pile' && item.x === villager.x && item.y === villager.y) {
-    takeItem(world, villager, item, Math.max(1, Math.floor(fireRoom(world))));
+    const want =
+      villager.plan.activity === 'feed'
+        ? feedPortions(world, villager, item.resource)
+        : Math.max(1, Math.floor(fireRoom(world)));
+    takeItem(world, villager, item, want);
   }
   if (!villager.load) fail(world, villager, 0);
   else nextStep(world, villager);
+}
+
+/** How many food units (handfuls) to carry to satisfy the hungriest child (at least 1). */
+function feedPortions(world: World, villager: Villager, resource: string): number {
+  const child = hungryChildFor(world, villager, true);
+  const need = child ? FULL - child.needs.food : DATA.balance.family.childFeedPortion;
+  const perUnit = DATA.balance.eating.biteRations * satietyPerRation();
+  const wanted = Math.max(1, Math.ceil(need / perUnit));
+  return Math.min(wanted, handsOf(world, villager, resource));
+}
+
+/** Carry food in the hands to the hungry child; if no longer needed, return leftovers to the store. */
+function toChild(world: World, villager: Villager): void {
+  const load = villager.load;
+  if (!load || !isFood(load.resource)) {
+    fail(world, villager, 0);
+    return;
+  }
+  const child = hungryChildFor(world, villager, true);
+  const found = child ? searchBeside(world, villager, child) : null;
+  if (!found) {
+    if (pileHasRoom(world, load.resource)) {
+      villager.plan.steps = ['put_down'];
+      carry(world, villager);
+    } else {
+      fail(world, villager, 0);
+    }
+    return;
+  }
+  walkFor(world, villager, 'feed', found);
+}
+
+/** Beside the hungry child with food: face each other and start feeding bite by bite. */
+function beginFeed(world: World, villager: Villager, source: Source): void {
+  const load = villager.load;
+  if (source.kind !== 'villager' || !load || !isFood(load.resource)) {
+    fail(world, villager, 0);
+    return;
+  }
+  const child = findVillager(world, source.villager);
+  if (!child || isCarried(child) || isSated(child.needs.food, 'food')) {
+    if (pileHasRoom(world, load.resource)) {
+      villager.plan.steps = ['put_down'];
+      carry(world, villager);
+    } else {
+      fail(world, villager, 0);
+    }
+    return;
+  }
+  const dist = Math.max(Math.abs(child.x - villager.x), Math.abs(child.y - villager.y));
+  if (dist > 2) {
+    villager.plan.steps.unshift('feed');
+    const found = searchBeside(world, villager, child);
+    if (found) walkFor(world, villager, 'feed', found);
+    else fail(world, villager, 0);
+    return;
+  }
+  const dx = child.x - villager.x;
+  const dy = child.y - villager.y;
+  if (dx !== 0 || dy !== 0) villager.facing = facingOf(dx, dy);
+  const { biteTicks } = DATA.balance.eating;
+  if (!isStepping(child)) {
+    if (dx !== 0 || dy !== 0) child.facing = facingOf(-dx, -dy);
+    if (
+      child.action.kind === 'idle' ||
+      child.action.kind === 'play' ||
+      child.action.kind === 'gaze'
+    ) {
+      child.action.until = Math.max(child.action.until, world.tick + biteTicks + 1);
+    }
+  }
+  villager.action = {
+    kind: 'feed',
+    child: child.id,
+    next: world.tick + biteTicks,
+  };
+}
+
+/**
+ * Feeding a child in person: one handful from the adult's carried food every `eating.biteTicks`,
+ * conserved in `world.items.eaten`, until the child is sated or the adult's hands are empty.
+ * Leftovers are returned to the camp store if it has room.
+ */
+function feedChild(
+  world: World,
+  villager: Villager,
+  action: Extract<VillagerAction, { kind: 'feed' }>,
+): void {
+  if (world.tick < action.next) return;
+  const load = villager.load;
+  const child = findVillager(world, action.child);
+  if (!load || !isFood(load.resource) || !child || isCarried(child)) {
+    fail(world, villager, 0);
+    return;
+  }
+  const dist = Math.max(Math.abs(child.x - villager.x), Math.abs(child.y - villager.y));
+  if (dist > 2) {
+    villager.plan.steps.unshift('feed');
+    const found = searchBeside(world, villager, child);
+    if (found) walkFor(world, villager, 'feed', found);
+    else fail(world, villager, 0);
+    return;
+  }
+  const { biteRations, biteTicks } = DATA.balance.eating;
+  load.count -= 1;
+  world.items.eaten += 1;
+  if (load.count === 0) villager.load = null;
+  gain(child, 'food', biteRations * satietyPerRation());
+  const dx = child.x - villager.x;
+  const dy = child.y - villager.y;
+  if (dx !== 0 || dy !== 0) villager.facing = facingOf(dx, dy);
+  if (isSated(child.needs.food, 'food') || !villager.load) {
+    if (villager.load && pileHasRoom(world, villager.load.resource)) {
+      villager.plan.steps.unshift('carry', 'put_down');
+    }
+    nextStep(world, villager);
+    return;
+  }
+  if (
+    !isStepping(child) &&
+    (child.action.kind === 'idle' || child.action.kind === 'play' || child.action.kind === 'gaze')
+  ) {
+    child.action.until = Math.max(child.action.until, world.tick + biteTicks + 1);
+  }
+  action.next = world.tick + biteTicks;
 }
 
 /** Carry the wood to the fire: walk to a free side of it. No way there — the plan fails. */
@@ -1568,6 +1733,9 @@ function decide(world: World, villager: Villager): boolean {
       break;
     case 'play':
       if (world.tick >= action.until) nextStep(world, villager);
+      break;
+    case 'feed':
+      feedChild(world, villager, action);
       break;
     case 'walk':
     case 'carried':

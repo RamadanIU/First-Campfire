@@ -347,9 +347,15 @@ export function createMapRenderer(
         if (!villager) continue;
         const thought = bubbleOf(villager, world.tick, person.asleep, signs.zoom);
         if (!thought) continue;
-        const x = person.x + (person.asleep ? SLEEP_BUBBLE.x : THOUGHT_BUBBLE.x) - view.x;
+        const sleepOffset =
+          person.sprite === 'boy_asleep' || person.sprite === 'girl_asleep'
+            ? { x: -5, y: -9 }
+            : person.sprite === 'teen_boy_asleep' || person.sprite === 'teen_girl_asleep'
+              ? { x: -5, y: -10 }
+              : SLEEP_BUBBLE;
+        const x = person.x + (person.asleep ? sleepOffset.x : THOUGHT_BUBBLE.x) - view.x;
         const y =
-          person.y + (person.asleep ? SLEEP_BUBBLE.y : -person.top - THOUGHT_BUBBLE.above) - view.y;
+          person.y + (person.asleep ? sleepOffset.y : -person.top - THOUGHT_BUBBLE.above) - view.y;
         if (
           x < -TILE_SIZE ||
           y < -TILE_SIZE ||

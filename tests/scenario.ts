@@ -220,11 +220,14 @@ export function brokenRules(world: World): string[] {
       action.kind === 'kindle' ||
       action.kind === 'stoke' ||
       action.kind === 'pick' ||
+      action.kind === 'feed' ||
       (action.kind === 'walk' &&
         (action.purpose === 'fetch' ||
           action.purpose === 'carry' ||
           action.purpose === 'fire' ||
-          action.purpose === 'pick'));
+          action.purpose === 'pick' ||
+          action.purpose === 'fetch_food' ||
+          action.purpose === 'feed'));
     if (!hauling) broken.push(`житель ${villager.id} держит ношу, делая «${action.kind}»`);
     if (!carries(villager.plan)) {
       broken.push(`житель ${villager.id} держит ношу, а план — «${villager.plan.activity}»`);

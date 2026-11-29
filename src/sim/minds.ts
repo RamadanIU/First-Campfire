@@ -56,7 +56,14 @@
  */
 import { DATA } from '../data/index.ts';
 import { calendarAt, PHASE_START } from './calendar.ts';
-import { guardianOf, isChild, mouthsOf, workFactor } from './family.ts';
+import {
+  canDoErrands,
+  guardianOf,
+  hungryChildFor,
+  isChild,
+  mouthsOf,
+  workFactor,
+} from './family.ts';
 import {
   eveningStart,
   fireRoom,
@@ -305,14 +312,20 @@ export function findSource(
 }
 
 /**
- * The nearest stack of food in the store at the camp (step 1.11b) that `villager` can eat from:
- * it stands on its tile; nobody else stands there or walks there. Null — none within `maxCost`.
+ * The nearest stack of food in the store at the camp (step 1.11b) that `villager` can eat or take
+ * from: it stands on its tile; nobody else stands there or walks there. Null — none within `maxCost`.
  */
-export function searchStore(world: World, villager: Villager, maxCost?: number): Found | null {
+export function searchStore(
+  world: World,
+  villager: Villager,
+  maxCost?: number,
+  only?: (item: Item) => boolean,
+): Found | null {
   const { width } = world.map;
   const stacks = new Map<number, Item>();
   for (const item of world.items.list) {
     if (item.place !== 'pile' || !isFood(item.resource)) continue;
+    if (only && !only(item)) continue;
     if (isTaken(world, item.x, item.y, villager)) continue;
     if (isGoalOfAnother(world, { x: item.x, y: item.y }, villager)) continue;
     stacks.set(item.y * width + item.x, item);
@@ -347,15 +360,18 @@ export function searchStore(world: World, villager: Villager, maxCost?: number):
 
 /**
  * Where `villager` goes to eat (step 1.11b): the nearest bush it knows to have food; the store at
- * the camp in winter if it is nearer (it is by the fire), and in any season when no bush with food
- * is known at all — food is stored for the winter, it is not eaten while bushes bear.
+ * the camp in winter (any food) or in other seasons for perishable food (berries brought by
+ * children) if nearer, and in any season when no bush with food is known at all — long-keeping
+ * winter stores (nuts) stay untouched while bushes bear.
  */
 export function searchFood(world: World, villager: Villager, maxCost?: number): SourceSearch {
   const bush = searchSource(world, villager, 'food', maxCost === undefined ? {} : { maxCost });
   const winter = calendarAt(world.tick).season === 'winter';
-  if (!winter && (bush.ok || bush.reason === 'too_far')) return bush;
   const reach = bush.ok ? Math.min(maxCost ?? Number.POSITIVE_INFINITY, bush.cost) : maxCost;
-  const store = searchStore(world, villager, reach);
+  const store =
+    winter || (!bush.ok && bush.reason === 'nowhere')
+      ? searchStore(world, villager, reach)
+      : searchStore(world, villager, reach, (item) => !keeps(item.resource));
   if (store && (!bush.ok || store.cost < bush.cost)) return { ok: true, ...store };
   return bush;
 }
@@ -644,6 +660,7 @@ export type Activity =
   | 'roam'
   | 'play'
   | 'follow'
+  | 'feed'
   | 'order';
 
 /**
@@ -697,7 +714,10 @@ export type PlanStep =
   | 'pick'
   | 'talk'
   | 'gaze'
-  | 'play';
+  | 'play'
+  | 'fetch_food'
+  | 'to_child'
+  | 'feed';
 
 /**
  * How a begun plan holds on (hysteresis): `firm` — broken off only for an option better than its
@@ -818,7 +838,7 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
   store: {
     id: 'store',
     need: null,
-    utility: (world) => storeWorth(world),
+    utility: (world, villager) => storeWorth(world, villager),
     hold: 'firm',
     steps: ['go', 'pick', 'gather', 'carry', 'put_down'],
   },
@@ -855,6 +875,13 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
         : 0,
     hold: 'firm',
     steps: ['go'],
+  },
+  feed: {
+    id: 'feed',
+    need: null,
+    utility: (world, villager) => feedWorth(world, villager),
+    hold: 'firm',
+    steps: ['fetch_food', 'take', 'to_child', 'feed'],
   },
   order: {
     id: 'order',
@@ -941,8 +968,12 @@ export function lateTrip(world: World, cost: number, busy: number): number {
  * Store food for the winter (step 1.11b): `stores.utility` × how much the store lacks of
  * `stores.reserveRations` per mouth (step 2.3: an infant — `family.nursingRations` of one; a unit of
  * food — `eating.biteRations` rations); 0 when it holds as much.
+ * Children 5–7 (`canDoErrands`) gather nearby berries for the camp store while berries are in season.
  */
-export function storeWorth(world: World): number {
+export function storeWorth(world: World, villager?: Villager): number {
+  if (villager && canDoErrands(world, villager)) {
+    return berriesInSeason(world) && childBerryRoom(world) ? DATA.balance.ai.haulUtility * 1.05 : 0;
+  }
   const { reserveRations, utility } = DATA.balance.stores;
   // Step 2.3: a reserve for every mouth at the camp.
   const reserve = reserveRations * mouthsOf(world);
@@ -951,10 +982,44 @@ export function storeWorth(world: World): number {
   return utility * Math.max(0, 1 - stored / reserve);
 }
 
+/** Is a berry bush in season right now (children 5–7 gather berries for the camp store)? */
+function berriesInSeason(world: World): boolean {
+  const { season } = calendarAt(world.tick);
+  for (const def of DATA.objects.records) {
+    if (
+      def.harvest?.food === 'berries' &&
+      (def.harvest.seasons as readonly string[]).includes(season)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Is there room in the camp store for fresh berries brought by children? */
+function childBerryRoom(world: World): boolean {
+  return (
+    pileHasRoom(world, 'berries') &&
+    inPile(world, 'berries') < Math.max(2, Math.ceil(mouthsOf(world)))
+  );
+}
+
+/**
+ * Utility for an adult to fetch food from the camp store (or nearest bush) and feed a hungry
+ * child (3–7) in person: 0.48 when the child dips below `childFeedPoints`, rising to 0.95 at zero.
+ */
+export function feedWorth(world: World, villager: Villager): number {
+  const child = hungryChildFor(world, villager);
+  if (!child) return 0;
+  const threshold = DATA.balance.family.childFeedPoints;
+  const need = Math.min(1, Math.max(0, (threshold - child.needs.food) / threshold));
+  return 0.48 + 0.47 * need;
+}
+
 /**
  * The nearest food `villager` knows of that is worth storing (step 1.11b): it keeps
- * (`stores.keepDays`, ./items.ts `keeps`) and the store has room for it. Null — none within
- * `maxCost`.
+ * (`stores.keepDays`, ./items.ts `keeps`) for adults/teens, or berries for children 5–7, and the
+ * store has room for it. Null — none within `maxCost`.
  */
 export function searchPick(world: World, villager: Villager, maxCost?: number): Found | null {
   const search = pickSearch(world, villager, maxCost);
@@ -965,9 +1030,13 @@ export function searchPick(world: World, villager: Villager, maxCost?: number): 
 
 /** `searchPick` with why nothing was found: no such food known at all, or none near enough. */
 function pickSearch(world: World, villager: Villager, maxCost?: number): SourceSearch {
+  const child = isChild(world, villager);
+  const unit = DATA.balance.eating.biteRations;
   const only = (object: MapObject) => {
     const food = defOf(object).harvest?.food;
-    return food !== undefined && keeps(food) && pileHasRoom(world, food);
+    if (food === undefined || !pileHasRoom(world, food)) return false;
+    if (object.stock < unit - 1e-9) return false;
+    return child ? food === 'berries' : keeps(food);
   };
   return searchSource(world, villager, 'food', {
     only,
@@ -1068,13 +1137,17 @@ export type Choice =
   | Chat
   | Roam
   | Play
-  | Follow;
+  | Follow
+  | Feed;
 
 /** A child's choice to play near camp or another playing child (step 2.4). */
 export type Play = { kind: 'play'; utility: number } & Found;
 
 /** A child's choice to tag along behind its parent or guardian (step 2.4). */
 export type Follow = { kind: 'follow'; utility: number; guardian: number } & Found;
+
+/** An adult's choice to fetch food (from the camp store or a bush) and feed a hungry child in person. */
+export type Feed = { kind: 'feed'; utility: number; child: number } & Found;
 
 /**
  * A choice to talk (step 2.2) with villager `partner`: walk to the tile beside it (the found
@@ -1295,9 +1368,11 @@ function weigh(
       note({ kind: option.id, utility: 0, searched: false, nowhere: false });
       continue;
     }
-    const childCap = isChild(world, villager)
-      ? DATA.balance.family.childReachTiles
-      : Number.POSITIVE_INFINITY;
+    const childCap =
+      isChild(world, villager) &&
+      !(option.need === 'water' && villager.needs.water <= DATA.balance.ai.reservePoints)
+        ? DATA.balance.family.childReachTiles
+        : Number.POSITIVE_INFINITY;
     const maxCost = Math.min(reachFor(option.ceiling, beat()), childCap);
     // What it has to beat, before this option changes the best.
     const bound = beat();
@@ -1394,7 +1469,67 @@ function weigh(
       best = childFollow(world, villager, following, best, beat(), note) ?? best;
     }
   }
+  // Feeding a hungry child (3–7): drawn only when a child actually needs feeding so childless
+  // worlds keep their exact `minds` RNG stream.
+  if (feedWorth(world, villager) > 0) {
+    const feeding = score('feed');
+    if (current === 'feed') {
+      note({ kind: 'feed', utility: bar, searched: false, nowhere: false });
+    } else {
+      best = feedChildOption(world, villager, feeding, best, beat(), note) ?? best;
+    }
+  }
   return best;
+}
+
+/**
+ * Bringing food to a hungry child (3–7): prefers real food from the camp store, falling back to
+ * the nearest known ripe bush (or walking straight to the child if already carrying food).
+ */
+function feedChildOption(
+  world: World,
+  villager: Villager,
+  ceiling: number,
+  best: Choice,
+  beat: number,
+  note: (entry: Omit<Considered, 'current'>) => void,
+): Feed | null {
+  if (ceiling <= beat) {
+    note({ kind: 'feed', utility: ceiling, searched: false, nowhere: false });
+    return null;
+  }
+  const child = hungryChildFor(world, villager);
+  if (!child) {
+    note({ kind: 'feed', utility: 0, searched: false, nowhere: true });
+    return null;
+  }
+  const toKid = searchBeside(world, villager, child);
+  if (!toKid) {
+    note({ kind: 'feed', utility: 0, searched: true, nowhere: true });
+    return null;
+  }
+  const maxCost = reachFor(ceiling, beat);
+  let found: Found | null = null;
+  if (villager.load && isFood(villager.load.resource)) {
+    found = toKid;
+  } else {
+    found = searchStore(world, villager, maxCost);
+    if (!found) {
+      const unit = DATA.balance.eating.biteRations;
+      const bush = searchSource(world, villager, 'food', {
+        maxCost,
+        only: (object) => object.stock >= unit - 1e-9,
+      });
+      if (bush.ok) {
+        const { ok: _, ...rest } = bush;
+        found = rest;
+      }
+    }
+  }
+  const utility = found ? ceiling * availability(found.cost) : 0;
+  note({ kind: 'feed', utility, searched: true, nowhere: found === null });
+  if (!found || utility <= best.utility) return null;
+  return { kind: 'feed', utility, child: child.id, ...found };
 }
 
 /**
@@ -1836,16 +1971,25 @@ function stock(
     note({ kind: 'store', utility: ceiling, searched: false, nowhere: false });
     return null;
   }
+  const child = isChild(world, villager);
   const vain = villager.noStore;
-  // Out of the seasons of food that keeps (spring, summer) there is nothing to store at all.
-  if (!storableInSeason(world) || (vain > 0 && world.tick - vain < DATA.balance.ai.retryTicks)) {
+  const ripened = dayOf(vain) !== dayOf(world.tick);
+  const inSeason = child
+    ? berriesInSeason(world) && childBerryRoom(world)
+    : storableInSeason(world);
+  // Out of the seasons of food that keeps (spring, summer for adults) there is nothing to store.
+  if (!inSeason || (vain > 0 && !ripened && world.tick - vain < DATA.balance.ai.retryTicks)) {
     note({ kind: 'store', utility: 0, searched: false, nowhere: true });
     return null;
   }
-  const maxCost = Math.min(reachFor(ceiling, beat), coldReach(world, villager));
+  const maxCost = Math.min(
+    reachFor(ceiling, beat),
+    coldReach(world, villager),
+    child ? DATA.balance.family.childErrandTiles : Number.POSITIVE_INFINITY,
+  );
   const search = pickSearch(world, villager, maxCost);
   // Picking takes time too: a handful every `stores.pickTicks`, an armful in the hands.
-  const picking = DATA.balance.stores.pickTicks * stackOf('nuts');
+  const picking = DATA.balance.stores.pickTicks * stackOf(child ? 'berries' : 'nuts');
   const utility = search.ok
     ? ceiling * availability(search.cost) * lateTrip(world, search.cost, picking)
     : 0;
@@ -1864,7 +2008,8 @@ function stock(
     return { kind: 'store', utility, ...found };
   }
   // No food that keeps known while it could be on bushes: go and look for some (scouting).
-  if (search.reason === 'nowhere') {
+  // Children 5–7 stay near camp and do not scout.
+  if (search.reason === 'nowhere' && !child) {
     const top = ceiling * DATA.balance.ai.scoutFactor;
     const frontier =
       top > beat ? searchFrontier(world, villager, busyFor(world, villager), maxCost) : null;

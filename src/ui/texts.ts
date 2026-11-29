@@ -150,6 +150,8 @@ const WALKS_TO = {
   roam: 'гуляет',
   play: 'бежит играть',
   follow: 'идёт за старшими',
+  fetch_food: 'идёт за едой для ребёнка',
+  feed: 'несёт еду ребёнку',
 } as const;
 
 /**
@@ -164,6 +166,11 @@ const HANDLED: Readonly<Record<string, { with: string; what: string; forms: Form
     forms: ['ветку', 'ветки', 'веток'],
   },
   // Food in the hands and in the store (step 1.11b) — handfuls.
+  berries: {
+    with: 'ягодами',
+    what: 'ягоды',
+    forms: ['горсть ягод', 'горсти ягод', 'горстей ягод'],
+  },
   nuts: {
     with: 'орехами',
     what: 'орехи',
@@ -212,11 +219,14 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       if (action.purpose === 'fire' && villager.load) {
         return `несёт к костру ${resourceCount(villager.load.resource, villager.load.count, name)}`;
       }
+      if (action.purpose === 'feed' && villager.load) {
+        return `несёт ребёнку ${resourceCount(villager.load.resource, villager.load.count, name)}`;
+      }
       return WALKS_TO[action.purpose];
     case 'pick_up':
       return `подбирает ${handled(action.resource, name).what}`;
     case 'put_down':
-      return villager.plan.activity === 'store'
+      return villager.plan.activity === 'store' || villager.plan.activity === 'feed'
         ? `складывает ${handled(action.resource, name).what} в запас`
         : `складывает ${handled(action.resource, name).what} в кучу`;
     case 'eat':
@@ -224,13 +234,17 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
     case 'eat_stored':
       return `ест ${name(action.food).toLowerCase()} из запаса`;
     case 'pick':
-      return `собирает ${name(action.food).toLowerCase()} впрок`;
+      return villager.plan.activity === 'feed'
+        ? `собирает ${name(action.food).toLowerCase()} для ребёнка`
+        : `собирает ${name(action.food).toLowerCase()} впрок`;
     case 'drink':
       return 'пьёт';
     case 'sleep':
       return action.fainted ? 'лежит без сил' : 'спит';
     case 'take':
-      return 'берёт дрова из кучи';
+      return villager.plan.activity === 'feed'
+        ? `берёт ${handled(action.resource, name).what} из запаса`
+        : 'берёт дрова из кучи';
     case 'kindle':
       return 'разводит огонь';
     case 'stoke':
@@ -245,6 +259,8 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       return 'гуляет: любуется округой';
     case 'play':
       return 'играет';
+    case 'feed':
+      return 'кормит ребёнка';
     case 'carried':
       return carriedText(villager);
   }
@@ -294,6 +310,7 @@ export const ACTIVITY_NAME: Record<Activity, string> = {
   roam: 'прогулка',
   play: 'игра',
   follow: 'за старшими',
+  feed: 'покормить ребёнка',
   order: 'приказ',
 };
 
@@ -321,6 +338,9 @@ const STEP_NAME: Record<PlanStep, string> = {
   talk: 'поговорить',
   gaze: 'полюбоваться',
   play: 'поиграть',
+  fetch_food: 'взять еду',
+  to_child: 'подойти к ребёнку',
+  feed: 'покормить',
 };
 
 /** A score of the mind: «0,52». */
@@ -664,7 +684,10 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
     case 'scout':
       return `вся знакомая еда собрана — ищет новую${before}`;
     case 'store':
-      return 'осень — запасает еду на зиму';
+      return villager.load?.resource === 'berries' ||
+        (villager.action.kind === 'pick' && villager.action.food === 'berries')
+        ? 'собирает ягоды у стоянки в общий запас'
+        : 'осень — запасает еду на зиму';
     case 'talk':
       return decision.why === 'invited'
         ? `${bySex(sex, 'с ним', 'с ней')} заговорили`
@@ -675,6 +698,8 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
       return 'ребёнок играет у стоянки';
     case 'follow':
       return 'держится рядом со старшими';
+    case 'feed':
+      return 'ребёнок проголодался — несёт ему еду';
     case 'order':
       return 'так велел наблюдатель';
   }
@@ -697,6 +722,7 @@ const AHEAD_WORDS: Readonly<Record<string, string>> = {
   roam: 'прогулка',
   play: 'поиграть',
   follow: 'за старшими',
+  feed: 'покормить ребёнка',
 };
 
 /**

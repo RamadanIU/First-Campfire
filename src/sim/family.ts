@@ -35,7 +35,7 @@ import { inStore } from './items.ts';
 import { killVillager } from './life.ts';
 import type { Option } from './minds.ts';
 import { pickName } from './names.ts';
-import { FULL } from './needs.ts';
+import { FULL, isSated } from './needs.ts';
 import { hasFood } from './objects.ts';
 import { ageOf, isKin, type Profile } from './profile.ts';
 import { chance } from './rng.ts';
@@ -59,6 +59,7 @@ export type LifeStage = (typeof LIFE_STAGES)[number];
 /** Which life stage `villager` is in at `tick` (GDD §4.3). */
 export function stageOf(villager: Pick<Villager, 'born'>, tick: number): LifeStage {
   const years = ageOf(villager, tick);
+  if (!Number.isFinite(years)) return 'adult';
   const { childAge, teenAge, adultAge, elderAge } = DATA.balance.life;
   if (years < childAge) return 'infant';
   if (years < teenAge) return 'child';
@@ -87,7 +88,7 @@ export function isElder(world: World, villager: Villager): boolean {
   return stageOf(villager, world.tick) === 'elder';
 }
 
-/** Can a child take on small errands (GDD §4.3: from 5 years — twigs near camp)? */
+/** Can a child take on small errands (GDD §4.3: from 5 years — brushwood and berries near camp)? */
 export function canDoErrands(world: World, villager: Villager): boolean {
   return isChild(world, villager) && ageOf(villager, world.tick) >= DATA.balance.family.errandAge;
 }
@@ -328,8 +329,8 @@ export function isCarrying(world: World, villager: Villager): boolean {
 
 /** Heavy work: carrying branches to the pile, food to the store. */
 const HEAVY: ReadonlySet<Option> = new Set(['haul', 'store']);
-/** Adult camp tasks children 3–7 never take on (fire, storing, scouting). */
-const ADULT_WORK: ReadonlySet<Option> = new Set(['store', 'kindle', 'stoke', 'scout']);
+/** Adult camp tasks children 3–7 never take on (fire, scouting, feeding others). */
+const ADULT_WORK: ReadonlySet<Option> = new Set(['kindle', 'stoke', 'scout', 'feed']);
 
 /**
  * Work efficiency of `villager` (0…1, step 2.4, GDD §4.3):
@@ -360,15 +361,15 @@ export function workEfficiency(world: World, villager: Villager): number {
 /**
  * The family's and age's factor of an activity's utility (./minds.ts):
  * - near term: no heavy work;
- * - child 3–7: no adult camp tasks (`store`, `kindle`, `stoke`, `scout`), no solo `roam`, and
- *   `haul` only from `errandAge` (5 years) onwards;
+ * - child 3–7: no adult camp tasks (`kindle`, `stoke`, `scout`, `feed`), no solo `roam`, and
+ *   errands (`haul` brushwood, `store` berries) only from `errandAge` (5 years) onwards;
  * - `play` and `follow` are for children 3–7 only (their utility is already 0 for others).
  */
 export function workFactor(world: World, villager: Villager, activity: Option): number {
   if (HEAVY.has(activity) && isNearTerm(villager, world.tick)) return 0;
   if (isChild(world, villager)) {
     if (ADULT_WORK.has(activity) || activity === 'roam') return 0;
-    if (activity === 'haul' && !canDoErrands(world, villager)) return 0;
+    if ((activity === 'haul' || activity === 'store') && !canDoErrands(world, villager)) return 0;
   }
   return 1;
 }
@@ -628,40 +629,78 @@ function childhoodMortality(world: World): void {
 }
 
 /**
- * Parents and guardians feed and care for children (3–7 years, step 2.4): when a child's satiety
- * falls below `family.childFeedPoints`, a fed guardian shares food (at the child's half-ration
- * cost), and likewise keeps the child from severe thirst. Children never starve while their
- * parents or community guardians are fed.
+ * Can `adult` bring food to `child` (mother, father, or community guardian)?
  */
-function careForChildren(world: World): void {
-  const { childFeedPoints, childFeedPortion, childFeedMinGuardian } = DATA.balance.family;
-  for (const child of world.villagers.list) {
-    if (!isChild(world, child)) continue;
-    if (child.needs.food >= childFeedPoints && child.needs.water >= childFeedPoints) continue;
-    const guardian = guardianOf(world, child);
-    if (!guardian) continue;
-    if (child.needs.food < childFeedPoints && guardian.needs.food >= childFeedMinGuardian) {
-      const share = Math.min(childFeedPortion, FULL - child.needs.food);
-      const cost = share * rationOf(child, world.tick);
-      if (guardian.needs.food - cost >= childFeedMinGuardian * 0.5) {
-        child.needs.food = Math.min(FULL, child.needs.food + share);
-        guardian.needs.food = Math.max(0, guardian.needs.food - cost);
-      }
-    }
-    if (child.needs.water < childFeedPoints && guardian.needs.water >= childFeedMinGuardian) {
-      const share = Math.min(childFeedPortion, FULL - child.needs.water);
-      const cost = share * 0.5;
-      if (guardian.needs.water - cost >= childFeedMinGuardian * 0.5) {
-        child.needs.water = Math.min(FULL, child.needs.water + share);
-        guardian.needs.water = Math.max(0, guardian.needs.water - cost);
-      }
-    }
+export function canFeedChild(world: World, adult: Villager, child: Villager): boolean {
+  if (!canCarry(world, adult)) return false;
+  if (child.mother === adult.id || child.father === adult.id) return true;
+  return guardianOf(world, child)?.id === adult.id;
+}
+
+/** Does `child` need an adult to bring it food right now? */
+function childNeedsFood(child: Villager, carrying: boolean): boolean {
+  if (child.action.kind === 'eat' || child.action.kind === 'eat_stored') return false;
+  if (carrying) return !isSated(child.needs.food, 'food');
+  if (child.needs.food >= DATA.balance.family.childFeedPoints) return false;
+  // Let a sleeping child rest unless it is getting seriously hungry.
+  if (child.action.kind === 'sleep' && child.needs.food >= DATA.balance.ai.reservePoints) {
+    return false;
   }
+  return true;
+}
+
+/** Is another villager already on a `feed` plan for `child`? */
+export function fedByOther(world: World, self: Villager, child: Villager): boolean {
+  let fetching = 0;
+  for (const other of world.villagers.list) {
+    if (other === self || other.plan.activity !== 'feed') continue;
+    if (other.action.kind === 'feed') {
+      if (other.action.child === child.id) return true;
+      continue;
+    }
+    if (
+      other.action.kind === 'walk' &&
+      other.action.purpose === 'feed' &&
+      other.action.source?.kind === 'villager'
+    ) {
+      if (other.action.source.villager === child.id) return true;
+      continue;
+    }
+    if (canFeedChild(world, other, child)) fetching += 1;
+  }
+  if (fetching === 0) return false;
+  const rank = world.villagers.list
+    .filter((c) => isChild(world, c) && childNeedsFood(c, false) && canFeedChild(world, self, c))
+    .sort((a, b) => a.needs.food - b.needs.food || a.id - b.id)
+    .findIndex((c) => c.id === child.id);
+  return rank >= 0 && rank < fetching;
+}
+
+/**
+ * The hungriest child (3–7) that `adult` can feed right now (not already eating and not being fed
+ * by another adult). With `carrying = true`, accepts any child not yet sated so an in-progress
+ * delivery completes cleanly.
+ */
+export function hungryChildFor(
+  world: World,
+  adult: Villager,
+  carrying = false,
+): Villager | undefined {
+  if (!canCarry(world, adult)) return undefined;
+  return world.villagers.list
+    .filter(
+      (child) =>
+        isChild(world, child) &&
+        childNeedsFood(child, carrying) &&
+        canFeedChild(world, adult, child) &&
+        !fedByOther(world, adult, child),
+    )
+    .sort((a, b) => a.needs.food - b.needs.food || a.id - b.id)[0];
 }
 
 /**
  * The system: at the start of a season — childhood mortality and conceptions; births when a
- * pregnancy has lasted its time; infants kept with their carriers; guardians care for children.
+ * pregnancy has lasted its time; infants kept with their carriers.
  * Runs after the villagers act and social life.
  */
 export const familySystem: System = {
@@ -676,6 +715,5 @@ export const familySystem: System = {
       if (woman.pregnancy && world.tick - woman.pregnancy.since >= due) giveBirth(world, woman);
     }
     carry(world);
-    careForChildren(world);
   },
 };

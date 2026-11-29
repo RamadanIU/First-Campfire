@@ -89,7 +89,45 @@ const SKIRT_SWAY = [0, 1, 1, 0, 0, -1, -1, 0] as const;
 
 // ---- Front and back: arms and legs are small hand-drawn grids shared by everyone. ----
 
-const ARM_LEFT = `
+export type PersonScale = 'adult' | 'teen' | 'child';
+
+/** Front/back arm and leg grids + vertical layout for one body scale (16×24 canvas, feet on row 23). */
+interface ScaleGeometry {
+  readonly scale: PersonScale;
+  readonly headY: number;
+  readonly glanceOffset: number;
+  readonly mouthY: number;
+  readonly torsoY: number;
+  readonly shoulderY: number;
+  readonly shoulderExtraY: number;
+  readonly armY: number;
+  readonly armLeftX: number;
+  readonly armRightX: number;
+  readonly armLeft: string;
+  readonly armRight: string;
+  readonly armLen: number;
+  readonly raisedTopY: number;
+  readonly sideRaisedTopY: number;
+  readonly hipY: number;
+  readonly legsY: number;
+  readonly legs: string;
+  readonly frontSteps: readonly (readonly [string, -1 | 0 | 1])[];
+  readonly sideSteps: readonly (readonly [LegPose, LegPose])[];
+  readonly underLeg: LegPose;
+  readonly sitLift: number;
+  readonly sitLegs: string;
+  readonly sitLegsY: number;
+  readonly sitHand: readonly Joint[];
+  readonly squatLower: number;
+  readonly squatKnees: string;
+  readonly squatKneesY: number;
+  readonly squatBackLegs: string;
+  readonly squatBackLegsY: number;
+  readonly squatHipY: number;
+  readonly crossedLegsY: number;
+}
+
+const ARM_LEFT_ADULT = `
 oKko
 oKko
 oKko
@@ -97,7 +135,7 @@ oKko
 oKKo
 .oo.
 `;
-const ARM_RIGHT = `
+const ARM_RIGHT_ADULT = `
 okso
 okso
 okso
@@ -105,7 +143,34 @@ okso
 okko
 .oo.
 `;
-const LEGS = `
+const ARM_LEFT_TEEN = `
+oKko
+oKko
+oKko
+oKKo
+.oo.
+`;
+const ARM_RIGHT_TEEN = `
+okso
+okso
+okso
+okko
+.oo.
+`;
+const ARM_LEFT_CHILD = `
+oKko
+oKko
+oKKo
+.oo.
+`;
+const ARM_RIGHT_CHILD = `
+okso
+okso
+okko
+.oo.
+`;
+
+const LEGS_ADULT = `
 ....oKkookso....
 ....oKkookso....
 ....oKkookso....
@@ -114,7 +179,7 @@ const LEGS = `
 ...oooo..oooo...
 `;
 /** The left leg (as seen) lifted a pixel, then two, the right one standing. */
-const LEGS_LIFT_1 = `
+const LEGS_LIFT_1_ADULT = `
 ....oKkookso....
 ....oKkookso....
 ....oKkookso....
@@ -122,7 +187,7 @@ const LEGS_LIFT_1 = `
 ...oooo.okkso...
 .........oooo...
 `;
-const LEGS_LIFT_2 = `
+const LEGS_LIFT_2_ADULT = `
 ....oKkookso....
 ....oKkookso....
 ...oKkkookso....
@@ -130,21 +195,50 @@ const LEGS_LIFT_2 = `
 ........okkso...
 .........oooo...
 `;
+
+const LEGS_CHILD = `
+....oKkookso....
+....oKkookso....
+....oKkookso....
+...oKkkookkso...
+...oooo..oooo...
+`;
+const LEGS_LIFT_1_CHILD = `
+....oKkookso....
+....oKkookso....
+...oKkkookso....
+...oooo.okkso...
+.........oooo...
+`;
+const LEGS_LIFT_2_CHILD = `
+....oKkookso....
+...oKkkookso....
+...oooo.okso....
+........okkso...
+.........oooo...
+`;
+
 const LIGHT_SWAP = { K: 's' } as const;
-/**
- * Legs of the walk from the front: [legs, which arm is swung (foreshortened): −1 left, 1 right,
- * 0 none] — an arm swings furthest on the contact, hangs straight while the leg passes.
- */
-const FRONT_STEPS: readonly (readonly [string, -1 | 0 | 1])[] = [
-  [LEGS, 1],
-  [LEGS_LIFT_1, 1],
-  [LEGS_LIFT_2, 0],
-  [LEGS_LIFT_1, -1],
-  [LEGS, -1],
-  [mirrorFrame(LEGS_LIFT_1, LIGHT_SWAP), -1],
-  [mirrorFrame(LEGS_LIFT_2, LIGHT_SWAP), 0],
-  [mirrorFrame(LEGS_LIFT_1, LIGHT_SWAP), 1],
-];
+
+function makeFrontSteps(
+  stand: string,
+  lift1: string,
+  lift2: string,
+): readonly (readonly [string, -1 | 0 | 1])[] {
+  return [
+    [stand, 1],
+    [lift1, 1],
+    [lift2, 0],
+    [lift1, -1],
+    [stand, -1],
+    [mirrorFrame(lift1, LIGHT_SWAP), -1],
+    [mirrorFrame(lift2, LIGHT_SWAP), 0],
+    [mirrorFrame(lift1, LIGHT_SWAP), 1],
+  ];
+}
+
+const FRONT_STEPS_ADULT = makeFrontSteps(LEGS_ADULT, LEGS_LIFT_1_ADULT, LEGS_LIFT_2_ADULT);
+const FRONT_STEPS_CHILD = makeFrontSteps(LEGS_CHILD, LEGS_LIFT_1_CHILD, LEGS_LIFT_2_CHILD);
 
 const NEAR: LimbInk = { light: 'K', shade: 'k', outline: 'o' };
 const FAR: LimbInk = { light: 'k', shade: 's', outline: 'o' };
@@ -162,31 +256,39 @@ interface FrontPose {
   readonly hands: number;
 }
 
-function raisedArm(side: -1 | 1, body: number): string {
-  const x = side < 0 ? 2 : 12;
+function raisedArm(geo: ScaleGeometry, side: -1 | 1, body: number): string {
+  const x = side < 0 ? geo.armLeftX + 1 : geo.armRightX + 1;
   const out = side < 0 ? -1 : 1;
+  const startY = geo.shoulderY + 1 + body;
+  const endY = geo.raisedTopY + body;
+  const midY = Math.round((startY + endY) / 2);
   return drawLimb(W, H, {
-    joints: [j(x, 13 + body), j(x + out, 9 + body), j(x + out, 4 + body)],
+    joints: [j(x, startY), j(x + out, midY), j(x + out, endY)],
     ink: side < 0 ? NEAR : FAR,
     hand: true,
   });
 }
 
-function frontFrame(parts: PersonParts, back: boolean, pose: FrontPose): string {
+function frontFrame(
+  parts: PersonParts,
+  geo: ScaleGeometry,
+  back: boolean,
+  pose: FrontPose,
+): string {
   const head = back
     ? parts.headN
     : pose.eyes === 'blink'
       ? recolorGrid(parts.headS, { e: 'K' })
       : parts.headS;
-  const layers: Layer[] = [{ grid: pose.legs, y: 18 }];
+  const layers: Layer[] = [{ grid: pose.legs, y: geo.legsY }];
   if (pose.arms === 'down') {
     // A swinging arm is foreshortened: a pixel shorter, drawn further up under the shoulder.
     layers.push(
-      { grid: ARM_LEFT, x: 1, y: 12 + pose.body - (pose.swing < 0 ? 1 : 0) },
-      { grid: ARM_RIGHT, x: 11, y: 12 + pose.body - (pose.swing > 0 ? 1 : 0) },
+      { grid: geo.armLeft, x: geo.armLeftX, y: geo.armY + pose.body - (pose.swing < 0 ? 1 : 0) },
+      { grid: geo.armRight, x: geo.armRightX, y: geo.armY + pose.body - (pose.swing > 0 ? 1 : 0) },
     );
   }
-  layers.push({ grid: back ? parts.torsoN : parts.torsoS, y: 10 + pose.body });
+  layers.push({ grid: back ? parts.torsoN : parts.torsoS, y: geo.torsoY + pose.body });
   if (parts.skirt) {
     layers.push({
       grid: back ? parts.skirt.n : parts.skirt.s,
@@ -197,16 +299,18 @@ function frontFrame(parts: PersonParts, back: boolean, pose: FrontPose): string 
   // Raised hands hold the load where the walk carries it (`hands`), whatever the breath does.
   if (pose.arms === 'up' && back) {
     layers.push(
-      { grid: raisedArm(-1, pose.hands), over: { o: parts.limbEdge } },
-      { grid: raisedArm(1, pose.hands), over: { o: parts.limbEdge } },
+      { grid: raisedArm(geo, -1, pose.hands), over: { o: parts.limbEdge } },
+      { grid: raisedArm(geo, 1, pose.hands), over: { o: parts.limbEdge } },
     );
   }
-  layers.push({ grid: head, y: pose.head });
-  if (!back && pose.eyes === 'glance') layers.push({ grid: parts.glanceS, y: 6 + pose.head });
+  layers.push({ grid: head, y: geo.headY + pose.head });
+  if (!back && pose.eyes === 'glance') {
+    layers.push({ grid: parts.glanceS, y: geo.headY + geo.glanceOffset + pose.head });
+  }
   if (pose.arms === 'up' && !back) {
     layers.push(
-      { grid: raisedArm(-1, pose.hands), over: { o: parts.limbEdge } },
-      { grid: raisedArm(1, pose.hands), over: { o: parts.limbEdge } },
+      { grid: raisedArm(geo, -1, pose.hands), over: { o: parts.limbEdge } },
+      { grid: raisedArm(geo, 1, pose.hands), over: { o: parts.limbEdge } },
     );
   }
   return composeFrame(W, H, layers);
@@ -214,7 +318,7 @@ function frontFrame(parts: PersonParts, back: boolean, pose: FrontPose): string 
 
 // ---- Profile: limbs from joints. ----
 
-/** Where a leg's knee and ankle are relative to its hip (hip at x 7, y 17); lifted — toes down. */
+/** Where a leg's knee and ankle are relative to its hip (hip at x 7); lifted — toes down. */
 type LegPose = readonly [knee: Joint, ankle: Joint, lifted: boolean];
 const FWD: LegPose = [j(8, 19), j(9, 21), false];
 const FWD_BENT: LegPose = [j(8, 19), j(8, 21), false];
@@ -224,7 +328,7 @@ const BACK_LIFT: LegPose = [j(5, 19), j(4, 20), true];
 const PASS_LIFT: LegPose = [j(7, 19), j(6, 20), true];
 const FWD_LIFT: LegPose = [j(8, 18), j(9, 20), true];
 /** [near leg, far leg] over the walk. */
-const SIDE_STEPS: readonly (readonly [LegPose, LegPose])[] = [
+const SIDE_STEPS_ADULT: readonly (readonly [LegPose, LegPose])[] = [
   [FWD, BACK],
   [FWD_BENT, BACK_LIFT],
   [UNDER, PASS_LIFT],
@@ -234,6 +338,25 @@ const SIDE_STEPS: readonly (readonly [LegPose, LegPose])[] = [
   [PASS_LIFT, UNDER],
   [FWD_LIFT, BACK],
 ];
+
+const CHILD_FWD: LegPose = [j(8, 20), j(9, 21), false];
+const CHILD_FWD_BENT: LegPose = [j(8, 20), j(8, 21), false];
+const CHILD_UNDER: LegPose = [j(7, 20), j(7, 21), false];
+const CHILD_BACK: LegPose = [j(6, 20), j(5, 21), false];
+const CHILD_BACK_LIFT: LegPose = [j(6, 19), j(5, 20), true];
+const CHILD_PASS_LIFT: LegPose = [j(7, 19), j(6, 20), true];
+const CHILD_FWD_LIFT: LegPose = [j(8, 19), j(9, 20), true];
+const SIDE_STEPS_CHILD: readonly (readonly [LegPose, LegPose])[] = [
+  [CHILD_FWD, CHILD_BACK],
+  [CHILD_FWD_BENT, CHILD_BACK_LIFT],
+  [CHILD_UNDER, CHILD_PASS_LIFT],
+  [CHILD_BACK, CHILD_FWD_LIFT],
+  [CHILD_BACK, CHILD_FWD],
+  [CHILD_BACK_LIFT, CHILD_FWD_BENT],
+  [CHILD_PASS_LIFT, CHILD_UNDER],
+  [CHILD_FWD_LIFT, CHILD_BACK],
+];
+
 /** The near hand's way forward of the shoulder over the walk, px (against the near leg). */
 const SIDE_SWING = [-2, -2, -1, 1, 2, 2, 1, -1] as const;
 
@@ -248,13 +371,13 @@ interface SidePose {
   readonly hands: number;
 }
 
-function leg(hipX: number, hipY: number, pose: LegPose, ink: LimbInk): string {
+function leg(hipX: number, hipY: number, baseHipY: number, pose: LegPose, ink: LimbInk): string {
   const [knee, ankle, lifted] = pose;
   const dx = hipX - 7;
   return drawLimb(W, H, {
     joints: [
       j(hipX, hipY),
-      j(knee.x + dx, Math.max(knee.y + hipY - 17, hipY + 1)),
+      j(knee.x + dx, Math.max(knee.y + hipY - baseHipY, hipY + 1)),
       j(ankle.x + dx, ankle.y),
     ],
     ink,
@@ -263,20 +386,24 @@ function leg(hipX: number, hipY: number, pose: LegPose, ink: LimbInk): string {
 }
 
 /** An arm hanging from the shoulder, its hand `swing` px forward (negative — back). */
-function sideArm(shoulderX: number, shoulderY: number, swing: number, ink: LimbInk): string {
-  const elbow = j(shoulderX + Math.sign(swing), shoulderY + 2);
-  const hand = j(shoulderX + swing, shoulderY + 5 - (Math.abs(swing) > 1 ? 1 : 0));
+function sideArm(
+  shoulderX: number,
+  shoulderY: number,
+  swing: number,
+  ink: LimbInk,
+  armLen = 5,
+): string {
+  const elbowDy = Math.max(1, Math.floor(armLen / 2));
+  const elbow = j(shoulderX + Math.sign(swing), shoulderY + elbowDy);
+  const hand = j(shoulderX + swing, shoulderY + armLen - (Math.abs(swing) > 1 ? 1 : 0));
   return drawLimb(W, H, { joints: [j(shoulderX, shoulderY), elbow, hand], ink, hand: true });
 }
 
 /** An arm raised to hold a load over the head (profile): up past the back of the head, the hand on top. */
-function sideArmUp(shoulderX: number, shoulderY: number, ink: LimbInk): string {
+function sideArmUp(shoulderX: number, shoulderY: number, topY: number, ink: LimbInk): string {
+  const midY = Math.round((shoulderY + topY) / 2);
   return drawLimb(W, H, {
-    joints: [
-      j(shoulderX, shoulderY),
-      j(shoulderX - 2, shoulderY - 4),
-      j(shoulderX - 1, shoulderY - 9),
-    ],
+    joints: [j(shoulderX, shoulderY), j(shoulderX - 2, midY), j(shoulderX - 1, topY)],
     ink,
     hand: true,
   });
@@ -285,39 +412,41 @@ function sideArmUp(shoulderX: number, shoulderY: number, ink: LimbInk): string {
 /** A layer of a profile frame; `head` — mirrored without swapping the skin (see `mirrorSide`). */
 type SideLayer = Layer & { readonly head?: boolean };
 
-function sideFrame(parts: PersonParts, pose: SidePose): SideLayer[] {
+function sideFrame(parts: PersonParts, geo: ScaleGeometry, pose: SidePose): SideLayer[] {
   const [near, far] = pose.legs;
-  const hipY = 17 + pose.body;
-  const shoulderY = 12 + pose.body;
-  const handsY = 12 + pose.hands;
+  const hipY = geo.hipY + pose.body;
+  const shoulderY = geo.shoulderY + pose.body;
+  const handsY = geo.shoulderY + pose.hands;
+  const topY = geo.sideRaisedTopY + pose.hands;
   const head = pose.blink ? recolorGrid(parts.headE, { e: 'K' }) : parts.headE;
   const edge = { o: parts.limbEdge };
   const layers: SideLayer[] = [
     {
       grid:
         pose.arms === 'up'
-          ? sideArmUp(6, handsY, FAR)
-          : sideArm(7, shoulderY, -pose.swing - 1, FAR),
+          ? sideArmUp(6, handsY, topY, FAR)
+          : sideArm(7, shoulderY, -pose.swing - 1, FAR, geo.armLen),
     },
-    { grid: leg(6, hipY, far, FAR) },
-    { grid: leg(8, hipY, near, NEAR), over: { o: parts.limbEdge } },
-    { grid: parts.bodyE, y: 10 + pose.body },
+    { grid: leg(6, hipY, geo.hipY, far, FAR) },
+    { grid: leg(8, hipY, geo.hipY, near, NEAR), over: { o: parts.limbEdge } },
+    { grid: parts.bodyE, y: geo.torsoY + pose.body },
   ];
   if (parts.skirt) {
     layers.push({ grid: parts.skirt.e, x: pose.sway, y: parts.skirt.y + pose.body });
   }
   if (parts.backE) layers.push({ grid: parts.backE.grid, y: parts.backE.y + pose.head });
-  if (pose.arms === 'down')
-    layers.push({ grid: sideArm(8, shoulderY, pose.swing, NEAR), over: edge });
-  if (parts.shoulderE) layers.push({ grid: parts.shoulderE, y: 11 + pose.body });
-  layers.push({ grid: head, y: pose.head, head: true });
+  if (pose.arms === 'down') {
+    layers.push({ grid: sideArm(8, shoulderY, pose.swing, NEAR, geo.armLen), over: edge });
+  }
+  if (parts.shoulderE) layers.push({ grid: parts.shoulderE, y: geo.shoulderExtraY + pose.body });
+  layers.push({ grid: head, y: geo.headY + pose.head, head: true });
   // The near arm raised over the back of the head (not the face): the hold reads at a glance.
-  if (pose.arms === 'up') layers.push({ grid: sideArmUp(8, handsY, NEAR) });
+  if (pose.arms === 'up') layers.push({ grid: sideArmUp(8, handsY, topY, NEAR) });
   return layers;
 }
 
 /** Legs of a person sitting on the ground in profile: knees up, bare feet forward. */
-const SIT_LEGS = `
+const SIT_LEGS_ADULT = `
   ..........ooo...
   .........oKkko..
   ........oKkskso.
@@ -326,26 +455,44 @@ const SIT_LEGS = `
   .....oKkkkooKkko
   .....oooooo.oooo
 `;
+const SIT_LEGS_TEEN = `
+  .........ooo....
+  ........oKkko...
+  .......oKkskso..
+  ......oKkookso..
+  .....oKkkkooKkko
+  .....oooooo.oooo
+`;
+const SIT_LEGS_CHILD = `
+  ........ooo.....
+  .......oKkko....
+  ......oKkskso...
+  .....oKkkkoKkko.
+  .....oooooo.ooo.
+`;
 
 /** The near arm of one sitting in profile: the hand on the knee. */
-const SIT_HAND: readonly Joint[] = [j(8, 17), j(9, 19), j(11, 18)];
+const SIT_HAND_ADULT: readonly Joint[] = [j(8, 17), j(9, 19), j(11, 18)];
+const SIT_HAND_TEEN: readonly Joint[] = [j(8, 18), j(9, 20), j(10, 19)];
+const SIT_HAND_CHILD: readonly Joint[] = [j(8, 19), j(9, 20), j(10, 20)];
 
 /**
  * Sitting on the ground in profile (by the fire): knees up, the near hand on the knee — or, talking
- * (step 2.2), where `hand` puts it (joints from the shoulder at y 17, before the breath).
+ * (step 2.2), where `hand` puts it (joints from the shoulder before the breath).
  */
 function sitFrame(
   parts: PersonParts,
+  geo: ScaleGeometry,
   exhale: number,
   blink: boolean,
-  hand: readonly Joint[] = SIT_HAND,
+  hand: readonly Joint[] = geo.sitHand,
 ): SideLayer[] {
-  const lift = 5;
+  const lift = geo.sitLift;
   const head = blink ? recolorGrid(parts.headE, { e: 'K' }) : parts.headE;
   const edge = { o: parts.limbEdge };
   const layers: SideLayer[] = [
-    { grid: SIT_LEGS, y: 17 },
-    { grid: parts.bodyE, y: 10 + lift },
+    { grid: geo.sitLegs, y: geo.sitLegsY },
+    { grid: parts.bodyE, y: geo.torsoY + lift },
   ];
   if (parts.lapE) layers.push({ grid: parts.lapE.grid, y: parts.lapE.y });
   if (parts.backE) layers.push({ grid: parts.backE.grid, y: parts.backE.y + lift + exhale });
@@ -357,8 +504,10 @@ function sitFrame(
     }),
     over: edge,
   });
-  if (parts.shoulderE) layers.push({ grid: parts.shoulderE, y: 11 + lift + exhale });
-  layers.push({ grid: head, y: lift + exhale, head: true });
+  if (parts.shoulderE) {
+    layers.push({ grid: parts.shoulderE, y: geo.shoulderExtraY + lift + exhale });
+  }
+  layers.push({ grid: head, y: geo.headY + lift + exhale, head: true });
   return layers;
 }
 
@@ -399,12 +548,19 @@ interface ActionFront {
 }
 
 /** Squatting seen from the front: the knees come forward over the belly, the feet flat. */
-const SQUAT_KNEES = `
+const SQUAT_KNEES_ADULT = `
 ...oooo..oooo...
 ..oKkksooKkkso..
 ..oKkksooKkkso..
 ...oksso.oksso..
 ...oKso...oKso..
+..oKkso..oKkso..
+..ooooo..ooooo..
+`;
+const SQUAT_KNEES_CHILD = `
+...oooo..oooo...
+..oKkksooKkkso..
+...oksso.oksso..
 ..oKkso..oKkso..
 ..ooooo..ooooo..
 `;
@@ -424,6 +580,111 @@ const CROSSED_LEGS = `
 .ooooooooooooooo
 `;
 
+const GEOMETRIES: Readonly<Record<PersonScale, ScaleGeometry>> = {
+  adult: {
+    scale: 'adult',
+    headY: 0,
+    glanceOffset: 6,
+    mouthY: 9,
+    torsoY: 10,
+    shoulderY: 12,
+    shoulderExtraY: 11,
+    armY: 12,
+    armLeftX: 1,
+    armRightX: 11,
+    armLeft: ARM_LEFT_ADULT,
+    armRight: ARM_RIGHT_ADULT,
+    armLen: 5,
+    raisedTopY: 4,
+    sideRaisedTopY: 3,
+    hipY: 17,
+    legsY: 18,
+    legs: LEGS_ADULT,
+    frontSteps: FRONT_STEPS_ADULT,
+    sideSteps: SIDE_STEPS_ADULT,
+    underLeg: UNDER,
+    sitLift: 5,
+    sitLegs: SIT_LEGS_ADULT,
+    sitLegsY: 17,
+    sitHand: SIT_HAND_ADULT,
+    squatLower: 4,
+    squatKnees: SQUAT_KNEES_ADULT,
+    squatKneesY: 17,
+    squatBackLegs: SQUAT_LEGS,
+    squatBackLegsY: 19,
+    squatHipY: 16,
+    crossedLegsY: 20,
+  },
+  teen: {
+    scale: 'teen',
+    headY: 4,
+    glanceOffset: 5,
+    mouthY: 12,
+    torsoY: 13,
+    shoulderY: 14,
+    shoulderExtraY: 14,
+    armY: 14,
+    armLeftX: 2,
+    armRightX: 10,
+    armLeft: ARM_LEFT_TEEN,
+    armRight: ARM_RIGHT_TEEN,
+    armLen: 4,
+    raisedTopY: 7,
+    sideRaisedTopY: 6,
+    hipY: 17,
+    legsY: 18,
+    legs: LEGS_ADULT,
+    frontSteps: FRONT_STEPS_ADULT,
+    sideSteps: SIDE_STEPS_ADULT,
+    underLeg: UNDER,
+    sitLift: 4,
+    sitLegs: SIT_LEGS_TEEN,
+    sitLegsY: 18,
+    sitHand: SIT_HAND_TEEN,
+    squatLower: 3,
+    squatKnees: SQUAT_KNEES_ADULT,
+    squatKneesY: 17,
+    squatBackLegs: SQUAT_LEGS,
+    squatBackLegsY: 19,
+    squatHipY: 17,
+    crossedLegsY: 20,
+  },
+  child: {
+    scale: 'child',
+    headY: 7,
+    glanceOffset: 5,
+    mouthY: 14,
+    torsoY: 15,
+    shoulderY: 16,
+    shoulderExtraY: 16,
+    armY: 16,
+    armLeftX: 2,
+    armRightX: 10,
+    armLeft: ARM_LEFT_CHILD,
+    armRight: ARM_RIGHT_CHILD,
+    armLen: 3,
+    raisedTopY: 9,
+    sideRaisedTopY: 8,
+    hipY: 18,
+    legsY: 19,
+    legs: LEGS_CHILD,
+    frontSteps: FRONT_STEPS_CHILD,
+    sideSteps: SIDE_STEPS_CHILD,
+    underLeg: CHILD_UNDER,
+    sitLift: 3,
+    sitLegs: SIT_LEGS_CHILD,
+    sitLegsY: 19,
+    sitHand: SIT_HAND_CHILD,
+    squatLower: 2,
+    squatKnees: SQUAT_KNEES_CHILD,
+    squatKneesY: 19,
+    squatBackLegs: SQUAT_LEGS,
+    squatBackLegsY: 19,
+    squatHipY: 18,
+    crossedLegsY: 20,
+  },
+};
+
 function armLayer(parts: PersonParts, arm: Arm): Layer {
   return {
     grid: drawLimb(W, H, { joints: arm.joints, ink: arm.side < 0 ? NEAR : FAR, hand: true }),
@@ -436,20 +697,27 @@ function shifted(frame: string, dx: number): string {
   return dx === 0 ? frame : composeFrame(W, H, [{ grid: frame, x: dx }]);
 }
 
-function actionFront(parts: PersonParts, back: boolean, pose: ActionFront): string {
+function actionFront(
+  parts: PersonParts,
+  geo: ScaleGeometry,
+  back: boolean,
+  pose: ActionFront,
+): string {
   const body = pose.lower;
-  const headY = body + (pose.nod ?? 0);
+  const headY = geo.headY + body + (pose.nod ?? 0);
   const arms = pose.arms === 'down' ? [] : pose.arms;
   const on = (layer: Arm['on']) => arms.filter((arm) => arm.on === layer);
   const layers: Layer[] = pose.legsOver ? [] : [{ grid: pose.legs, y: pose.legsY }];
-  const hangY = 12 + body + (pose.reach ?? 0);
-  if (pose.arms === 'down' || pose.hang === 'left') layers.push({ grid: ARM_LEFT, x: 1, y: hangY });
+  const hangY = geo.armY + body + (pose.reach ?? 0);
+  if (pose.arms === 'down' || pose.hang === 'left') {
+    layers.push({ grid: geo.armLeft, x: geo.armLeftX, y: hangY });
+  }
   if (pose.arms === 'down' || pose.hang === 'right') {
-    layers.push({ grid: ARM_RIGHT, x: 11, y: hangY });
+    layers.push({ grid: geo.armRight, x: geo.armRightX, y: hangY });
   }
   const before = back ? [...on('under'), ...on('body')] : on('under');
   for (const arm of before) layers.push(armLayer(parts, arm));
-  layers.push({ grid: back ? parts.torsoN : parts.torsoS, y: 10 + body });
+  layers.push({ grid: back ? parts.torsoN : parts.torsoS, y: geo.torsoY + body });
   if (parts.skirt) {
     layers.push({ grid: back ? parts.skirt.n : parts.skirt.s, y: parts.skirt.y + body });
   }
@@ -484,42 +752,54 @@ interface ActionSide {
 }
 
 /** A squatting leg in profile: the thigh forward and up to the knee, the shin down to the foot. */
-function squatLeg(hipX: number, hipY: number, ink: LimbInk): string {
+function squatLeg(hipX: number, hipY: number, ink: LimbInk, child: boolean): string {
+  const kneeDx = child ? 3 : 4;
+  const kneeDy = child ? -2 : -3;
   return drawLimb(W, H, {
-    joints: [j(hipX, hipY), j(hipX + 4, hipY - 3), j(hipX + 3, 21)],
+    joints: [j(hipX, hipY), j(hipX + kneeDx, hipY + kneeDy), j(hipX + 3, 21)],
     ink,
     foot: { length: 3, dir: 1 },
   });
 }
 
-function actionSide(parts: PersonParts, pose: ActionSide): SideLayer[] {
+function actionSide(parts: PersonParts, geo: ScaleGeometry, pose: ActionSide): SideLayer[] {
   const { lower, lean } = pose;
-  const headY = lower + (pose.nod ?? 0);
-  const shoulderY = 12 + lower;
+  const headY = geo.headY + lower + (pose.nod ?? 0);
+  const shoulderY = geo.shoulderY + lower;
   const edge = { o: parts.limbEdge };
   const head = pose.blink || pose.mouth ? recolorGrid(parts.headE, { e: 'K' }) : parts.headE;
   const limb = (joints: readonly Joint[], ink: LimbInk) =>
     drawLimb(W, H, { joints, ink, hand: true });
   const layers: SideLayer[] = [
-    { grid: pose.far ? limb(pose.far, FAR) : sideArm(7 + lean, shoulderY, -1, FAR) },
+    {
+      grid: pose.far ? limb(pose.far, FAR) : sideArm(7 + lean, shoulderY, -1, FAR, geo.armLen),
+    },
   ];
+  const isChildScale = geo.scale === 'child';
   if (pose.legs === 'squat') {
-    layers.push({ grid: squatLeg(6 + lean, 16 + lower, FAR) });
+    layers.push({ grid: squatLeg(6 + lean, geo.squatHipY + lower, FAR, isChildScale) });
   } else {
-    const [nearLeg, farLeg] = pose.steps ?? [UNDER, UNDER];
+    const [nearLeg, farLeg] = pose.steps ?? [geo.underLeg, geo.underLeg];
     layers.push(
-      { grid: leg(6, 17 + lower, farLeg, FAR) },
-      { grid: leg(8, 17 + lower, nearLeg, NEAR), over: edge },
+      { grid: leg(6, geo.hipY + lower, geo.hipY, farLeg, FAR) },
+      { grid: leg(8, geo.hipY + lower, geo.hipY, nearLeg, NEAR), over: edge },
     );
   }
-  layers.push({ grid: parts.bodyE, x: lean, y: 10 + lower });
+  layers.push({ grid: parts.bodyE, x: lean, y: geo.torsoY + lower });
   if (parts.skirt) layers.push({ grid: parts.skirt.e, x: lean, y: parts.skirt.y + lower });
-  if (parts.backE) layers.push({ grid: parts.backE.grid, x: lean, y: parts.backE.y + headY });
-  const near = pose.near ? limb(pose.near, NEAR) : sideArm(8 + lean, shoulderY, 0, NEAR);
+  if (parts.backE)
+    layers.push({ grid: parts.backE.grid, x: lean, y: parts.backE.y + lower + (pose.nod ?? 0) });
+  const near = pose.near
+    ? limb(pose.near, NEAR)
+    : sideArm(8 + lean, shoulderY, 0, NEAR, geo.armLen);
   if (!pose.nearOnTop) layers.push({ grid: near, over: edge });
   // The near thigh of one squatting is in front of the belly and the arm, its outline kept dark.
-  if (pose.legs === 'squat') layers.push({ grid: squatLeg(8 + lean, 16 + lower, NEAR) });
-  if (parts.shoulderE) layers.push({ grid: parts.shoulderE, x: lean, y: 11 + lower });
+  if (pose.legs === 'squat') {
+    layers.push({ grid: squatLeg(8 + lean, geo.squatHipY + lower, NEAR, isChildScale) });
+  }
+  if (parts.shoulderE) {
+    layers.push({ grid: parts.shoulderE, x: lean, y: geo.shoulderExtraY + lower });
+  }
   layers.push({ grid: head, x: lean, y: headY, head: true });
   if (pose.mouth) {
     const yawn = recolorGrid(parts.yawnE.grid, { e: 'K' });
@@ -551,7 +831,7 @@ const DRILL = composeFrame(W, H, [
 ]);
 
 /** Every action animation (step 1.12) in four directions: name → frames and their times. */
-function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
+function actionAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string, AnimationDef> {
   const right = (frames: readonly SideLayer[][]) => frames.map(facingRight);
   const left = (frames: readonly SideLayer[][]) => frames.map((f) => facingLeft(parts, f));
   const sides = (name: string, frames: SideLayer[][], frameMs: number | number[]) => ({
@@ -564,32 +844,48 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
     back: readonly ActionFront[],
     frameMs: number | number[],
   ) => ({
-    [`${name}_s`]: { frames: front.map((pose) => actionFront(parts, false, pose)), frameMs },
-    [`${name}_n`]: { frames: back.map((pose) => actionFront(parts, true, pose)), frameMs },
+    [`${name}_s`]: { frames: front.map((pose) => actionFront(parts, geo, false, pose)), frameMs },
+    [`${name}_n`]: { frames: back.map((pose) => actionFront(parts, geo, true, pose)), frameMs },
   });
-  const stand = { lower: 0, legs: LEGS, legsY: 18 } as const;
-  const squat = { lower: 4, legs: SQUAT_KNEES, legsY: 17, legsOver: true } as const;
-  const squatBack = { lower: 4, legs: SQUAT_LEGS, legsY: 19 } as const;
-  const squatSide = { lower: 4, lean: 1, legs: 'squat' } as const;
+
+  const shY = geo.shoulderY;
+  const sq = geo.squatLower;
+  const sqShY = shY + sq;
+  const sitShY = shY + geo.sitLift;
+  const lx = geo.armLeftX + 1;
+  const rx = geo.armRightX + 2;
+  const mY = geo.mouthY;
+  const sqMY = mY + sq;
+  const clampY = (y: number) => Math.min(22, Math.max(2, y));
+
+  const stand = { lower: 0, legs: geo.legs, legsY: geo.legsY } as const;
+  const squat = {
+    lower: sq,
+    legs: geo.squatKnees,
+    legsY: geo.squatKneesY,
+    legsOver: true,
+  } as const;
+  const squatBack = { lower: sq, legs: geo.squatBackLegs, legsY: geo.squatBackLegsY } as const;
+  const squatSide = { lower: sq, lean: 1, legs: 'squat' } as const;
   const standSide = { lower: 0, lean: 0, legs: 'stand' } as const;
 
   // Squatting to the ground: picks up, puts down, takes from the pile — hands at the feet, busy.
   const crouchMs = [450, 450];
   const crouchE: SideLayer[][] = [
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...squatSide,
-      near: js([9, 16], [11, 18], [12, 21]),
-      far: js([8, 16], [10, 18], [10, 21]),
+      near: js([9, sqShY], [11, clampY(sqShY + 2)], [12, 21]),
+      far: js([8, sqShY], [10, clampY(sqShY + 2)], [10, 21]),
     }),
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...squatSide,
-      near: js([9, 16], [11, 18], [13, 20]),
-      far: js([8, 16], [10, 18], [11, 21]),
+      near: js([9, sqShY], [11, clampY(sqShY + 2)], [13, 20]),
+      far: js([8, sqShY], [10, clampY(sqShY + 2)], [11, 21]),
     }),
   ];
   const ground = (a: number, b: number, on: Arm['on']): Arm[] => [
-    { joints: js([2, 16], [3, 19], [5, 21 + a]), side: -1, on },
-    { joints: js([13, 16], [12, 19], [9, 21 + b]), side: 1, on },
+    { joints: js([lx, sqShY], [lx + 1, clampY(sqShY + 3)], [5, 21 + a]), side: -1, on },
+    { joints: js([rx, sqShY], [rx - 1, clampY(sqShY + 3)], [9, 21 + b]), side: 1, on },
   ];
   const crouchS: ActionFront[] = [
     { ...squat, arms: 'down', reach: 2 },
@@ -602,51 +898,71 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
 
   // Picking from a bush in front: the near hand reaches into it, pulls back, reaches higher.
   const gatherMs = [350, 250, 350];
-  const reach = js([8, 12], [10, 12], [13, 11]);
-  const pull = js([8, 12], [10, 14], [11, 13]);
-  const reachHigh = js([8, 12], [10, 11], [13, 9]);
+  const reach = js([8, shY], [10, shY], [13, shY - 1]);
+  const pull = js([8, shY], [10, shY + 2], [11, shY + 1]);
+  const reachHigh = js([8, shY], [10, shY - 1], [13, shY - 3]);
   const gatherE = [reach, pull, reachHigh].map((near) =>
-    actionSide(parts, { ...standSide, near, far: null }),
+    actionSide(parts, geo, { ...standSide, near, far: null }),
   );
-  const nearReach: Arm = { joints: js([2, 12], [2, 15], [5, 18]), side: -1, on: 'body' };
-  const nearPull: Arm = { joints: js([2, 12], [2, 16], [5, 15]), side: -1, on: 'body' };
-  const farReach: Arm = { joints: js([13, 12], [13, 15], [9, 18]), side: 1, on: 'body' };
+  const nearReach: Arm = {
+    joints: js([lx, shY], [lx, clampY(shY + 3)], [5, clampY(shY + 5)]),
+    side: -1,
+    on: 'body',
+  };
+  const nearPull: Arm = {
+    joints: js([lx, shY], [lx, clampY(shY + 3)], [5, clampY(shY + 2)]),
+    side: -1,
+    on: 'body',
+  };
+  const farReach: Arm = {
+    joints: js([rx, shY], [rx, clampY(shY + 3)], [9, clampY(shY + 5)]),
+    side: 1,
+    on: 'body',
+  };
   const gatherS: ActionFront[] = [
     { ...stand, arms: [nearReach], hang: 'right' },
     { ...stand, arms: [nearPull], hang: 'right' },
     { ...stand, arms: [farReach], hang: 'left' },
   ];
   const backReach = (hand: number): Arm[] => [
-    { joints: js([2, 12], [1, 14 - hand], [4, 13]), side: -1, on: 'under' },
-    { joints: js([13, 12], [14, 15], [11, 14]), side: 1, on: 'under' },
+    {
+      joints: js([lx, shY], [Math.max(0, lx - 1), shY + 2 - hand], [4, shY + 1]),
+      side: -1,
+      on: 'under',
+    },
+    { joints: js([rx, shY], [Math.min(15, rx + 1), shY + 3], [11, shY + 2]), side: 1, on: 'under' },
   ];
   const gatherN = [1, 0, 2].map((hand) => ({ ...stand, arms: backReach(hand) }));
 
   // Eating at a bush: reach, pull, the hand to the mouth, chew (the head nods).
   const eatMs = [300, 200, 350, 200, 200, 200];
-  const toMouth = js([8, 12], [10, 15], [11, 9]);
+  const toMouth = js([8, shY], [10, clampY(shY + 3)], [11, mY]);
   const eatE = [
-    actionSide(parts, { ...standSide, near: reach, far: null }),
-    actionSide(parts, { ...standSide, near: pull, far: null }),
-    actionSide(parts, { ...standSide, near: toMouth, far: null, nearOnTop: true }),
-    actionSide(parts, {
+    actionSide(parts, geo, { ...standSide, near: reach, far: null }),
+    actionSide(parts, geo, { ...standSide, near: pull, far: null }),
+    actionSide(parts, geo, { ...standSide, near: toMouth, far: null, nearOnTop: true }),
+    actionSide(parts, geo, {
       ...standSide,
       lower: 1,
-      near: js([8, 13], [10, 16], [11, 10]),
+      near: js([8, shY + 1], [10, clampY(shY + 4)], [11, mY + 1]),
       far: null,
       nearOnTop: true,
     }),
-    actionSide(parts, { ...standSide, near: toMouth, far: null, nearOnTop: true }),
-    actionSide(parts, {
+    actionSide(parts, geo, { ...standSide, near: toMouth, far: null, nearOnTop: true }),
+    actionSide(parts, geo, {
       ...standSide,
       lower: 1,
-      near: js([8, 13], [10, 16], [11, 10]),
+      near: js([8, shY + 1], [10, clampY(shY + 4)], [11, mY + 1]),
       far: null,
       nearOnTop: true,
     }),
   ];
   const mouthS = (body: number): Arm[] => [
-    { joints: js([2, 12 + body], [2, 16 + body], [6, 9 + body]), side: -1, on: 'top' },
+    {
+      joints: js([lx, shY + body], [lx, clampY(shY + 3 + body)], [6, mY + body]),
+      side: -1,
+      on: 'top',
+    },
   ];
   const eatS: ActionFront[] = [
     { ...stand, arms: [nearReach], hang: 'right' },
@@ -657,7 +973,11 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
     { ...stand, lower: 1, arms: mouthS(1), hang: 'right' },
   ];
   const mouthN = (body: number): Arm[] => [
-    { joints: js([2, 12 + body], [0, 14 + body], [4, 9 + body]), side: -1, on: 'under' },
+    {
+      joints: js([lx, shY + body], [Math.max(0, lx - 2), clampY(shY + 2 + body)], [4, mY + body]),
+      side: -1,
+      on: 'under',
+    },
   ];
   const eatN = [
     { ...stand, arms: backReach(1) },
@@ -670,94 +990,130 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
 
   // Eating from the store at one's feet: squat, take a handful, eat it.
   const munchMs = [450, 350, 200, 200, 200];
-  const squatMouth = js([9, 16], [11, 19], [12, 13]);
-  const squatChew = js([9, 17], [11, 20], [12, 14]);
+  const squatMouth = js([9, sqShY], [11, clampY(sqShY + 2)], [12, sqMY]);
+  const squatChew = js([9, clampY(sqShY + 1)], [11, clampY(sqShY + 3)], [12, clampY(sqMY + 1)]);
   const munchE = [
     crouchE[0]!,
-    actionSide(parts, { ...squatSide, near: squatMouth, far: null, nearOnTop: true }),
-    actionSide(parts, { ...squatSide, lower: 5, near: squatChew, far: null, nearOnTop: true }),
-    actionSide(parts, { ...squatSide, near: squatMouth, far: null, nearOnTop: true }),
-    actionSide(parts, { ...squatSide, lower: 5, near: squatChew, far: null, nearOnTop: true }),
+    actionSide(parts, geo, { ...squatSide, near: squatMouth, far: null, nearOnTop: true }),
+    actionSide(parts, geo, {
+      ...squatSide,
+      lower: sq + 1,
+      near: squatChew,
+      far: null,
+      nearOnTop: true,
+    }),
+    actionSide(parts, geo, { ...squatSide, near: squatMouth, far: null, nearOnTop: true }),
+    actionSide(parts, geo, {
+      ...squatSide,
+      lower: sq + 1,
+      near: squatChew,
+      far: null,
+      nearOnTop: true,
+    }),
   ];
   const squatMouthS = (body: number): Arm[] => [
-    { joints: js([2, 16 + body], [2, 20 + body], [6, 13 + body]), side: -1, on: 'top' },
+    {
+      joints: js(
+        [lx, clampY(sqShY + body)],
+        [lx, clampY(sqShY + 3 + body)],
+        [6, clampY(sqMY + body)],
+      ),
+      side: -1,
+      on: 'top',
+    },
   ];
   const squatMouthN = (body: number): Arm[] => [
-    { joints: js([2, 16 + body], [0, 18 + body], [4, 13 + body]), side: -1, on: 'under' },
+    {
+      joints: js(
+        [lx, clampY(sqShY + body)],
+        [Math.max(0, lx - 2), clampY(sqShY + 2 + body)],
+        [4, clampY(sqMY + body)],
+      ),
+      side: -1,
+      on: 'under',
+    },
   ];
   const munchS = [
     crouchS[0]!,
     { ...squat, arms: squatMouthS(0) },
-    { ...squat, lower: 5, arms: squatMouthS(1) },
+    { ...squat, lower: sq + 1, arms: squatMouthS(1) },
     { ...squat, arms: squatMouthS(0) },
-    { ...squat, lower: 5, arms: squatMouthS(1) },
+    { ...squat, lower: sq + 1, arms: squatMouthS(1) },
   ];
   const munchN = [
     crouchN[0]!,
     { ...squatBack, arms: squatMouthN(0) },
-    { ...squatBack, lower: 5, arms: squatMouthN(1) },
+    { ...squatBack, lower: sq + 1, arms: squatMouthN(1) },
     { ...squatBack, arms: squatMouthN(0) },
-    { ...squatBack, lower: 5, arms: squatMouthN(1) },
+    { ...squatBack, lower: sq + 1, arms: squatMouthN(1) },
   ];
 
   // Drinking at the water's edge: squat, scoop with both hands, lift them to the mouth, sip.
   const drinkMs = [350, 150, 450, 200];
   const drinkE = [
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...squatSide,
       lean: 2,
-      near: js([10, 16], [12, 18], [14, 21]),
-      far: js([9, 16], [11, 18], [13, 21]),
+      near: js([10, sqShY], [12, clampY(sqShY + 2)], [14, 21]),
+      far: js([9, sqShY], [11, clampY(sqShY + 2)], [13, 21]),
     }),
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...squatSide,
-      near: js([9, 16], [11, 19], [13, 17]),
-      far: js([8, 16], [10, 19], [12, 17]),
+      near: js([9, sqShY], [11, clampY(sqShY + 2)], [13, clampY(sqMY + 4)]),
+      far: js([8, sqShY], [10, clampY(sqShY + 2)], [12, clampY(sqMY + 4)]),
     }),
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...squatSide,
       near: squatMouth,
-      far: js([8, 16], [10, 19], [11, 13]),
+      far: js([8, sqShY], [10, clampY(sqShY + 2)], [11, sqMY]),
       nearOnTop: true,
     }),
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...squatSide,
       nod: -1,
-      near: js([9, 16], [11, 19], [12, 12]),
-      far: js([8, 16], [10, 19], [11, 12]),
+      near: js([9, sqShY], [11, clampY(sqShY + 2)], [12, sqMY - 1]),
+      far: js([8, sqShY], [10, clampY(sqShY + 2)], [11, sqMY - 1]),
       nearOnTop: true,
     }),
   ];
   const cup = (y: number, on: Arm['on']): Arm[] => [
-    { joints: js([2, 16], [2, 19], [6, y]), side: -1, on },
-    { joints: js([13, 16], [13, 19], [8, y]), side: 1, on },
+    { joints: js([lx, sqShY], [lx, clampY(sqShY + 2)], [6, clampY(y)]), side: -1, on },
+    { joints: js([rx, sqShY], [rx, clampY(sqShY + 2)], [8, clampY(y)]), side: 1, on },
   ];
   const drinkS = [
     { ...squat, arms: 'down', reach: 2 },
-    { ...squat, arms: cup(18, 'body') },
-    { ...squat, arms: cup(13, 'top') },
-    { ...squat, nod: -1, arms: cup(12, 'top') },
+    { ...squat, arms: cup(sqMY + 4, 'body') },
+    { ...squat, arms: cup(sqMY, 'top') },
+    { ...squat, nod: -1, arms: cup(sqMY - 1, 'top') },
   ] as const;
   const drinkN = [
     { ...squatBack, arms: 'down', reach: 2 },
-    { ...squatBack, arms: cup(18, 'under') },
-    { ...squatBack, arms: cup(13, 'under') },
-    { ...squatBack, nod: -1, arms: cup(12, 'under') },
+    { ...squatBack, arms: cup(sqMY + 4, 'under') },
+    { ...squatBack, arms: cup(sqMY, 'under') },
+    { ...squatBack, nod: -1, arms: cup(sqMY - 1, 'under') },
   ] as const;
 
   // Lighting the fire: squatting, the palms rub a drill to and fro.
   const kindleMs = 120;
   const kindleE = [0, 1, 0, -1].map((dx) =>
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...squatSide,
-      near: js([9, 16], [11, 18], [12 + dx, 18]),
-      far: js([8, 16], [10, 19], [12 - dx, 20]),
+      near: js([9, sqShY], [11, clampY(sqShY + 2)], [12 + dx, clampY(sqShY + 2)]),
+      far: js([8, sqShY], [10, clampY(sqShY + 3)], [12 - dx, clampY(sqShY + 3)]),
       prop: DRILL,
     }),
   );
   const rub = (dx: number, on: Arm['on']): Arm[] => [
-    { joints: js([2, 16], [3, 20], [6 + dx, 19]), side: -1, on },
-    { joints: js([13, 16], [12, 20], [8 + dx, 19]), side: 1, on },
+    {
+      joints: js([lx, sqShY], [lx + 1, clampY(sqShY + 3)], [6 + dx, clampY(sqShY + 2)]),
+      side: -1,
+      on,
+    },
+    {
+      joints: js([rx, sqShY], [rx - 1, clampY(sqShY + 3)], [8 + dx, clampY(sqShY + 2)]),
+      side: 1,
+      on,
+    },
   ];
   const kindleS = [0, 1, 0, -1].map((dx) => ({ ...squat, arms: rub(dx, 'body') }));
   const kindleN = [0, 1, 0, -1].map((dx) => ({ ...squatBack, arms: rub(dx, 'under'), shift: 0 }));
@@ -765,35 +1121,44 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
   // Feeding the fire: squatting, the near arm draws back and pushes the wood in.
   const stokeMs = [450, 350];
   const stokeE = [
-    actionSide(parts, { ...squatSide, near: js([9, 16], [10, 19], [11, 18]), far: null }),
-    actionSide(parts, { ...squatSide, lean: 2, near: js([10, 16], [12, 17], [14, 18]), far: null }),
+    actionSide(parts, geo, {
+      ...squatSide,
+      near: js([9, sqShY], [10, clampY(sqShY + 2)], [11, clampY(sqShY + 2)]),
+      far: null,
+    }),
+    actionSide(parts, geo, {
+      ...squatSide,
+      lean: 2,
+      near: js([10, sqShY], [12, clampY(sqShY + 1)], [14, clampY(sqShY + 2)]),
+      far: null,
+    }),
   ];
   const push = (y: number, on: Arm['on']): Arm[] => [
-    { joints: js([2, 16], [2, 19], [5, y]), side: -1, on },
+    { joints: js([lx, sqShY], [lx, clampY(sqShY + 2)], [5, clampY(y)]), side: -1, on },
   ];
   const stokeS = [
-    { ...squat, arms: push(20, 'body') },
-    { ...squat, arms: push(22, 'body') },
+    { ...squat, arms: push(sqShY + 3, 'body') },
+    { ...squat, arms: push(sqShY + 5, 'body') },
   ];
   const stokeN = [
-    { ...squatBack, arms: push(19, 'under') },
-    { ...squatBack, arms: push(21, 'under') },
+    { ...squatBack, arms: push(sqShY + 2, 'under') },
+    { ...squatBack, arms: push(sqShY + 4, 'under') },
   ];
 
   // Shivering with cold: hunched, the arms hugging the body, the whole figure trembling.
   const shiverMs = 90;
   const hug = (dx: number) =>
-    actionSide(parts, {
+    actionSide(parts, geo, {
       lower: 1,
       lean: dx,
       legs: 'stand',
-      near: js([8 + dx, 13], [10 + dx, 16], [7 + dx, 15]),
-      far: js([7 + dx, 13], [9 + dx, 16], [9 + dx, 15]),
+      near: js([8 + dx, shY + 1], [10 + dx, clampY(shY + 3)], [7 + dx, clampY(shY + 2)]),
+      far: js([7 + dx, shY + 1], [9 + dx, clampY(shY + 3)], [9 + dx, clampY(shY + 2)]),
     });
   const shiverE = [hug(0), hug(1), hug(0), hug(1)];
   const hugFront = (on: Arm['on']): Arm[] => [
-    { joints: js([2, 13], [2, 17], [10, 15]), side: -1, on },
-    { joints: js([13, 13], [13, 17], [6, 16]), side: 1, on },
+    { joints: js([lx, shY + 1], [lx, clampY(shY + 4)], [10, clampY(shY + 2)]), side: -1, on },
+    { joints: js([rx, shY + 1], [rx, clampY(shY + 4)], [6, clampY(shY + 3)]), side: 1, on },
   ];
   const shiverS = [0, 1, 0, 1].map((shift) => ({
     ...stand,
@@ -810,24 +1175,46 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
 
   // Yawning: stands, stretches both arms up, the mouth wide open, the eyes shut; then stands.
   const yawnMs = [1300, 300, 900, 300, 1200];
+  const stretchHighY = geo.sideRaisedTopY;
+  const stretchMidY = Math.round((shY + stretchHighY) / 2);
   const stretchE = (high: boolean): SideLayer[] =>
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...standSide,
       nod: high ? -1 : 0,
-      near: high ? js([8, 12], [6, 8], [7, 3]) : js([8, 12], [10, 10], [9, 7]),
-      far: high ? js([7, 12], [5, 8], [6, 3]) : js([7, 12], [9, 10], [8, 7]),
+      near: high
+        ? js([8, shY], [6, stretchMidY], [7, stretchHighY])
+        : js([8, shY], [10, shY - 2], [9, stretchMidY]),
+      far: high
+        ? js([7, shY], [5, stretchMidY], [6, stretchHighY])
+        : js([7, shY], [9, shY - 2], [8, stretchMidY]),
       mouth: high,
     });
   const yawnE = [
-    actionSide(parts, { ...standSide, near: null, far: null }),
+    actionSide(parts, geo, { ...standSide, near: null, far: null }),
     stretchE(false),
     stretchE(true),
     stretchE(false),
-    actionSide(parts, { ...standSide, near: null, far: null, blink: true }),
+    actionSide(parts, geo, { ...standSide, near: null, far: null, blink: true }),
   ];
   const upArms = (high: boolean, on: Arm['on']): Arm[] => [
-    { joints: js([2, 12], [1, high ? 8 : 10], [2, high ? 3 : 7]), side: -1, on },
-    { joints: js([13, 12], [14, high ? 8 : 10], [13, high ? 3 : 7]), side: 1, on },
+    {
+      joints: js(
+        [lx, shY],
+        [Math.max(0, lx - 1), high ? stretchMidY : shY - 2],
+        [lx, high ? stretchHighY : stretchMidY],
+      ),
+      side: -1,
+      on,
+    },
+    {
+      joints: js(
+        [rx, shY],
+        [Math.min(15, rx + 1), high ? stretchMidY : shY - 2],
+        [rx, high ? stretchHighY : stretchMidY],
+      ),
+      side: 1,
+      on,
+    },
   ];
   const yawnS = [
     { ...stand, arms: 'down' },
@@ -847,9 +1234,9 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
   // Sitting facing the viewer or the fire beyond (from the back): cross-legged, hands on the knees.
   const sitMs = [900, 800, 100];
   const sitPose = (breath: number, blink: boolean, back: boolean): ActionFront => ({
-    lower: 5 + breath,
+    lower: geo.sitLift + breath,
     legs: CROSSED_LEGS,
-    legsY: 20,
+    legsY: geo.crossedLegsY,
     legsOver: !back,
     arms: 'down',
     reach: -breath,
@@ -862,22 +1249,30 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
   // rests while the head nods; from the front and the back one hand, then the other, rises.
   const talkMs = [350, 300, 400, 450];
   const talkE = [
-    actionSide(parts, { ...standSide, near: js([8, 12], [10, 14], [12, 12]), far: null }),
-    actionSide(parts, { ...standSide, near: js([8, 12], [10, 13], [12, 10]), far: null }),
-    actionSide(parts, {
+    actionSide(parts, geo, {
       ...standSide,
-      near: js([8, 12], [10, 14], [12, 12]),
-      far: js([7, 12], [9, 14], [11, 13]),
+      near: js([8, shY], [10, shY + 2], [12, shY]),
+      far: null,
     }),
-    actionSide(parts, { ...standSide, nod: 1, near: null, far: null }),
+    actionSide(parts, geo, {
+      ...standSide,
+      near: js([8, shY], [10, shY + 1], [12, shY - 2]),
+      far: null,
+    }),
+    actionSide(parts, geo, {
+      ...standSide,
+      near: js([8, shY], [10, shY + 2], [12, shY]),
+      far: js([7, shY], [9, shY + 2], [11, shY + 1]),
+    }),
+    actionSide(parts, geo, { ...standSide, nod: 1, near: null, far: null }),
   ];
   const nearTalk = (hand: number, on: Arm['on']): Arm => ({
-    joints: js([2, 12], [0, 15], [1, 12 - hand]),
+    joints: js([lx, shY], [Math.max(0, lx - 2), shY + 2], [Math.max(0, lx - 1), shY - hand]),
     side: -1,
     on,
   });
   const farTalk = (on: Arm['on']): Arm => ({
-    joints: js([13, 12], [15, 15], [14, 12]),
+    joints: js([rx, shY], [Math.min(15, rx + 2), shY + 2], [Math.min(15, rx + 1), shY]),
     side: 1,
     on,
   });
@@ -895,21 +1290,29 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
   ];
   // Talking sitting at the fire: the near hand leaves the knee and speaks.
   const sitTalkE = [
-    sitFrame(parts, 0, false, js([8, 17], [10, 18], [12, 16])),
-    sitFrame(parts, 0, false, js([8, 17], [10, 17], [12, 14])),
-    sitFrame(parts, 1, false, js([8, 17], [10, 18], [12, 16])),
-    sitFrame(parts, 0, false),
+    sitFrame(parts, geo, 0, false, js([8, sitShY], [10, clampY(sitShY + 1)], [12, sitShY - 1])),
+    sitFrame(parts, geo, 0, false, js([8, sitShY], [10, sitShY], [12, sitShY - 3])),
+    sitFrame(parts, geo, 1, false, js([8, sitShY], [10, clampY(sitShY + 1)], [12, sitShY - 1])),
+    sitFrame(parts, geo, 0, false),
   ];
   const sitTalkPose = (arms: readonly Arm[] | 'down', back: boolean): ActionFront => ({
-    lower: 5,
+    lower: geo.sitLift,
     legs: CROSSED_LEGS,
-    legsY: 20,
+    legsY: geo.crossedLegsY,
     legsOver: !back,
     arms,
     ...(arms === 'down' ? {} : { hang: 'right' as const }),
   });
   const sitHand = (hand: number, on: Arm['on']): Arm[] => [
-    { joints: js([2, 17], [0, 19], [1, 16 - hand]), side: -1, on },
+    {
+      joints: js(
+        [lx, sitShY],
+        [Math.max(0, lx - 2), clampY(sitShY + 2)],
+        [Math.max(0, lx - 1), sitShY - 1 - hand],
+      ),
+      side: -1,
+      on,
+    },
   ];
   const sitTalkS = [
     sitTalkPose(sitHand(0, 'body'), false),
@@ -926,27 +1329,35 @@ function actionAnimations(parts: PersonParts): Record<string, AnimationDef> {
 
   // The hungry trudge (GDD, pillar 2): hunched, the head hanging forward, a hand on the belly;
   // the legs of the walk, the frame picked by the way walked like any walk.
-  const trudgeE = SIDE_STEPS.map((steps, i) => {
+  const trudgeE = geo.sideSteps.map((steps, i) => {
     const b = BOB[i]!;
-    return actionSide(parts, {
+    return actionSide(parts, geo, {
       lower: 1 + b,
       lean: 0,
       nod: 0,
       legs: 'stand',
       steps,
-      near: js([8, 13 + b], [10, 16 + b], [11, 15 + b]),
-      far: js([7, 13 + b], [7 + (SIDE_SWING[i]! > 0 ? 0 : 1), 16 + b], [7, 18 + b]),
+      near: js([8, shY + 1 + b], [10, clampY(shY + 3 + b)], [11, clampY(shY + 2 + b)]),
+      far: js(
+        [7, shY + 1 + b],
+        [7 + (SIDE_SWING[i]! > 0 ? 0 : 1), clampY(shY + 3 + b)],
+        [7, clampY(shY + 4 + b)],
+      ),
     }).map((layer) => (layer.head ? { ...layer, x: (layer.x ?? 0) + 1 } : layer));
   });
   const belly = (b: number, on: Arm['on']): Arm[] => [
-    { joints: js([2, 13 + b], [2, 17 + b], [7, 17 + b]), side: -1, on },
+    {
+      joints: js([lx, shY + 1 + b], [lx, clampY(shY + 4 + b)], [7, clampY(shY + 4 + b)]),
+      side: -1,
+      on,
+    },
   ];
   const trudgeFront = (back: boolean) =>
-    FRONT_STEPS.map(([legs], i) =>
-      actionFront(parts, back, {
+    geo.frontSteps.map(([legs], i) =>
+      actionFront(parts, geo, back, {
         lower: 1 + BOB[i]!,
         legs,
-        legsY: 18,
+        legsY: geo.legsY,
         nod: 1,
         arms: belly(BOB[i]!, back ? 'under' : 'body'),
         hang: 'right',
@@ -1015,26 +1426,37 @@ function facingLeft(parts: PersonParts, layers: readonly SideLayer[]): string {
 /**
  * Every animation of a person, in the order the game and the gallery expect: standing, walking,
  * sitting, holding overhead, carrying — each in the four directions where it has them.
+ * `scale` picks native body proportions (`adult`, `teen`, `child`); children also get `play_*`.
  */
-export function personAnimations(parts: PersonParts): Record<string, AnimationDef> {
-  const still = { legs: LEGS, swing: 0, arms: 'down', sway: 0, hands: 0 } as const;
+export function personAnimations(
+  parts: PersonParts,
+  scale: PersonScale = 'adult',
+): Record<string, AnimationDef> {
+  const geo = GEOMETRIES[scale];
+  const still = { legs: geo.legs, swing: 0, arms: 'down', sway: 0, hands: 0 } as const;
   // Standing: breathe out (all but the legs sink a pixel), blink, glance aside.
   const idleS = [
-    frontFrame(parts, false, { ...still, body: 0, head: 0, eyes: 'open' }),
-    frontFrame(parts, false, { ...still, body: 1, head: 1, eyes: 'open' }),
-    frontFrame(parts, false, { ...still, body: 0, head: 0, eyes: 'open' }),
-    frontFrame(parts, false, { ...still, body: 0, head: 0, eyes: 'blink' }),
-    frontFrame(parts, false, { ...still, body: 0, head: 0, eyes: 'open' }),
-    frontFrame(parts, false, { ...still, body: 1, head: 1, eyes: 'open' }),
-    frontFrame(parts, false, { ...still, body: 0, head: 0, eyes: 'glance' }),
+    frontFrame(parts, geo, false, { ...still, body: 0, head: 0, eyes: 'open' }),
+    frontFrame(parts, geo, false, { ...still, body: 1, head: 1, eyes: 'open' }),
+    frontFrame(parts, geo, false, { ...still, body: 0, head: 0, eyes: 'open' }),
+    frontFrame(parts, geo, false, { ...still, body: 0, head: 0, eyes: 'blink' }),
+    frontFrame(parts, geo, false, { ...still, body: 0, head: 0, eyes: 'open' }),
+    frontFrame(parts, geo, false, { ...still, body: 1, head: 1, eyes: 'open' }),
+    frontFrame(parts, geo, false, { ...still, body: 0, head: 0, eyes: 'glance' }),
   ];
   const idleMs = [800, 700, 600, 100, 500, 800, 900];
   const idleN = [0, 1, 0, 0, 0, 1, 0].map((sink) =>
-    frontFrame(parts, true, { ...still, body: sink, head: sink, eyes: 'open' }),
+    frontFrame(parts, geo, true, { ...still, body: sink, head: sink, eyes: 'open' }),
   );
-  const sideStill = { legs: [UNDER, UNDER], swing: 0, arms: 'down', sway: 0, hands: 0 } as const;
+  const sideStill = {
+    legs: [geo.underLeg, geo.underLeg] as readonly [LegPose, LegPose],
+    swing: 0,
+    arms: 'down' as const,
+    sway: 0,
+    hands: 0,
+  };
   const idleE = [0, 1, 0, -1, 0, 1, 0].map((sink) =>
-    sideFrame(parts, {
+    sideFrame(parts, geo, {
       ...sideStill,
       body: Math.max(sink, 0),
       head: Math.max(sink, 0),
@@ -1043,8 +1465,8 @@ export function personAnimations(parts: PersonParts): Record<string, AnimationDe
   );
 
   const walk = (back: boolean, arms: 'down' | 'up') =>
-    FRONT_STEPS.map(([legs, swing], i) =>
-      frontFrame(parts, back, {
+    geo.frontSteps.map(([legs, swing], i) =>
+      frontFrame(parts, geo, back, {
         legs,
         body: BOB[i]!,
         head: headBob(i),
@@ -1056,8 +1478,8 @@ export function personAnimations(parts: PersonParts): Record<string, AnimationDe
       }),
     );
   const walkSide = (arms: 'down' | 'up') =>
-    SIDE_STEPS.map((legs, i) =>
-      sideFrame(parts, {
+    geo.sideSteps.map((legs, i) =>
+      sideFrame(parts, geo, {
         legs,
         body: BOB[i]!,
         head: headBob(i),
@@ -1069,25 +1491,29 @@ export function personAnimations(parts: PersonParts): Record<string, AnimationDe
       }),
     );
   const walkE = walkSide('down');
-  const sitE = [sitFrame(parts, 0, false), sitFrame(parts, 1, false), sitFrame(parts, 0, true)];
+  const sitE = [
+    sitFrame(parts, geo, 0, false),
+    sitFrame(parts, geo, 1, false),
+    sitFrame(parts, geo, 0, true),
+  ];
   const right = (frames: readonly SideLayer[][]) => frames.map(facingRight);
   const left = (frames: readonly SideLayer[][]) => frames.map((f) => facingLeft(parts, f));
   const sitMs = [900, 800, 100];
 
   // Holding a load overhead: arms up, breathing; carrying: the same arms on the walk.
   const holdS = [0, 1].map((sink) =>
-    frontFrame(parts, false, { ...still, arms: 'up', body: sink, head: sink, eyes: 'open' }),
+    frontFrame(parts, geo, false, { ...still, arms: 'up', body: sink, head: sink, eyes: 'open' }),
   );
   const holdN = [0, 1].map((sink) =>
-    frontFrame(parts, true, { ...still, arms: 'up', body: sink, head: sink, eyes: 'open' }),
+    frontFrame(parts, geo, true, { ...still, arms: 'up', body: sink, head: sink, eyes: 'open' }),
   );
   const holdE = [0, 1].map((sink) =>
-    sideFrame(parts, { ...sideStill, arms: 'up', body: sink, head: sink, blink: false }),
+    sideFrame(parts, geo, { ...sideStill, arms: 'up', body: sink, head: sink, blink: false }),
   );
   const holdMs = [900, 700];
   const carryE = walkSide('up');
 
-  return {
+  const result: Record<string, AnimationDef> = {
     idle_s: { frames: idleS, frameMs: idleMs },
     idle_n: { frames: idleN, frameMs: idleMs },
     idle_e: { frames: right(idleE), frameMs: idleMs },
@@ -1106,65 +1532,44 @@ export function personAnimations(parts: PersonParts): Record<string, AnimationDe
     carry_n: { frames: walk(true, 'up'), frameMs: WALK_FRAME_MS },
     carry_e: { frames: right(carryE), frameMs: WALK_FRAME_MS },
     carry_w: { frames: left(carryE), frameMs: WALK_FRAME_MS },
-    ...actionAnimations(parts),
+    ...actionAnimations(parts, geo),
   };
+
+  if (scale === 'child') {
+    for (const dir of DIRECTIONS) {
+      const stand = result[`idle_${dir}`]!.frames[0]!;
+      const armsUp = result[`hold_${dir}`]!.frames[0]!;
+      result[`play_${dir}`] = {
+        frameMs: 140,
+        frames: [stand, liftFrame(armsUp, 1), liftFrame(armsUp, 2), liftFrame(stand, 1)],
+      };
+    }
+  }
+
+  return result;
 }
 
-// ---- Life-stage proportions (step 2.4, GDD §4.3): child, teen, elder from the same parts. ----
+// ---- Elder proportions (step 2.4, GDD §4.3): stooped with walking staff. ----
 
-export type SpriteStage = 'child' | 'teen' | 'elder';
+export type SpriteStage = 'elder';
 
-/** Row & column resampling maps (16×24 → feet stay on row 23, eyes & outlines preserved). */
-const STAGE_MAP: Readonly<
-  Record<
-    SpriteStage,
-    {
-      readonly rows: readonly number[];
-      readonly cols: readonly number[];
-      readonly shiftHead: boolean;
-    }
-  >
-> = {
-  // Child (3–7): 15 px tall (9 px empty on top), 12 px wide — compact body, large head.
-  child: {
-    rows: [0, 2, 4, 5, 6, 7, 8, 10, 11, 13, 15, 17, 18, 21, 23],
-    cols: [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14],
-    shiftHead: false,
-  },
-  // Teen (8–14): 19 px tall (5 px empty on top), 14 px wide — leaner and shorter than an adult.
-  teen: {
-    rows: [0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 14, 16, 17, 18, 19, 21, 22, 23],
-    cols: [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15],
-    shiftHead: false,
-  },
-  // Elder (50+): 22 px tall, slightly stooped (head 2 px lower, 1 px forward in profile).
-  elder: {
-    rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23],
-    cols: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-    shiftHead: true,
-  },
-};
+/** Row & column map for elders (22 px tall, stooped head shifted 1 px forward in profile). */
+const ELDER_ROWS = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+] as const;
 
-function resampleFrame(frame: string, stage: SpriteStage, dir: Direction): string {
+function elderFrame(frame: string, dir: Direction): string {
   const src = frame
     .trim()
     .split('\n')
     .map((r) => r.trim());
-  const { rows, cols, shiftHead } = STAGE_MAP[stage];
-  const padTop = H - rows.length;
-  const padLeft = Math.floor((W - cols.length) / 2);
-  const padRight = W - cols.length - padLeft;
+  const padTop = H - ELDER_ROWS.length;
   const empty = '.'.repeat(W);
   const out: string[] = [];
   for (let i = 0; i < padTop; i++) out.push(empty);
-  for (let ri = 0; ri < rows.length; ri++) {
-    const sy = rows[ri]!;
-    const row = src[sy] ?? empty;
-    let line = '.'.repeat(padLeft);
-    for (const sx of cols) line += row[sx] ?? '.';
-    line += '.'.repeat(padRight);
-    // Elder stoop in profile: shift the head rows 1 px forward.
-    if (shiftHead && sy <= 9 && (dir === 'e' || dir === 'w')) {
+  for (const sy of ELDER_ROWS) {
+    let line = src[sy] ?? empty;
+    if (sy <= 9 && (dir === 'e' || dir === 'w')) {
       line = dir === 'e' ? `.${line.slice(0, W - 1)}` : `${line.slice(1)}.`;
     }
     out.push(line);
@@ -1202,33 +1607,23 @@ function directionOfAnim(name: string): Direction {
 }
 
 /**
- * Build every animation of a person for a non-adult life stage (child 3–7, teen 8–14, elder 50+)
- * from the same `PersonParts` (ADR-033, step 2.4). Children also get `play_s/n/e/w`.
+ * Build every animation of an elder (50+, GDD §4.3) from adult `PersonParts`: slightly shorter,
+ * stooped head in profile, and a wooden walking staff on idle/walk.
  */
 export function stageAnimations(
   parts: PersonParts,
-  stage: SpriteStage,
+  _stage: SpriteStage,
 ): Record<string, AnimationDef> {
   const base = personAnimations(parts);
   const result: Record<string, AnimationDef> = {};
   for (const [name, anim] of Object.entries(base)) {
     const dir = directionOfAnim(name);
-    const withStaff = stage === 'elder' && (name.startsWith('idle_') || name.startsWith('walk_'));
+    const withStaff = name.startsWith('idle_') || name.startsWith('walk_');
     const frames = anim.frames.map((frame) => {
-      const scaled = resampleFrame(frame, stage, dir);
+      const scaled = elderFrame(frame, dir);
       return withStaff ? addStaff(scaled, dir) : scaled;
     });
     result[name] = { ...anim, frames };
-  }
-  if (stage === 'child') {
-    for (const dir of DIRECTIONS) {
-      const stand = result[`idle_${dir}`]!.frames[0]!;
-      const armsUp = result[`hold_${dir}`]!.frames[0]!;
-      result[`play_${dir}`] = {
-        frameMs: 140,
-        frames: [stand, liftFrame(armsUp, 1), liftFrame(armsUp, 2), liftFrame(stand, 1)],
-      };
-    }
   }
   return result;
 }

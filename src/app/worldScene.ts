@@ -151,7 +151,7 @@ function portraitCanvas(sheet: SpriteSheet, villager: Villager, tick: number): H
   const name = bodyOf(villager, tick);
   const entry = sheet.entry(name);
   const { scale, rows } = PORTRAIT;
-  const headShift = stage === 'child' ? 8 : stage === 'teen' ? 5 : stage === 'elder' ? 2 : 0;
+  const headShift = stage === 'child' ? 6 : stage === 'teen' ? 3 : stage === 'elder' ? 2 : 0;
   const canvas = document.createElement('canvas');
   canvas.width = entry.width * scale;
   canvas.height = rows * scale;

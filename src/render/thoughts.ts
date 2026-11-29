@@ -56,6 +56,7 @@ export const PRESSING = { water: 20, sleep: 15 } as const;
 /** The thought of an intention: what the plan is for. */
 const INTENT: Readonly<Partial<Record<Activity, Thought>>> = {
   eat: 'food',
+  feed: 'food',
   drink: 'water',
   sleep: 'sleep',
   warm: 'cold',

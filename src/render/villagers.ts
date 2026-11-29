@@ -84,6 +84,10 @@ export type VillagerSprite =
   | 'elder_woman'
   | 'man_asleep'
   | 'woman_asleep'
+  | 'boy_asleep'
+  | 'girl_asleep'
+  | 'teen_boy_asleep'
+  | 'teen_girl_asleep'
   | 'infant';
 
 /**
@@ -175,6 +179,7 @@ export const ACTION_ANIMATION = {
   stoke: 'stoke',
   sit: 'sit',
   play: 'play',
+  feed: 'crouch',
 } as const satisfies Partial<Record<VillagerAction['kind'], string>>;
 
 /** Poses low to the ground: the load is at the hands, not overhead; the head is lower. */
@@ -239,13 +244,30 @@ export function bodyOf(villager: Villager, tick: number): VillagerSprite {
   return spriteOf(villager);
 }
 
+/** The sprite of a sleeping villager by life stage and sex. */
+export function asleepOf(villager: Villager, tick: number): VillagerSprite {
+  const stage = stageOf(villager, tick);
+  if (stage === 'child') return villager.sex === 'male' ? 'boy_asleep' : 'girl_asleep';
+  if (stage === 'teen') return villager.sex === 'male' ? 'teen_boy_asleep' : 'teen_girl_asleep';
+  return `${spriteOf(villager)}_asleep`;
+}
+
 /** Standing head height above feet by life stage (for thought bubbles). */
 function stageTop(villager: Villager, tick: number): number {
   const stage = stageOf(villager, tick);
-  if (stage === 'child') return 16;
+  if (stage === 'child') return 17;
   if (stage === 'teen') return 20;
   if (stage === 'elder') return 22;
   return STANDING_TOP;
+}
+
+/** Downward pixel shift for overhead loads so bundles rest on shorter stages' raised hands. */
+function loadShift(villager: Villager, tick: number): number {
+  const stage = stageOf(villager, tick);
+  if (stage === 'child') return 5;
+  if (stage === 'teen') return 3;
+  if (stage === 'elder') return 2;
+  return 0;
 }
 
 /**
@@ -321,9 +343,10 @@ export function villagerPose(
   const safePose = pose === 'play' && body !== 'boy' && body !== 'girl' ? 'idle' : pose;
   const standTop = stageTop(villager, tick);
   const poseTop = TOP[safePose] !== undefined ? Math.min(TOP[safePose]!, standTop) : standTop;
+  const loadY = load ? load.y + loadShift(villager, tick) : 0;
   return {
     id: villager.id,
-    sprite: asleep ? `${spriteOf(villager)}_asleep` : body,
+    sprite: asleep ? asleepOf(villager, tick) : body,
     swap: swapOf(villager, tick),
     x: feetX,
     y: feetY,
@@ -333,8 +356,8 @@ export function villagerPose(
     depth: feetY + DEPTH_AHEAD,
     walking,
     asleep,
-    top: asleep ? 0 : Math.max(poseTop, loaded ? LOAD_TOP - load.y : 0),
-    load: loaded ? { sprite: load.sprite, x: feetX, y: feetY + load.y + bob } : null,
+    top: asleep ? 0 : Math.max(poseTop, loaded ? LOAD_TOP - loadY : 0),
+    load: loaded ? { sprite: load.sprite, x: feetX, y: feetY + loadY + bob } : null,
     sling: infant ? slingOf(infant, safePose, villager.facing, asleep, feetX, feetY, bob) : null,
   };
 }
