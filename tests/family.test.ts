@@ -315,8 +315,10 @@ describe('роды и младенец', () => {
     expect(brokenRules(world)).toEqual([]);
   });
 
-  it('смерть в родах (мир 2): причина «роды» от события рождения, младенца берёт отец', () => {
-    const world = createWorld(2);
+  it('смерть в родах (мир 20): причина «роды» от события рождения, младенца берёт отец', () => {
+    // World 2 lost its childbirth death when the adults began to feed children by hand (owner's
+    // commit after 2.4 changed the histories); world 20 has one in its 2nd year.
+    const world = createWorld(20);
     const died = () => events(world, 'villager_died').some((e) => e.reason === 'childbirth');
     expect(runUntil(world, died, 10 * TICKS_PER_YEAR)).toBe(true);
     const death = events(world, 'villager_died').find((e) => e.reason === 'childbirth')!;
