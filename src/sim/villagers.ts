@@ -55,7 +55,7 @@
 import { DATA } from '../data/index.ts';
 import { calendarAt } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
-import { handsOf, hungryChildFor, isElder, tryUnite, workTicks } from './family.ts';
+import { handsOf, hungryChildFor, isChild, isElder, tryUnite, workTicks } from './family.ts';
 import {
   feedFire,
   fireRoom,
@@ -115,8 +115,9 @@ import {
 import { findObject, hasFood, objectAt, takeFood } from './objects.ts';
 import { canStep, DIAGONAL, findPath, type PathResult, type Tile, tileSpeed } from './path.ts';
 import { firstComer, type Memory, type Profile } from './profile.ts';
-import { intRange } from './rng.ts';
-import { changeRelation, meet, talkDelta } from './social.ts';
+import { chance, intRange } from './rng.ts';
+import { changeRelation, meet, quarrelChance, talkDelta } from './social.ts';
+import { type Character, firstCharacter } from './traits.ts';
 import { isFreezing } from './weather.ts';
 import type { System, World } from './world.ts';
 
@@ -217,9 +218,17 @@ export type VillagerAction =
   /**
    * Talks with villager `with` (step 2.2), facing it, till tick `until`; `seated` — both sit at the
    * fire. Since `since` the two speak in turns of `social.turnTicks`, the one who came (`lead`)
-   * first.
+   * first. `quarrel` (step 2.6) — the talk turned into a quarrel.
    */
-  | { kind: 'talk'; with: number; since: number; until: number; seated: boolean; lead: boolean }
+  | {
+      kind: 'talk';
+      with: number;
+      since: number;
+      until: number;
+      seated: boolean;
+      lead: boolean;
+      quarrel: boolean;
+    }
   /** Waits for villager `with`, who comes to talk (step 2.2), facing it; gives up at tick `until`. */
   | { kind: 'await'; with: number; until: number }
   /** At the end of a stroll (step 2.2) stands and looks around till tick `until`. */
@@ -244,6 +253,8 @@ export interface Pregnancy {
   event: number;
   /** The father's genes at the conception (step 2.5): the child gets them even if he dies before. */
   fatherGenes: Genome;
+  /** The father's traits at the conception (step 2.6, ./traits.ts), ids. */
+  fatherTraits: string[];
 }
 
 export interface Villager {
@@ -274,6 +285,13 @@ export interface Villager {
   carrier: number | null;
   /** Its genes (step 2.5, ./genetics.ts): looks, hidden talents, marks and heritable features. */
   genes: Genome;
+  /** Its traits of character (step 2.6, ./traits.ts): what weighs its choices, how it gets on. */
+  character: Character;
+  /**
+   * Things it carried to the pile and the store in its lifetime, units (step 2.6: a hard worker
+   * brings more than a lazy one — tests and runs count it).
+   */
+  brought: number;
   /** Where it came to the world: it wanders around this tile while there are no needs. */
   home: Tile;
   /** The tile it stands on, or leaves while stepping. */
@@ -462,6 +480,10 @@ function restTicks(world: World): number {
 function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
   const others = world.villagers.list.map((other) => other.genes);
   const genes = firstGenome(world.rng.genetics, world.rng.villagers, others);
+  const character = firstCharacter(
+    world.rng.character,
+    world.villagers.list.map((other) => other.character),
+  );
   const until = world.tick + restTicks(world);
   const profile = firstComer(world, sex, tile, world.villagers.list);
   const villager: Villager = {
@@ -478,6 +500,8 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
     pregnancy: null,
     carrier: null,
     genes,
+    character,
+    brought: 0,
     home: { ...home },
     x: tile.x,
     y: tile.y,
@@ -511,7 +535,7 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
 
 /**
  * A child born to `mother` (step 2.3, ./family.ts): an infant carried by her, on her tile, with the
- * `profile` the family made for it (name, birth, kin) and the `genes` it inherited (step 2.5,
+ * `profile` the family made for it (name, birth, kin), the `genes` and `character` it inherited (step 2.5,
  * ./genetics.ts).
  */
 export function addNewborn(
@@ -519,6 +543,7 @@ export function addNewborn(
   sex: Sex,
   mother: Villager,
   genes: Genome,
+  character: Character,
   profile: Profile,
 ): Villager {
   const villager: Villager = {
@@ -528,6 +553,8 @@ export function addNewborn(
     pregnancy: null,
     carrier: mother.id,
     genes,
+    character,
+    brought: 0,
     home: { ...mother.home },
     x: mother.x,
     y: mother.y,
@@ -1342,6 +1369,7 @@ function putDown(
       load.spoils,
     );
     load.count -= laid;
+    villager.brought += laid;
     if (laid > 0 && isFood(load.resource)) {
       emit(
         world,
@@ -1767,12 +1795,17 @@ function startTalk(world: World, villager: Villager, partner: Villager, seated: 
     villager.facing = facingOf(partner.x - villager.x, partner.y - villager.y);
     partner.facing = facingOf(villager.x - partner.x, villager.y - partner.y);
   }
-  const talk = { kind: 'talk', since: world.tick, until, seated } as const;
+  const relation = meet(world, villager.id, partner.id);
+  // Step 2.6: two whose traits clash may quarrel instead (a draw of the stream `character`) — not
+  // with a little child (3–7): one does not quarrel with a toddler.
+  const clash = chance(world.rng.character, quarrelChance(villager, partner));
+  const quarrel = clash && !isChild(world, villager) && !isChild(world, partner);
+  const talk = { kind: 'talk', since: world.tick, until, seated, quarrel } as const;
   villager.action = { ...talk, with: partner.id, lead: true };
   partner.action = { ...talk, with: villager.id, lead: false };
+  // They tell each other what they saw — even quarrelling.
   share(villager, partner);
-  const relation = meet(world, villager.id, partner.id);
-  changeRelation(world, villager.id, partner.id, talkDelta(relation));
+  changeRelation(world, villager.id, partner.id, talkDelta(relation, villager, partner, quarrel));
   const talked = emit(
     world,
     {
@@ -1783,11 +1816,12 @@ function startTalk(world: World, villager: Villager, partner: Villager, seated: 
       y: villager.y,
       seated,
       relation: Math.round(relation.value * 10) / 10,
+      quarrel,
     },
     { kind: 'decision', villager: villager.id, activity: 'talk' },
   );
-  // Close enough (step 2.3): they begin to live together.
-  tryUnite(world, villager, partner, talked.id);
+  // Close enough (step 2.3): they begin to live together — not in the middle of a quarrel.
+  if (!quarrel) tryUnite(world, villager, partner, talked.id);
 }
 
 /** Come to the partner's side: it still waits for this one, a tile away — the talk begins. */

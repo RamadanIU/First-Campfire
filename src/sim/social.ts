@@ -9,7 +9,8 @@
  *   - A talk (./villagers.ts: two stand facing each other, or talk sitting at the fire) changes the
  *     relation by `social.talkPoints`, time spent together — both sitting at the fire, both working
  *     within `social.togetherTiles` — by `social.togetherPerDay` a day; each × the pair's
- *     compatibility, 1 + `social.chemistryWeight` × chemistry. Nearer to ±100 a change counts less: a relation approaches
+ *     compatibility, 1 + `social.chemistryWeight` × chemistry + their traits (step 2.6, GDD §4.7);
+ *     a pair that gets on badly sometimes quarrels instead of talking (`quarrelChance`). Nearer to ±100 a change counts less: a relation approaches
  *     the edge and never jumps past it. Isolated people's relations do not change.
  *   - Company comes back while talking (`social.talkFillDays` from 0 to 100), leisure while sitting
  *     at the fire (`leisure.fireFillDays`) and on a stroll (`leisure.roamFillDays`). Both fall by
@@ -22,6 +23,7 @@ import { DATA } from '../data/index.ts';
 import type { Activity } from './minds.ts';
 import { FULL } from './needs.ts';
 import { floatRange } from './rng.ts';
+import { harmonyOf } from './traits.ts';
 import type { Villager } from './villagers.ts';
 import type { System, World } from './world.ts';
 
@@ -94,16 +96,51 @@ export function changeRelation(world: World, a: number, b: number, delta: number
 }
 
 /**
- * How well the pair gets on: 1 + `social.chemistryWeight` × chemistry. Everything they do together
- * brings them closer by this much (traits — step 2.6 — will weigh here too, GDD §4.7).
+ * How well the pair gets on (GDD §4.7): 1 + `social.chemistryWeight` × chemistry + what their traits
+ * add (step 2.6, ./traits.ts `harmonyOf`: their good or bad temper, values shared or clashing).
+ * Everything they do together brings them closer by this much (at least
+ * `character.leastCompatibility`).
  */
-export function compatibility(relation: Relation): number {
-  return 1 + DATA.balance.social.chemistryWeight * relation.chemistry;
+export function compatibility(
+  relation: Relation,
+  a: Pick<Villager, 'character'>,
+  b: Pick<Villager, 'character'>,
+): number {
+  return 1 + DATA.balance.social.chemistryWeight * relation.chemistry + harmonyOf(a, b);
 }
 
-/** What a talk does to the relation of the pair: `social.talkPoints` × their compatibility. */
-export function talkDelta(relation: Relation): number {
-  return DATA.balance.social.talkPoints * compatibility(relation);
+/** How much time together or a talk without a quarrel brings the pair closer: a share of its points. */
+function closeness(compatible: number): number {
+  return Math.max(DATA.balance.character.leastCompatibility, compatible);
+}
+
+/**
+ * The chance (0…1) that a talk of a pair turns into a quarrel (step 2.6, GDD §4.7: a talk goes «±
+ * by the compatibility of traits»): − (what their traits add to the compatibility,
+ * ./traits.ts `harmonyOf`) × `character.quarrel.factor`, at most `character.quarrel.max` %; none
+ * when their traits do not set them against each other. Chemistry does not quarrel: it only makes
+ * them grow closer faster or slower.
+ */
+export function quarrelChance(
+  a: Pick<Villager, 'character'>,
+  b: Pick<Villager, 'character'>,
+): number {
+  const { factor, max } = DATA.balance.character.quarrel;
+  return Math.min(max / 100, Math.max(0, -harmonyOf(a, b) * factor));
+}
+
+/**
+ * What a talk does to the relation of the pair: `social.talkPoints` × their compatibility; a
+ * quarrel (step 2.6) takes `character.quarrel.points`.
+ */
+export function talkDelta(
+  relation: Relation,
+  a: Pick<Villager, 'character'>,
+  b: Pick<Villager, 'character'>,
+  quarrel = false,
+): number {
+  if (quarrel) return -DATA.balance.character.quarrel.points;
+  return DATA.balance.social.talkPoints * closeness(compatibility(relation, a, b));
 }
 
 /** The acquaintances of villager `id`: who and the relation, the closest first (then by id). */
@@ -207,7 +244,7 @@ export const socialSystem: System = {
         }
         if (perTick > 0 && together(a, b)) {
           const relation = meet(world, a.id, b.id);
-          changeRelation(world, a.id, b.id, perTick * compatibility(relation));
+          changeRelation(world, a.id, b.id, perTick * closeness(compatibility(relation, a, b)));
         }
       }
     }

@@ -19,6 +19,7 @@ import { countAll, inPile, inStore } from './items.ts';
 import type { Activity } from './minds.ts';
 import { cameFromOutside } from './profile.ts';
 import { count, gauge, type Metric, max, mean, min, share, sum } from './stats.ts';
+import { hasTrait } from './traits.ts';
 import type { Villager } from './villagers.ts';
 
 /** «весной», «летом», «осенью» — for the names of the metrics by season (berries have none in winter). */
@@ -251,6 +252,45 @@ export const METRICS: readonly Metric[] = [
     world.villagers.list.reduce((n, v) => n + (stageOf(v, world.tick) === 'elder' ? 1 : 0), 0),
   ),
   share('time_play', 'Доля времени: из неё игры детей', (v) => v.plan.activity === 'play'),
+  // Step 2.6: traits of character — work of the hard-working and of the lazy, quarrels, traits formed.
+  share(
+    'time_work_hardworking',
+    'Доля времени: работа у трудолюбивых',
+    (v) => timeOf(v) === 'work',
+    (v) => hasTrait(v, 'hardworking'),
+  ),
+  share(
+    'time_work_lazy',
+    'Доля времени: работа у ленивых',
+    (v) => timeOf(v) === 'work',
+    (v) => hasTrait(v, 'lazy'),
+  ),
+  share(
+    'time_work_plain',
+    'Доля времени: работа у остальных',
+    (v) => timeOf(v) === 'work',
+    (v) => !hasTrait(v, 'hardworking') && !hasTrait(v, 'lazy'),
+  ),
+  share(
+    'time_talk_sociable',
+    'Доля времени: разговоры у общительных',
+    (v) => v.plan.activity === 'talk',
+    (v) => hasTrait(v, 'sociable'),
+  ),
+  share(
+    'time_talk_reserved',
+    'Доля времени: разговоры у замкнутых',
+    (v) => v.plan.activity === 'talk',
+    (v) => hasTrait(v, 'reserved'),
+  ),
+  count('quarrels', 'Ссор', 'villagers_talked', (e) => e.quarrel),
+  count('traits_formed', 'Черт сложилось в детстве и при взрослении', 'trait_formed'),
+  count(
+    'traits_childhood',
+    'Из них от голода или сиротства',
+    'trait_formed',
+    (e) => e.origin === 'hunger' || e.origin === 'orphan',
+  ),
 ];
 
 /** Work — what the villager does for the camp: wood, the fire, food for the store, scouting. */

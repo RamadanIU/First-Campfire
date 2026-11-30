@@ -50,6 +50,11 @@ export interface ShareMetric extends MetricInfo {
   kind: 'share';
   /** Whether a living villager's tick counts: the share is picked ticks / all villager-ticks. */
   test(villager: Villager): boolean;
+  /**
+   * Whose time is shared out (step 2.6: of the hard workers only); undefined — everyone's. The
+   * share is then picked ticks of those / all their ticks (`null` if none of them lived).
+   */
+  among?: (villager: Villager) => boolean;
 }
 
 export interface EventMetric extends MetricInfo {
@@ -80,8 +85,9 @@ export function share(
   id: string,
   name: string,
   test: (villager: Villager) => boolean,
+  among?: (villager: Villager) => boolean,
 ): ShareMetric {
-  return { id, name, kind: 'share', test };
+  return among ? { id, name, kind: 'share', test, among } : { id, name, kind: 'share', test };
 }
 
 /** How many events of a type (that pass the filter) happened. */
@@ -279,11 +285,21 @@ function sample(stats: Stats, world: World): void {
   for (const index of stats.sharers) {
     const metric = stats.metrics[index] as ShareMetric;
     let picked = 0;
-    for (const villager of villagers) if (metric.test(villager)) picked++;
+    let of = all;
+    if (metric.among) {
+      of = 0;
+      for (const villager of villagers) {
+        if (!metric.among(villager)) continue;
+        of++;
+        if (metric.test(villager)) picked++;
+      }
+    } else {
+      for (const villager of villagers) if (metric.test(villager)) picked++;
+    }
     stats.total.value[index]! += picked;
-    stats.total.events[index]! += all;
+    stats.total.events[index]! += of;
     stats.period.value[index]! += picked;
-    stats.period.events[index]! += all;
+    stats.period.events[index]! += of;
   }
 }
 

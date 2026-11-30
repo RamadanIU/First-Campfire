@@ -29,6 +29,7 @@ import { createRng, type Rng } from './rng.ts';
 import { type Relation, socialSystem } from './social.ts';
 import { calendarEventsSystem } from './systems/calendarEvents.ts';
 import { createFireflies, type Fireflies, firefliesSystem } from './systems/fireflies.ts';
+import { traitsSystem } from './traits.ts';
 import { createVillagers, settleFirstPair, type Villagers, villagersSystem } from './villagers.ts';
 import { createWeather, type Weather, weatherSystem } from './weather.ts';
 
@@ -48,6 +49,7 @@ export const RNG_STREAMS = [
   'family',
   'growth',
   'genetics',
+  'character',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
@@ -108,6 +110,7 @@ export const SYSTEMS: readonly System[] = [
   litterSystem,
   socialSystem,
   familySystem,
+  traitsSystem,
   memoriesSystem,
 ];
 

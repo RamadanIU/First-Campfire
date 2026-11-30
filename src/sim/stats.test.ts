@@ -207,6 +207,35 @@ describe('доля времени (share)', () => {
     expect(report.years).toHaveLength(2);
   });
 
+  it('среди выбранных (шаг 2.6): доля только их времени; если их нет — пусто', () => {
+    const world = createWorld(3);
+    const first = share(
+      'first_asleep',
+      'Первый спит',
+      (v) => v.action.kind === 'sleep',
+      (v) => v.id === 1,
+    );
+    const nobody = share(
+      'nobody',
+      'Никто',
+      () => true,
+      () => false,
+    );
+    const stats = createStats(world, [first, nobody]);
+    let picked = 0;
+    let all = 0;
+    for (let i = 0; i < TICKS_PER_YEAR; i++) {
+      stepWorld(world);
+      recordTick(stats, world);
+      const v = world.villagers.list.find((villager) => villager.id === 1)!;
+      all++;
+      if (v.action.kind === 'sleep') picked++;
+    }
+    const report = finishStats(stats, world);
+    expect(report.totals.first_asleep).toBeCloseTo(picked / all, 12);
+    expect(report.totals.nobody).toBeNull();
+  });
+
   it('никого нет — пусто (null), а не ноль', () => {
     const world = createWorld(3);
     world.villagers.list = [];

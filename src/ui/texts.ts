@@ -22,6 +22,7 @@ import type { Activity, Considered, Decision, Hold, PlanStep, Why } from '../sim
 import type { Deadly, Need } from '../sim/needs.ts';
 import type { Memory } from '../sim/profile.ts';
 import type { LoadError, LoadWarning } from '../sim/save.ts';
+import type { TraitOrigin, TraitSource } from '../sim/traits.ts';
 import type { Plan, Sex, Villager } from '../sim/villagers.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 
@@ -552,7 +553,9 @@ export function describeEvent(event: WorldEvent): string {
     case 'food_stored':
       return `житель ${event.villager} сложил в запас: ${FOOD_NAME[event.food] ?? event.food}, ${event.count} ${plural(event.count, ['горсть', 'горсти', 'горстей'])}`;
     case 'villagers_talked':
-      return `житель ${event.villager} говорит с жителем ${event.other}${event.seated ? ' у костра' : ''} (отношения ${String(event.relation).replace('.', ',')})`;
+      return `житель ${event.villager} ${event.quarrel ? 'ссорится' : 'говорит'} с жителем ${event.other}${event.seated ? ' у костра' : ''} (отношения ${String(event.relation).replace('.', ',')})`;
+    case 'trait_formed':
+      return `у жителя ${event.villager} сложилась черта ${event.trait} (${TRAIT_ORIGIN_WORD[event.origin]}${event.from === null ? '' : `, ${FROM_GENITIVE[event.from]}`})`;
     case 'villagers_united':
       return `жители ${event.villager} и ${event.other} стали жить вместе (отношения ${String(event.relation).replace('.', ',')})`;
     case 'villager_conceived':
@@ -641,6 +644,69 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
     }
     default:
       return null;
+  }
+}
+
+/** «Зоран и Весана поссорились» — a quarrel for the feed (step 2.6). */
+export function quarrelText(a: FeedWho | undefined, b: FeedWho | undefined): string {
+  return `${a?.name ?? 'житель'} и ${b?.name ?? 'житель'} поссорились`;
+}
+
+/** The words of a trait of data/traits.json (the texts do not import the data). */
+export interface TraitWords {
+  /** «трудолюбивый». */
+  name: string;
+  /** «трудолюбивая». */
+  nameF: string;
+  /** «трудолюбие» — the same in the accusative. */
+  noun: string;
+}
+
+/** Where a trait came from, for the debug journal. */
+const TRAIT_ORIGIN_WORD: Record<TraitOrigin, string> = {
+  birth: 'случайно',
+  parent: 'от родителя',
+  nurture: 'воспитание',
+  hunger: 'голод в детстве',
+  orphan: 'потеря родителя',
+};
+
+/** «матери», «отца», «старших». */
+const FROM_GENITIVE: Record<TraitSource, string> = {
+  mother: 'матери',
+  father: 'отца',
+  elder: 'старших',
+};
+
+/** A trait by the sex: «трудолюбивый» / «трудолюбивая». */
+export function traitName(words: TraitWords, sex: Sex): string {
+  return sex === 'female' ? words.nameF : words.name;
+}
+
+/**
+ * A trait formed (step 2.6) for the feed: «Пережив голод, Малуша обрела запасливость», «Лишившись
+ * отца, Зорен рано обрёл самостоятельность», «Зорен перенял от матери трудолюбие», «Зорен вырос —
+ * трудолюбивый».
+ */
+export function traitFormedText(
+  who: FeedWho | undefined,
+  sex: Sex,
+  origin: TraitOrigin,
+  from: TraitSource | null,
+  words: TraitWords,
+): string {
+  const name = who?.name ?? WHO[sex];
+  const gained = bySex(sex, 'обрёл', 'обрела');
+  switch (origin) {
+    case 'hunger':
+      return `Пережив голод, ${name} ${gained} ${words.noun}`;
+    case 'orphan':
+      return `Лишившись ${FROM_GENITIVE[from ?? 'elder']}, ${name} рано ${gained} ${words.noun}`;
+    case 'nurture':
+    case 'parent':
+      return `${capitalize(name)} ${bySex(sex, 'перенял', 'переняла')} от ${FROM_GENITIVE[from ?? 'elder']} ${words.noun}`;
+    case 'birth':
+      return `${capitalize(name)} ${bySex(sex, 'вырос', 'выросла')} — ${traitName(words, sex)}`;
   }
 }
 
@@ -837,6 +903,31 @@ export const CARD = {
   /** «Сила 7 · Ум 9». */
   talentList: (talents: readonly (readonly [string, number])[]) =>
     talents.map(([name, value]) => `${name} ${value}`).join(' · '),
+  /** Character (step 2.6, GDD §4.5). */
+  character: 'Характер',
+  /** Where a trait came from: «в отца», «перенял от матери», «после голода в детстве». */
+  traitOrigin: (origin: TraitOrigin, from: TraitSource | null, sex: Sex) => {
+    switch (origin) {
+      case 'birth':
+        return 'от рождения';
+      case 'parent':
+        return from === 'mother' ? 'в мать' : 'в отца';
+      case 'nurture':
+        return `${bySex(sex, 'перенял', 'переняла')} от ${FROM_GENITIVE[from ?? 'elder']}`;
+      case 'hunger':
+        return 'после голода в детстве';
+      case 'orphan':
+        return `рано без ${FROM_GENITIVE[from ?? 'elder']}`;
+    }
+  },
+  /** A trait with where it came from and what it does: «в отца · чаще берётся за работу». */
+  traitLine: (origin: string, hint: string) => `${origin} · ${hint}`,
+  /** Traits the childhood has yet to form. */
+  forming: (n: number) =>
+    n === 1 ? 'ещё одна черта сложится к 15 годам' : `ещё ${n} черты сложатся к 15 годам`,
+  formingTitle: 'складывается',
+  /** A trait that waits for its system: shown, but it does nothing yet. */
+  traitWaits: 'пока ни в чём не видно',
   memory: 'Память',
   memoryEmpty: (sex: Sex) => `Пока ничего не ${bySex(sex, 'запомнил', 'запомнила')}`,
   portrait: (name: string) => `Портрет: ${name}`,
@@ -1151,6 +1242,40 @@ export const DATA_SCENE = {
   heredityEffects: { conception: 'зачатие', twins: 'близнецы', child_death: 'детская смертность' },
   heredityActs: 'действует',
   heredityHeads: ['Название · id', 'Вид', 'Шанс', 'Наследуется', 'Влияет', 'Ждёт'],
+  traits: (file: string) => `Черты характера — ${file}`,
+  traitsMeta:
+    'У жителя 3–4 черты (GDD §4.5, шаг 2.6): каждая у ребёнка с шансом 40 % — от отца или матери, 30 % — складывается в детстве (голод, потеря родителя) или перенимается у растивших к 15 годам, остальное — случайно по весу. Двух черт из одной пары не бывает. Черты меняют охоту к занятиям (множитель «характер» GDD §2.3) и ладят или ссорят в разговоре (GDD §4.7).',
+  traitGroups: {
+    work: 'труд',
+    mind: 'ум',
+    social: 'общение',
+    courage: 'смелость',
+    values: 'ценности',
+    ambition: 'амбиции',
+    special: 'особые',
+  },
+  traitEvents: { hunger: 'голод', orphan: 'сиротство' },
+  traitTargets: {
+    rest: 'отдых',
+    sleep: 'сон',
+    eat: 'еда',
+    drink: 'питьё',
+    haul: 'ветки в кучу',
+    kindle: 'розжиг',
+    stoke: 'подкладывать дрова',
+    sit: 'сидеть у огня',
+    warm: 'греться',
+    scout: 'разведка',
+    store: 'запас еды',
+    talk: 'разговор',
+    roam: 'прогулка',
+    play: 'игра',
+    follow: 'ходить за старшими',
+    feed: 'кормить детей',
+    roam_reach: 'даль прогулок',
+  },
+  traitHarmony: (value: string) => `лад в разговоре ${value}`,
+  traitHeads: ['Черта · id', 'Группа', 'Пара', 'Вес', 'Складывается', 'Влияет', 'Ждёт'],
   balance: (file: string) => `Баланс — ${file}`,
   balanceMeta: (season: string, year: string, days: number, minutes: string) =>
     `Числа GDD §2.1 и §13.1; карта — §2.2 и §3.1; потребности и выбор действия — §4.2, §13.2 и §2.3. Ядро симуляции берёт время отсюда: сезон — ${season}, год — ${year} (${days} сут, ${minutes} мин на ×1).`,

@@ -367,6 +367,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].object: number',
   'events.list[].other: number',
   'events.list[].phase: string',
+  'events.list[].quarrel: boolean',
   'events.list[].relation: number',
   'events.list[].season: string',
   'events.list[].seated: boolean',
@@ -459,6 +460,11 @@ const CURRENT_SHAPE: string[] = [
   'relations[].since: number',
   'relations[].value: number',
   'relations[]: object',
+  'rng.character.a: number',
+  'rng.character.b: number',
+  'rng.character.c: number',
+  'rng.character.d: number',
+  'rng.character: object',
   'rng.family.a: number',
   'rng.family.b: number',
   'rng.family.c: number',
@@ -547,6 +553,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.path[].y: number',
   'villagers.list[].action.path[]: object',
   'villagers.list[].action.purpose: string',
+  'villagers.list[].action.quarrel: boolean',
   'villagers.list[].action.resource: string',
   'villagers.list[].action.seated: boolean',
   'villagers.list[].action.since: number',
@@ -577,8 +584,17 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].birthplace.y: number',
   'villagers.list[].birthplace: object',
   'villagers.list[].born: number',
+  'villagers.list[].brought: number',
   'villagers.list[].carrier: null',
   'villagers.list[].carrier: number',
+  'villagers.list[].character.forming: number',
+  'villagers.list[].character.traits: array',
+  'villagers.list[].character.traits[].from: null',
+  'villagers.list[].character.traits[].from: string',
+  'villagers.list[].character.traits[].id: string',
+  'villagers.list[].character.traits[].origin: string',
+  'villagers.list[].character.traits[]: object',
+  'villagers.list[].character: object',
   'villagers.list[].children: array',
   'villagers.list[].children[]: number',
   'villagers.list[].facing: string',
@@ -706,6 +722,8 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].pregnancy.fatherGenes.talents.strength: number',
   'villagers.list[].pregnancy.fatherGenes.talents: object',
   'villagers.list[].pregnancy.fatherGenes: object',
+  'villagers.list[].pregnancy.fatherTraits: array',
+  'villagers.list[].pregnancy.fatherTraits[]: string',
   'villagers.list[].pregnancy.since: number',
   'villagers.list[].pregnancy: null',
   'villagers.list[].pregnancy: object',
@@ -767,6 +785,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   14: '13b4441538fdd3c1', // step 2.3: unions, pregnancies, births, infants carried; the family stream
   15: 'a4028ab79993a345', // step 2.4: growing up, child play/follow, childhood mortality; the growth stream
   16: 'cee5e9e676559b55', // step 2.5: genes (looks, talents, marks, features), the father's genes in a pregnancy, gifted births; the genetics stream
+  17: '5dce119540265a1c', // step 2.6: traits of character (and the father's in a pregnancy), things brought, quarrels, traits formed; the character stream
 };
 
 describe('форма мира и версия формата сохранения', () => {

@@ -41,6 +41,7 @@ import { hasFood } from './objects.ts';
 import { ageOf, isKin, type Profile } from './profile.ts';
 import { chance } from './rng.ts';
 import { relationOf } from './social.ts';
+import { inheritCharacter, traitIds } from './traits.ts';
 import {
   addNewborn,
   findVillager,
@@ -295,6 +296,7 @@ function conceptions(world: World): void {
       father: husband.id,
       event: event.id,
       fatherGenes: structuredClone(husband.genes),
+      fatherTraits: traitIds(husband.character),
     };
   }
 }
@@ -480,7 +482,13 @@ function giveBirth(world: World, mother: Villager): void {
       mother.genes,
       pregnancy.fatherGenes,
     );
-    const child = addNewborn(world, sex, mother, genome, profile);
+    // Step 2.6: the traits of both, the father's as they were at the conception (./traits.ts).
+    const character = inheritCharacter(
+      world.rng.character,
+      traitIds(mother.character),
+      pregnancy.fatherTraits,
+    );
+    const child = addNewborn(world, sex, mother, genome, character, profile);
     mother.children.push(child.id);
     father?.children.push(child.id);
     const event = emit(

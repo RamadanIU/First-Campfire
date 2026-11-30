@@ -268,6 +268,27 @@
     "mutation": 3,
     "mutationSpread": 4
   },
+  "character": {
+    "count": {
+      "min": 3,
+      "max": 4
+    },
+    "inherit": 40,
+    "nurture": 30,
+    "events": {
+      "hunger": 50,
+      "orphan": 60
+    },
+    "same": 0.15,
+    "clash": 0.2,
+    "harmonyMax": 0.6,
+    "leastCompatibility": 0.2,
+    "quarrel": {
+      "factor": 0.6,
+      "max": 35,
+      "points": 6
+    }
+  },
   "weather": {
     "seasonTemp": {
       "spring": 12,

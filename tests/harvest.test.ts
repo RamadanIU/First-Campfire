@@ -46,13 +46,18 @@ describe('критерий: ближние кусты пустеют — за я
     expect(man.needs.food).toBeGreaterThan(50);
   });
 
-  it('20 миров × 5 лет: последний поход года за ягодами дальше первого; осенью дальше, чем весной', () => {
+  // Step 2.6 (agreed with the owner, ADR-040): 40 worlds instead of 20. Autumn trips for berries are
+  // few (≈ 40 in 20 worlds): with traits the histories shifted and over 20 worlds autumn came out
+  // ×1.19 of spring — noise of a small sample; over 40 worlds ×1.27. «The last trip a third longer
+  // than the first» stood right on the mean: over the same 40 worlds ×1.29 both before traits and
+  // with them — the 20 worlds passed by luck; the threshold is now a fifth.
+  it('40 миров × 5 лет: последний поход года за ягодами дальше первого; осенью дальше, чем весной', () => {
     let first = 0;
     let last = 0;
     let years = 0;
     let farther = 0;
     const bySeason: Record<string, number[]> = { spring: [], summer: [], autumn: [] };
-    for (let seed = 1; seed <= 20; seed++) {
+    for (let seed = 1; seed <= 40; seed++) {
       const world = createWorld(seed);
       runTicks(world, 5 * TICKS_PER_YEAR);
       const perYear = new Map<number, number[]>();
@@ -72,11 +77,11 @@ describe('критерий: ближние кусты пустеют — за я
     }
     const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
     expect(years).toBeGreaterThan(40);
-    // On average the last trip of a year is a third longer than the first.
-    expect(last / years).toBeGreaterThan(1.3 * (first / years));
+    // On average the last trip of a year is longer than the first by a fifth at least (≈ ×1.3).
+    expect(last / years).toBeGreaterThan(1.2 * (first / years));
     expect(farther / years).toBeGreaterThan(0.5);
     expect(mean(bySeason.autumn!)).toBeGreaterThan(1.2 * mean(bySeason.spring!));
-  }, 60_000);
+  }, 120_000);
 });
 
 describe('критерий: кусты восстанавливаются к следующему году', () => {

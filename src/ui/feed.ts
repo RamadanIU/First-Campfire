@@ -5,16 +5,19 @@
  *
  * Significant for now: people came (the creation of the world), a villager starves or thirsts,
  * faints from want of sleep, nearly dies (step 2.1), dies — with the reason; two begin to live
- * together, a woman is with child, a child is born (step 2.3); villagers are named
+ * together, a woman is with child, a child is born (step 2.3); two quarrel, a trait of a child's
+ * character forms (step 2.6); villagers are named
  * by their names (step 2.1); the campfire is lit or goes out (step 1.9). The rest of the journal (the turn of days and
  * seasons, fireflies) is the rhythm of the world, not news.
  *
  * The journal only grows, so the feed reads each event once: `update` goes on from the last event
  * it saw (a loaded world of 200 years is read once, then a few events a day).
  */
+
+import { DATA } from '../data/index.ts';
 import type { WorldEvent } from '../sim/events.ts';
 import type { World } from '../sim/world.ts';
-import { type FeedWho, feedText, unionText } from './texts.ts';
+import { type FeedWho, feedText, quarrelText, traitFormedText, unionText } from './texts.ts';
 
 /** How many lines the feed keeps (the newest first). */
 export const FEED_SIZE = 5;
@@ -91,6 +94,27 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
         event,
         event.villager,
         unionText(people.get(event.villager), people.get(event.other)),
+      );
+    // Step 2.6: a talk that turned into a quarrel; a trait formed by a childhood or upbringing.
+    case 'villagers_talked':
+      return event.quarrel
+        ? placed(
+            event,
+            event.villager,
+            quarrelText(people.get(event.villager), people.get(event.other)),
+          )
+        : null;
+    case 'trait_formed':
+      return placed(
+        event,
+        event.villager,
+        traitFormedText(
+          people.get(event.villager),
+          event.sex,
+          event.origin,
+          event.from,
+          DATA.traits.get(event.trait),
+        ),
       );
     case 'villager_fainted':
     case 'villager_nearly_died':

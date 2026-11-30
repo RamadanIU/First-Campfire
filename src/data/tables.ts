@@ -9,6 +9,7 @@
  *   data/names.json      syllables of names, a set per culture (step 2.1, GDD §8.6)
  *   data/looks.json      variants of the visible genes: skin, hair, eyes, height, build (step 2.5)
  *   data/heredity.json   rare marks and heritable features (step 2.5, GDD §4.4)
+ *   data/traits.json     traits of character (step 2.6, GDD §4.5)
  *
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
@@ -1160,6 +1161,80 @@ const balanceSchema = obj({
     },
     { doc: 'Генетика (GDD §4.4, шаг 2.5): видимые признаки, скрытые задатки, мутации' },
   ),
+  character: obj(
+    {
+      count: obj(
+        {
+          min: int({ min: 0, max: 10, doc: 'от' }),
+          max: int({ min: 0, max: 10, doc: 'до' }),
+        },
+        {
+          doc: 'Сколько черт у жителя (GDD §4.5: 3–4), поровну в этих пределах',
+          check: (value) =>
+            value.min <= value.max ? null : `«от» (${value.min}) больше, чем «до» (${value.max})`,
+        },
+      ),
+      inherit: share('Каждая черта ребёнка с таким шансом — от отца или матери (GDD §4.5: 40 %)'),
+      nurture: share(
+        'С таким шансом — от событий детства и воспитания: складывается до совершеннолетия (GDD §4.5: 30 %); остальное — случайно',
+      ),
+      events: obj(
+        {
+          hunger: share('Ребёнок, переживший голод (сытость на нуле): шанс, что это сложит черту'),
+          orphan: share('Ребёнок, потерявший отца или мать: шанс, что это сложит черту'),
+        },
+        {
+          doc: 'События детства (GDD §4.5): шанс сложить ещё не сложившуюся черту — одну из тех, что ими формируются (formedBy в data/traits.json)',
+        },
+      ),
+      same: num({
+        min: 0,
+        max: 1,
+        doc: 'Совместимость (GDD §4.7): за каждую общую черту ценностей и общения у двоих',
+      }),
+      clash: num({
+        min: 0,
+        max: 1,
+        doc: '…и минус за каждую пару противоположных (щедрый и жадный, общительный и замкнутый)',
+      }),
+      harmonyMax: num({
+        min: 0,
+        max: 1,
+        doc: 'Вклад черт в совместимость ограничен ± этим числом (совместимость = 1 + химия + черты)',
+      }),
+      leastCompatibility: num({
+        min: 0,
+        max: 1,
+        doc: 'Разговор без ссоры и время вместе сближают хотя бы на эту долю обычного',
+      }),
+      quarrel: obj(
+        {
+          factor: num({
+            min: 0,
+            max: 10,
+            doc: 'Шанс ссоры в разговоре = −(вклад черт в совместимость) × это число: ссорятся только те, чьи черты не ладят; химия не ссорит',
+          }),
+          max: share('…но не больше'),
+          points: num({
+            min: 0,
+            max: 100,
+            unit: 'ед.',
+            doc: 'Ссора отнимает от отношений столько',
+          }),
+        },
+        {
+          doc: 'Ссоры (шаг 2.6, GDD §4.7): несовместимые по чертам и вспыльчивые иногда ссорятся вместо разговора',
+        },
+      ),
+    },
+    {
+      doc: 'Характер (GDD §4.5, шаг 2.6): сколько черт, откуда они берутся, совместимость и ссоры',
+      check: (value) =>
+        value.inherit + value.nurture <= 100
+          ? null
+          : `от родителей и воспитания вместе ${value.inherit + value.nurture} % — больше 100 %`,
+    },
+  ),
   weather: obj(
     {
       seasonTemp: seasons('Температура сезона (средняя за сутки в ясную погоду)', '°', -50, 50),
@@ -1610,6 +1685,118 @@ const hereditySchema = table(
 
 export type Heredity = Infer<typeof hereditySchema>[number];
 
+// ── traits.json ────────────────────────────────────────────────────────────────────────────
+
+/** The groups of traits of GDD §4.5. */
+export const TRAIT_GROUPS = [
+  'work',
+  'mind',
+  'social',
+  'courage',
+  'values',
+  'ambition',
+  'special',
+] as const;
+export type TraitGroup = (typeof TRAIT_GROUPS)[number];
+
+/**
+ * What a trait weighs (step 2.6): the utility of an activity of src/sim/minds.ts (`character` —
+ * the factor «character» of GDD §2.3), or `roam_reach` — how far one strolls. The list of
+ * activities is checked against the mind's by src/sim/traits.test.ts.
+ */
+export const TRAIT_TARGETS = [
+  'rest',
+  'sleep',
+  'eat',
+  'drink',
+  'haul',
+  'kindle',
+  'stoke',
+  'sit',
+  'warm',
+  'scout',
+  'store',
+  'talk',
+  'roam',
+  'play',
+  'follow',
+  'feed',
+  'roam_reach',
+] as const;
+export type TraitTarget = (typeof TRAIT_TARGETS)[number];
+
+/** Events of a childhood that shape a trait (GDD §4.5): hunger, the loss of a parent. */
+export const CHILDHOOD_EVENTS = ['hunger', 'orphan'] as const;
+export type ChildhoodEvent = (typeof CHILDHOOD_EVENTS)[number];
+
+const traitsSchema = table(
+  {
+    id: id({ doc: 'Идентификатор черты' }),
+    name: text({ maxLength: 30, doc: 'Название для игрока о мужчине: «трудолюбивый»' }),
+    nameF: text({ maxLength: 30, doc: '…о женщине: «трудолюбивая»' }),
+    noun: text({
+      maxLength: 30,
+      doc: 'Существительное для ленты: «перенял от отца трудолюбие» — в винительном падеже то же, что в именительном',
+    }),
+    group: oneOf(TRAIT_GROUPS, {
+      names: {
+        work: 'труд',
+        mind: 'ум',
+        social: 'общение',
+        courage: 'смелость',
+        values: 'ценности',
+        ambition: 'амбиции',
+        special: 'особые',
+      },
+      doc: 'Группа черт (GDD §4.5); ценности и общение решают совместимость двоих (GDD §4.7)',
+    }),
+    opposite: nullable(
+      ref('traits', { doc: 'Черта-антагонист: двух сразу не бывает' }),
+      'нет пары',
+    ),
+    weight: int({
+      min: 0,
+      max: 1000,
+      doc: 'Как часто выпадает случайно (вес среди черт); 0 — только приобретается',
+    }),
+    formedBy: list(
+      oneOf(CHILDHOOD_EVENTS, {
+        names: { hunger: 'голод в детстве', orphan: 'потеря родителя' },
+      }),
+      { doc: 'Какие события детства могут её сложить (GDD §4.5)' },
+    ),
+    effects: list(
+      obj({
+        on: oneOf(TRAIT_TARGETS, {
+          doc: 'Занятие (его полезность) или roam_reach — как далеко уходит гулять',
+        }),
+        factor: num({ min: 0, max: 10, unit: '×', doc: 'Множитель' }),
+      }),
+      { doc: 'На что влияет: множитель «характер» полезности занятий (GDD §2.3)' },
+    ),
+    harmony: num({
+      min: -1,
+      max: 1,
+      doc: 'Что прибавляет к совместимости каждого разговора с её носителем (весёлый +, вспыльчивый −)',
+    }),
+    hint: text({ maxLength: 60, doc: 'Чем проявляется, для карточки и сцены data' }),
+    waits: nullable(
+      text({ maxLength: 60, doc: 'Какую систему ждёт: на что повлияет, когда та появится' }),
+      'уже действует',
+    ),
+  },
+  {
+    check: ({ effects, harmony, waits }) => {
+      const acts = effects.length > 0 || harmony !== 0;
+      if (!acts && waits === null) return 'ни на что не влияет — напишите, чего ждёт (waits)';
+      if (acts && waits !== null) return 'уже действует — waits должно быть null';
+      return null;
+    },
+  },
+);
+
+export type TraitDef = Infer<typeof traitsSchema>[number];
+
 // ── All tables ─────────────────────────────────────────────────────────────────────────────
 
 /** Every table: its file and schema. The scene `data` documents the tables from here. */
@@ -1621,6 +1808,7 @@ export const TABLES = {
   names: { file: 'data/names.json', schema: namesSchema },
   looks: { file: 'data/looks.json', schema: looksSchema },
   heredity: { file: 'data/heredity.json', schema: hereditySchema },
+  traits: { file: 'data/traits.json', schema: traitsSchema },
 } as const satisfies Record<string, TableSchema<unknown>>;
 
 export type TableName = keyof typeof TABLES;
@@ -1663,6 +1851,8 @@ export interface GameData {
   readonly looks: Table<LookVariant>;
   /** Rare marks and heritable features (step 2.5, GDD §4.4). */
   readonly heredity: Table<Heredity>;
+  /** Traits of character (step 2.6, GDD §4.5). */
+  readonly traits: Table<TraitDef>;
   /**
    * References to sprites and looks of the ground. src/data cannot check them (it does not
    * import src/art): tests/data.test.ts and the scene `data` do, with `checkExternalRefs`.
@@ -1686,6 +1876,7 @@ export function loadTables(raw: RawTables): GameData {
     names: makeTable(values.names, TABLES.names.file),
     looks: makeTable(values.looks, TABLES.looks.file),
     heredity: makeTable(values.heredity, TABLES.heredity.file),
+    traits: makeTable(values.traits, TABLES.traits.file),
     external: refs,
   });
 }

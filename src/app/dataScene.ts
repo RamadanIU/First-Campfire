@@ -263,6 +263,43 @@ export function heredityRows(data: GameData): HeredityRow[] {
   }));
 }
 
+export interface TraitRow {
+  id: string;
+  name: string;
+  group: string;
+  opposite: string;
+  weight: string;
+  formedBy: string;
+  effects: string;
+  waits: string;
+}
+
+/** Traits of character (data/traits.json, step 2.6), in the order of the file. */
+export function traitRows(data: GameData): TraitRow[] {
+  return data.traits.records.map((record) => {
+    const effects = record.effects.map(
+      (effect) => `${DATA_SCENE.traitTargets[effect.on]} ×${formatNumber(effect.factor)}`,
+    );
+    if (record.harmony !== 0) {
+      const sign = record.harmony > 0 ? '+' : '−';
+      effects.push(DATA_SCENE.traitHarmony(`${sign}${formatNumber(Math.abs(record.harmony))}`));
+    }
+    return {
+      id: record.id,
+      name: `${record.name} / ${record.nameF}`,
+      group: DATA_SCENE.traitGroups[record.group],
+      opposite: record.opposite === null ? '—' : data.traits.get(record.opposite).name,
+      weight: String(record.weight),
+      formedBy:
+        record.formedBy.length === 0
+          ? '—'
+          : record.formedBy.map((event) => DATA_SCENE.traitEvents[event]).join(', '),
+      effects: effects.length === 0 ? '—' : `${effects.join(', ')} — ${record.hint}`,
+      waits: record.waits ?? DATA_SCENE.heredityActs,
+    };
+  });
+}
+
 /** A small square of a colour. */
 function swatch(color: string): HTMLElement {
   const element = document.createElement('span');
@@ -514,6 +551,26 @@ export function createDataScene({ canvas, ui, params }: SceneContext): Scene {
     ),
   );
   root.append(heredity);
+
+  // Traits of character (step 2.6).
+  const traits = document.createElement('section');
+  traits.innerHTML = `<h2>${DATA_SCENE.traits(TABLES.traits.file)}</h2><p class="meta">${DATA_SCENE.traitsMeta}</p>`;
+  traits.append(
+    table(
+      DATA_SCENE.traitHeads,
+      traitRows(DATA).map((row) => [
+        named(row.name, row.id),
+        row.group,
+        row.opposite,
+        row.weight,
+        row.formedBy,
+        row.effects,
+        row.waits,
+      ]),
+      ['name', '', '', 'number', '', '', ''],
+    ),
+  );
+  root.append(traits);
 
   // Balance.
   const numbersSection = document.createElement('section');
