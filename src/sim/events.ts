@@ -9,6 +9,7 @@
  * New event types are added to `EventBody` below; `type` is a snake_case id.
  */
 import type { DayPhase, Season } from './calendar.ts';
+import type { Talent } from './genetics.ts';
 import type { Activity } from './minds.ts';
 import type { Deadly, Need } from './needs.ts';
 import type { Sex } from './villagers.ts';
@@ -147,7 +148,8 @@ export type EventBody =
     }
   /**
    * A child was born (step 2.3): `villager` — the child (its name and sex), `mother`, `father`;
-   * `twin` — one of twins. The cause is the event of the conception.
+   * `twin` — one of twins; `gifted` (step 2.5) — talents a mutation raised above both parents (a
+   * born strongman or genius — for the chronicle, GDD §4.4). The cause is the event of the conception.
    */
   | {
       type: 'villager_born';
@@ -159,6 +161,7 @@ export type EventBody =
       x: number;
       y: number;
       twin: boolean;
+      gifted: Talent[];
     }
   /**
    * A villager died (step 1.4). `reason` — of what; the cause is the event of the need that ran

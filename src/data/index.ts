@@ -7,6 +7,8 @@
  * file, record and field (main.ts shows it on the page).
  */
 import balance from '../../data/balance.json' with { type: 'json' };
+import heredity from '../../data/heredity.json' with { type: 'json' };
+import looks from '../../data/looks.json' with { type: 'json' };
 import names from '../../data/names.json' with { type: 'json' };
 import objects from '../../data/objects.json' with { type: 'json' };
 import resources from '../../data/resources.json' with { type: 'json' };
@@ -14,6 +16,14 @@ import terrain from '../../data/terrain.json' with { type: 'json' };
 import { type GameData, loadTables, type RawTables } from './tables.ts';
 
 /** The files exactly as written, before the check (tests corrupt copies of them). */
-export const RAW_TABLES: RawTables = { balance, resources, terrain, objects, names };
+export const RAW_TABLES: RawTables = {
+  balance,
+  resources,
+  terrain,
+  objects,
+  names,
+  looks,
+  heredity,
+};
 
 export const DATA: GameData = loadTables(RAW_TABLES);

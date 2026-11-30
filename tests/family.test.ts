@@ -27,6 +27,7 @@ import {
   workFactor,
   workTicks,
 } from '../src/sim/family.ts';
+import { type Genome, lookOf, variantsOf } from '../src/sim/genetics.ts';
 import { FULL, fallPerTick } from '../src/sim/needs.ts';
 import { ageOf } from '../src/sim/profile.ts';
 import { changeRelation, relationOf } from '../src/sim/social.ts';
@@ -244,9 +245,13 @@ describe('роды и младенец', () => {
     expect(father.children).toContain(child.id);
     expect(child.name).toBe(born.name);
     expect(world.villagers.list.filter((v) => v.name === child.name)).toHaveLength(1);
-    // The looks of its parents: the skin of one, the hair of one.
-    expect([mother.skin, father.skin]).toContain(child.skin);
-    expect([mother.hair, father.hair]).toContain(child.hair);
+    // Genes of its parents (step 2.5): an allele of hair from each, skin within a step of theirs.
+    expect(mother.genes.looks.hair).toContain(child.genes.looks.hair[0]);
+    expect(father.genes.looks.hair).toContain(child.genes.looks.hair[1]);
+    const skin = (genes: Genome) => variantsOf('skin').indexOf(lookOf(genes, 'skin'));
+    const [low, high] = [skin(mother.genes), skin(father.genes)].sort((a, b) => a - b);
+    expect(skin(child.genes)).toBeGreaterThanOrEqual(low! - 1);
+    expect(skin(child.genes)).toBeLessThanOrEqual(high! + 1);
     // Why: the conception, and why that — the union.
     const conceived = findEvent(world, (born.cause as { event: number }).event)!;
     expect(conceived.type).toBe('villager_conceived');
@@ -315,8 +320,11 @@ describe('роды и младенец', () => {
     expect(brokenRules(world)).toEqual([]);
   });
 
-  it('смерть в родах (мир 2): причина «роды» от события рождения, младенца берёт отец', () => {
-    const world = createWorld(2);
+  it('смерть в родах (мир 28): причина «роды» от события рождения, младенца берёт отец', () => {
+    // World 2 lost its childbirth death when the adults began to feed children by hand (owner's
+    // commit after 2.4 changed the histories), world 20 — with inherited features (step 2.5: the
+    // chances of twins and of children's deaths); world 28 has one in its 2nd year.
+    const world = createWorld(28);
     const died = () => events(world, 'villager_died').some((e) => e.reason === 'childbirth');
     expect(runUntil(world, died, 10 * TICKS_PER_YEAR)).toBe(true);
     const death = events(world, 'villager_died').find((e) => e.reason === 'childbirth')!;

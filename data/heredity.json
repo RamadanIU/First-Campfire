@@ -1,0 +1,14 @@
+[
+  { "id": "freckles", "kind": "mark", "name": "веснушки", "chance": 5, "inherit": 50, "affects": "none", "factor": 1, "waits": "конструктор внешности (шаг 5.4)" },
+  { "id": "mole", "kind": "mark", "name": "родинка на щеке", "chance": 4, "inherit": 50, "affects": "none", "factor": 1, "waits": "конструктор внешности (шаг 5.4)" },
+  { "id": "grey_streak", "kind": "mark", "name": "седая прядь", "chance": 2, "inherit": 50, "affects": "none", "factor": 1, "waits": "конструктор внешности (шаг 5.4)" },
+  { "id": "odd_eyes", "kind": "mark", "name": "разноцветные глаза", "chance": 2, "inherit": 50, "affects": "none", "factor": 1, "waits": "конструктор внешности (шаг 5.4)" },
+  { "id": "hardy", "kind": "feature", "name": "крепкое здоровье", "chance": 8, "inherit": 40, "affects": "child_death", "factor": 0.5, "waits": null },
+  { "id": "weak_lungs", "kind": "feature", "name": "слабые лёгкие", "chance": 6, "inherit": 40, "affects": "child_death", "factor": 1.5, "waits": null },
+  { "id": "twinning", "kind": "feature", "name": "близнецовость", "chance": 6, "inherit": 40, "affects": "twins", "factor": 3, "waits": null },
+  { "id": "fertile", "kind": "feature", "name": "плодовитость", "chance": 8, "inherit": 40, "affects": "conception", "factor": 1.25, "waits": null },
+  { "id": "longevity", "kind": "feature", "name": "долгожительство", "chance": 6, "inherit": 40, "affects": "none", "factor": 1, "waits": "смерть от старости (шаг 2.8)" },
+  { "id": "keen_eyes", "kind": "feature", "name": "зоркость", "chance": 8, "inherit": 30, "affects": "none", "factor": 1, "waits": "охота и хищники (этап 3)" },
+  { "id": "musical", "kind": "feature", "name": "музыкальный слух", "chance": 8, "inherit": 30, "affects": "none", "factor": 1, "waits": "праздники (8.4) и музыка" },
+  { "id": "left_handed", "kind": "feature", "name": "леворукость", "chance": 10, "inherit": 30, "affects": "none", "factor": 1, "waits": "конструктор внешности (шаг 5.4)" }
+]

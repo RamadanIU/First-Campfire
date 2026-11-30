@@ -1,0 +1,23 @@
+[
+  { "id": "skin_pale", "gene": "skin", "name": "бледная", "ramp": "skin_pale", "weight": 1 },
+  { "id": "skin_light", "gene": "skin", "name": "светлая", "ramp": "skin_light", "weight": 2 },
+  { "id": "skin_tan", "gene": "skin", "name": "смуглая", "ramp": "skin_tan", "weight": 2 },
+  { "id": "skin_olive", "gene": "skin", "name": "оливковая", "ramp": "skin_olive", "weight": 2 },
+  { "id": "skin_brown", "gene": "skin", "name": "коричневая", "ramp": "skin_brown", "weight": 2 },
+  { "id": "skin_dark", "gene": "skin", "name": "тёмная", "ramp": "skin_dark", "weight": 1 },
+  { "id": "hair_black", "gene": "hair", "name": "чёрные", "ramp": "hair_black", "weight": 30 },
+  { "id": "hair_chestnut", "gene": "hair", "name": "каштановые", "ramp": "hair_chestnut", "weight": 25 },
+  { "id": "hair_brown", "gene": "hair", "name": "русые", "ramp": "hair_brown", "weight": 20 },
+  { "id": "hair_blond", "gene": "hair", "name": "светлые", "ramp": "hair_blond", "weight": 13 },
+  { "id": "hair_red", "gene": "hair", "name": "рыжие", "ramp": "hair_red", "weight": 12 },
+  { "id": "eyes_brown", "gene": "eyes", "name": "карие", "ramp": null, "weight": 45 },
+  { "id": "eyes_green", "gene": "eyes", "name": "зелёные", "ramp": null, "weight": 20 },
+  { "id": "eyes_grey", "gene": "eyes", "name": "серые", "ramp": null, "weight": 20 },
+  { "id": "eyes_blue", "gene": "eyes", "name": "голубые", "ramp": null, "weight": 15 },
+  { "id": "height_short", "gene": "height", "name": "невысокий", "ramp": null, "weight": 1 },
+  { "id": "height_middle", "gene": "height", "name": "средний", "ramp": null, "weight": 2 },
+  { "id": "height_tall", "gene": "height", "name": "высокий", "ramp": null, "weight": 1 },
+  { "id": "build_lean", "gene": "build", "name": "худое", "ramp": null, "weight": 1 },
+  { "id": "build_usual", "gene": "build", "name": "обычное", "ramp": null, "weight": 2 },
+  { "id": "build_stout", "gene": "build", "name": "крепкое", "ramp": null, "weight": 1 }
+]

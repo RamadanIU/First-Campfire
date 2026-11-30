@@ -217,6 +217,12 @@ export const METRICS: readonly Metric[] = [
   ),
   count('births', 'Родилось детей', 'villager_born'),
   count('twins', 'Из них близнецов', 'villager_born', (e) => e.twin),
+  count(
+    'gifted',
+    'Из них одарённых (мутация задатка вверх)',
+    'villager_born',
+    (e) => e.gifted.length > 0,
+  ),
   min('first_birth_year', 'Первый ребёнок, год', 'villager_born', (e) => yearOf(e.tick)),
   count('deaths_childbirth', 'Умерли в родах', 'villager_died', (e) => e.reason === 'childbirth'),
   gauge('children', 'Детей (рождённых в мире) живо (на конец)', (world) =>

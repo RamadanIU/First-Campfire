@@ -6,6 +6,7 @@ import { DATA } from '../data/index.ts';
 import { type Field, formatIssue, formatNumber } from '../data/schema.ts';
 import {
   type GameData,
+  GENE_MODELS,
   type ObjectPlace,
   RESOURCE_CATEGORIES,
   type ResourceCategory,
@@ -14,7 +15,7 @@ import {
 import { createSpriteSheet, type SpriteSheet } from '../render/spriteSheet.ts';
 import { DAYS_PER_YEAR, TICKS_PER_SEASON, TICKS_PER_YEAR } from '../sim/calendar.ts';
 import { namesOf } from '../sim/names.ts';
-import { DATA_SCENE, FORMS, plural, SEASON_NAME } from '../ui/texts.ts';
+import { DATA_SCENE, FORMS, GENE_NAME, plural, SEASON_NAME } from '../ui/texts.ts';
 import { checkDataRefs } from './dataRefs.ts';
 import type { Scene, SceneContext } from './scene.ts';
 
@@ -203,6 +204,72 @@ export function balanceGroups(data: GameData): BalanceGroup[] {
 }
 
 // ── The page ───────────────────────────────────────────────────────────────────────────────
+
+export interface LookRow {
+  id: string;
+  name: string;
+  /** The gene as the player calls it: «волосы». */
+  gene: string;
+  /** Place on its scale or among the alleles: «1 из 5». */
+  order: string;
+  weight: string;
+  ramp: string;
+  /** The middle colour of its ramp, `#rrggbb`; null — not drawn yet. */
+  color: string | null;
+}
+
+/** Variants of the visible genes (data/looks.json), in the order of the file. */
+export function lookRows(data: GameData): LookRow[] {
+  return data.looks.records.map((variant) => {
+    const same = data.looks.records.filter((other) => other.gene === variant.gene);
+    const total = same.reduce((sum, other) => sum + other.weight, 0);
+    const ramp = variant.ramp === null ? null : PALETTE.ramps.get(variant.ramp);
+    const middle = ramp?.[Math.floor(ramp.length / 2)];
+    return {
+      id: variant.id,
+      name: variant.name,
+      gene: `${GENE_NAME[variant.gene]} · ${DATA_SCENE.geneModels[GENE_MODELS[variant.gene]]}`,
+      order: DATA_SCENE.lookOrder(same.indexOf(variant) + 1, same.length),
+      weight: total > 0 ? `${Math.round((variant.weight / total) * 100)} %` : '—',
+      ramp: variant.ramp ?? '—',
+      color: middle ? toHex(middle) : null,
+    };
+  });
+}
+
+export interface HeredityRow {
+  id: string;
+  name: string;
+  kind: string;
+  chance: string;
+  inherit: string;
+  affects: string;
+  waits: string;
+}
+
+/** Marks and heritable features (data/heredity.json), in the order of the file. */
+export function heredityRows(data: GameData): HeredityRow[] {
+  return data.heredity.records.map((record) => ({
+    id: record.id,
+    name: record.name,
+    kind: DATA_SCENE.heredityKinds[record.kind],
+    chance: `${record.chance} %`,
+    inherit: `${record.inherit} %`,
+    affects:
+      record.affects === 'none'
+        ? '—'
+        : `${DATA_SCENE.heredityEffects[record.affects]} ×${formatNumber(record.factor)}`,
+    waits: record.waits ?? DATA_SCENE.heredityActs,
+  }));
+}
+
+/** A small square of a colour. */
+function swatch(color: string): HTMLElement {
+  const element = document.createElement('span');
+  element.className = 'swatch';
+  element.style.cssText = `display:inline-block;width:20px;height:20px;background:${color};border:1px solid #0004`;
+  return element;
+}
 
 function tileCanvas(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -409,6 +476,44 @@ export function createDataScene({ canvas, ui, params }: SceneContext): Scene {
     ),
   );
   root.append(names);
+
+  // Visible genes (step 2.5).
+  const looks = document.createElement('section');
+  looks.innerHTML = `<h2>${DATA_SCENE.looks(TABLES.looks.file)}</h2><p class="meta">${DATA_SCENE.looksMeta}</p>`;
+  looks.append(
+    table(
+      DATA_SCENE.lookHeads,
+      lookRows(DATA).map((row) => [
+        row.color === null ? '' : swatch(row.color),
+        named(row.name, row.id),
+        row.gene,
+        row.order,
+        row.weight,
+        row.ramp,
+      ]),
+      ['picture', 'name', '', 'number', 'number', 'id'],
+    ),
+  );
+  root.append(looks);
+
+  // Marks and heritable features (step 2.5).
+  const heredity = document.createElement('section');
+  heredity.innerHTML = `<h2>${DATA_SCENE.heredity(TABLES.heredity.file)}</h2><p class="meta">${DATA_SCENE.heredityMeta}</p>`;
+  heredity.append(
+    table(
+      DATA_SCENE.heredityHeads,
+      heredityRows(DATA).map((row) => [
+        named(row.name, row.id),
+        row.kind,
+        row.chance,
+        row.inherit,
+        row.affects,
+        row.waits,
+      ]),
+      ['name', '', 'number', 'number', '', ''],
+    ),
+  );
+  root.append(heredity);
 
   // Balance.
   const numbersSection = document.createElement('section');

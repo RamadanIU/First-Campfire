@@ -30,7 +30,7 @@ function tablesWith(
 }
 
 describe('таблицы данных целиком', () => {
-  it('ссылки на спрайты и виды земли существуют', () => {
+  it('ссылки на спрайты, виды земли и рампы палитры существуют', () => {
     expect(checkDataRefs(DATA).map(formatIssue)).toEqual([]);
     // Every resource names its sprite, and the ones with a pile or a carried look — those too (1.7).
     const piles = DATA.resources.records.filter((resource) => resource.pile !== null).length;
@@ -40,7 +40,8 @@ describe('таблицы данных целиком', () => {
         piles +
         carried +
         DATA.terrain.records.length +
-        DATA.objects.records.length,
+        DATA.objects.records.length +
+        DATA.looks.records.filter((variant) => variant.ramp !== null).length,
     );
   });
 
@@ -225,6 +226,7 @@ describe('сцена data показывает таблицы как есть', 
       'Общение и отношения (GDD §4.7, шаг 2.2): отношения знакомых −100…+100, разговор, совместное время',
       'Досуг (GDD §4.2, шаг 2.2): посиделки у огня, прогулки',
       'Семья (GDD §4.7, §4.8, шаг 2.3): союз, зачатие, беременность, роды, младенец',
+      'Генетика (GDD §4.4, шаг 2.5): видимые признаки, скрытые задатки, мутации',
       'Погода и температура (GDD §3.2, шаг 1.10): температура = сезон + время суток + погода',
       'Карта (GDD §2.2, §3.1, §3.3)',
     ]);

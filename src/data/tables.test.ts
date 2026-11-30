@@ -37,7 +37,15 @@ const berries = (tables: { resources: Json[] }) =>
 describe('таблицы игры', () => {
   it('все таблицы загружаются без ошибок', () => {
     expect(() => loadTables(RAW_TABLES)).not.toThrow();
-    expect(Object.keys(TABLES)).toEqual(['balance', 'resources', 'terrain', 'objects', 'names']);
+    expect(Object.keys(TABLES)).toEqual([
+      'balance',
+      'resources',
+      'terrain',
+      'objects',
+      'names',
+      'looks',
+      'heredity',
+    ]);
   });
 
   it('время — из GDD §2.1 и §13.1', () => {

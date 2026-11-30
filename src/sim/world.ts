@@ -47,6 +47,7 @@ export const RNG_STREAMS = [
   'social',
   'family',
   'growth',
+  'genetics',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 

@@ -4,7 +4,7 @@
  * presentation time (docs/ART.md, «Жители»).
  *
  *   - Sprite `man` or `woman` (16×24, ADR-033); skin and hair — palette swaps of `skin_light` and
- *     `hair_brown` by the villager's indices (GDD §10.2: 6 tones, 5 colours).
+ *     `hair_brown` to the ramps of the variants its genes show (step 2.5, data/looks.json `ramp`).
  *   - Position: between the previous and the current tick by `alpha` (GameLoop.alpha), so the
  *     walk is smooth whatever the frame rate; the feet stand where an object's anchor would
  *     (the middle of the tile, 3 px above its lower edge), in whole pixels.
@@ -39,29 +39,16 @@ import type { PaletteSwap } from '../art/palette.ts';
 import { WALK_FRAMES, walkBob } from '../art/people.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
 import { showsPregnancy, stageOf } from '../sim/family.ts';
+import { lookOf } from '../sim/genetics.ts';
 import { isShivering } from '../sim/needs.ts';
 import { isSpeaking } from '../sim/social.ts';
 import type { Villager, VillagerAction } from '../sim/villagers.ts';
 import { isTrudging, positionOf } from '../sim/villagers.ts';
 import type { LoadLook } from './items.ts';
 
-/** Skin tones by the villager's `skin` index; the first is the sprite's own colours. */
-export const SKIN_RAMPS = [
-  'skin_light',
-  'skin_pale',
-  'skin_tan',
-  'skin_olive',
-  'skin_brown',
-  'skin_dark',
-] as const;
-/** Hair colours by the villager's `hair` index; the first is the sprite's own colours. */
-export const HAIR_RAMPS = [
-  'hair_brown',
-  'hair_black',
-  'hair_chestnut',
-  'hair_red',
-  'hair_blond',
-] as const;
+/** The sprite's own skin and hair ramps: recoloured to the ramps of the villager's genes. */
+export const SKIN_BASE = 'skin_light';
+export const HAIR_BASE = 'hair_brown';
 
 /** Where on its tile a villager's feet are: as an object's anchor (./mapRenderer.ts). */
 export const FEET = { x: TILE_SIZE / 2, y: TILE_SIZE - 3 } as const;
@@ -137,14 +124,14 @@ export function spriteOf(villager: Villager): 'man' | 'woman' {
 /** The palette swap for the villager's skin and hair (none for the sprite's own colours). */
 export function swapOf(villager: Villager, tick?: number): PaletteSwap {
   const swap: Record<string, string> = {};
-  const skin = SKIN_RAMPS[villager.skin] ?? SKIN_RAMPS[0];
-  const hair = HAIR_RAMPS[villager.hair] ?? HAIR_RAMPS[0];
-  if (skin !== SKIN_RAMPS[0]) swap[SKIN_RAMPS[0]] = skin;
+  const skin = lookOf(villager.genes, 'skin').ramp ?? SKIN_BASE;
+  const hair = lookOf(villager.genes, 'hair').ramp ?? HAIR_BASE;
+  if (skin !== SKIN_BASE) swap[SKIN_BASE] = skin;
   if (tick !== undefined && stageOf(villager, tick) === 'elder') {
     // Elders (50+, GDD §4.3) have grey/silver hair (the `bone` ramp).
-    swap[HAIR_RAMPS[0]] = 'bone';
-  } else if (hair !== HAIR_RAMPS[0]) {
-    swap[HAIR_RAMPS[0]] = hair;
+    swap[HAIR_BASE] = 'bone';
+  } else if (hair !== HAIR_BASE) {
+    swap[HAIR_BASE] = hair;
   }
   return swap;
 }

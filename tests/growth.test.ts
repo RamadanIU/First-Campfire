@@ -28,6 +28,7 @@ import {
   workFactor,
   workTicks,
 } from '../src/sim/family.ts';
+import { inheritGenome } from '../src/sim/genetics.ts';
 import { inPile } from '../src/sim/items.ts';
 import { liveTick } from '../src/sim/needs.ts';
 import { ageOf } from '../src/sim/profile.ts';
@@ -38,16 +39,22 @@ import { brokenRules, fillStore, knowAll, meadow, worldOn } from './scenario.ts'
 function addChildOfAge(world: World, ageYears: number, sex: 'male' | 'female' = 'female') {
   const mother = world.villagers.list.find((v) => v.sex === 'female')!;
   const father = world.villagers.list.find((v) => v.sex === 'male')!;
-  const child = addNewborn(world, sex, mother, father, {
-    name: sex === 'male' ? 'Ярослав' : 'Милада',
-    born: world.tick - ageYears * TICKS_PER_YEAR,
-    birthplace: { x: mother.x, y: mother.y },
-    mother: mother.id,
-    father: father.id,
-    spouse: null,
-    children: [],
-    memories: [],
-  });
+  const child = addNewborn(
+    world,
+    sex,
+    mother,
+    inheritGenome(world.rng.genetics, mother.genes, father.genes).genome,
+    {
+      name: sex === 'male' ? 'Ярослав' : 'Милада',
+      born: world.tick - ageYears * TICKS_PER_YEAR,
+      birthplace: { x: mother.x, y: mother.y },
+      mother: mother.id,
+      father: father.id,
+      spouse: null,
+      children: [],
+      memories: [],
+    },
+  );
   mother.children.push(child.id);
   father.children.push(child.id);
   if (ageYears >= DATA.balance.life.childAge) {

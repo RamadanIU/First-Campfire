@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_SIZE } from '../art/sprite.ts';
+import { genomeOf } from '../sim/genetics.ts';
 import type { Item } from '../sim/items.ts';
 import type { Villager } from '../sim/villagers.ts';
 import { itemPoses, LOAD, loadLook, PILE_STEPS, pileStep } from './items.ts';
@@ -69,8 +70,7 @@ describe('как выглядят предметы (шаг 1.7)', () => {
     const villager = {
       id: 1,
       sex: 'male',
-      skin: 2,
-      hair: 0,
+      genes: genomeOf({ skin: 'skin_tan' }),
       x: 10,
       y: 20,
       toX: 11,
