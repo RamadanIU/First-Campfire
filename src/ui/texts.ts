@@ -13,8 +13,11 @@
  * Sections: numbers and plural forms · dates and the time of day · villagers · events of the
  * journal · saves · the title menu · the observer's panel · debug scenes.
  */
+
+import type { LookGene } from '../data/tables.ts';
 import type { CalendarDate, DayPhase, Season } from '../sim/calendar.ts';
 import type { Cause, DeathReason, WorldEvent } from '../sim/events.ts';
+import type { Talent } from '../sim/genetics.ts';
 import type { Activity, Considered, Decision, Hold, PlanStep, Why } from '../sim/minds.ts';
 import type { Deadly, Need } from '../sim/needs.ts';
 import type { Memory } from '../sim/profile.ts';
@@ -274,6 +277,42 @@ function carriedText(villager: Villager): string {
   return 'на руках у взрослых';
 }
 
+/** Visible genes as the player calls them (step 2.5): the card, the scene `data`. */
+export const GENE_NAME: Record<LookGene, string> = {
+  skin: 'кожа',
+  hair: 'волосы',
+  eyes: 'глаза',
+  height: 'рост',
+  build: 'сложение',
+};
+
+/** Hidden talents (step 2.5, GDD §4.4), as the card shows them. */
+export const TALENT_NAME: Record<Talent, string> = {
+  strength: 'Сила',
+  agility: 'Ловкость',
+  mind: 'Ум',
+  stamina: 'Выносливость',
+  charm: 'Обаяние',
+};
+
+/** A child born gifted (a mutation, step 2.5): «на редкость сильный» / «сильная». */
+const GIFTED: Record<Talent, readonly [string, string]> = {
+  strength: ['сильный', 'сильная'],
+  agility: ['ловкий', 'ловкая'],
+  mind: ['смышлёный', 'смышлёная'],
+  stamina: ['выносливый', 'выносливая'],
+  charm: ['обаятельный', 'обаятельная'],
+};
+
+/** «на редкость сильный и смышлёный» — the gifts of a newborn; '' — none. */
+export function giftedText(sex: Sex, gifted: readonly Talent[]): string {
+  if (gifted.length === 0) return '';
+  const words = gifted.map((talent) => GIFTED[talent][sex === 'male' ? 0 : 1]);
+  const list =
+    words.length === 1 ? words[0]! : `${words.slice(0, -1).join(', ')} и ${words.at(-1)!}`;
+  return `на редкость ${list}`;
+}
+
 /** Names of the scales of a villager, as in its card. */
 export const SCALE_NAME = {
   food: 'Сытость',
@@ -519,7 +558,7 @@ export function describeEvent(event: WorldEvent): string {
     case 'villager_conceived':
       return `жительница ${event.villager} ждёт ребёнка от жителя ${event.father} (шанс сезона ${Math.round(event.chance * 100)} %)`;
     case 'villager_born':
-      return `${event.sex === 'male' ? 'родился' : 'родилась'} ${event.name} (житель ${event.villager}), мать ${event.mother}, отец ${event.father}${event.twin ? ' — близнецы' : ''}`;
+      return `${event.sex === 'male' ? 'родился' : 'родилась'} ${event.name} (житель ${event.villager}), мать ${event.mother}, отец ${event.father}${event.twin ? ' — близнецы' : ''}${event.gifted.length > 0 ? ` — мутация: ${event.gifted.map((t) => TALENT_NAME[t]).join(', ')}` : ''}`;
   }
 }
 
@@ -597,7 +636,8 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
     case 'villager_born': {
       const born = event.sex === 'female' ? 'Родилась' : 'Родился';
       const twin = event.twin ? ' — двойня' : '';
-      return `${born} ${event.name}${twin}`;
+      const gift = giftedText(event.sex, event.gifted);
+      return `${born} ${event.name}${twin}${gift === '' ? '' : `, ${gift}`}`;
     }
     default:
       return null;
@@ -783,6 +823,20 @@ export const CARD = {
   relation: (value: number) => `${relationWord(value)}, ${signed(Math.round(value))}`,
   relationsEmpty: (sex: Sex) => `Пока ни с кем не ${bySex(sex, 'знаком', 'знакома')}`,
   relationsMore: (n: number) => `…и ещё ${n}`,
+  /** Genes (step 2.5, GDD §4.4). */
+  heredity: 'Наследственность',
+  looks: 'Облик',
+  carries: 'Несёт скрытое',
+  figure: 'Стать',
+  marks: 'Приметы',
+  features: 'Особенности',
+  talents: 'Задатки',
+  /** «кожа смуглая, волосы рыжие, глаза серые». */
+  lookList: (looks: readonly (readonly [string, string])[]) =>
+    looks.map(([gene, name]) => `${gene} ${name}`).join(', '),
+  /** «Сила 7 · Ум 9». */
+  talentList: (talents: readonly (readonly [string, number])[]) =>
+    talents.map(([name, value]) => `${name} ${value}`).join(' · '),
   memory: 'Память',
   memoryEmpty: (sex: Sex) => `Пока ничего не ${bySex(sex, 'запомнил', 'запомнила')}`,
   portrait: (name: string) => `Портрет: ${name}`,
@@ -1084,6 +1138,19 @@ export const DATA_SCENE = {
     'Имена жителей складываются из слогов культурного набора (GDD §8.6, шаг 2.1): корень и окончание своего пола — «Рад» + «омир» = Радомир, «Люб» + «ава» = Любава. Среди живых имена не повторяются; пропущенные сочетания не даются.',
   nameHeads: ['Набор · id', 'Корни', 'Мужские окончания', 'Женские окончания', 'Не даются', 'Имён'],
   nameCount: (male: number, female: number) => `${male} мужских, ${female} женских`,
+  looks: (file: string) => `Видимые признаки — ${file}`,
+  looksMeta:
+    'Внешность наследуется (GDD §4.4, шаг 2.5): кожа, рост и сложение — среднее родителей ± ступень (варианты идут по шкале); волосы и глаза — два аллеля, по одному от родителя, виден тот, что выше в списке, — рыжий ребёнок у тёмноволосых родителей бывает, только если оба несут скрытый аллель. Вес — как часто вариант у пришедших со стороны.',
+  geneModels: { blend: 'среднее', dominance: 'аллели' },
+  lookOrder: (place: number, of: number) => `${place} из ${of}`,
+  lookHeads: ['Цвет', 'Вариант · id', 'Признак', 'Порядок', 'Вес', 'Рампа'],
+  heredity: (file: string) => `Приметы и особенности — ${file}`,
+  heredityMeta:
+    'Редкие приметы (по ним род узнаётся через поколения) и наследственные особенности (GDD §4.4, шаг 2.5): у пришедшего со стороны — с шансом «Шанс», ребёнку — от каждого родителя с шансом «Наследуется», а если не досталась — снова с шансом «Шанс».',
+  heredityKinds: { mark: 'примета', feature: 'особенность' },
+  heredityEffects: { conception: 'зачатие', twins: 'близнецы', child_death: 'детская смертность' },
+  heredityActs: 'действует',
+  heredityHeads: ['Название · id', 'Вид', 'Шанс', 'Наследуется', 'Влияет', 'Ждёт'],
   balance: (file: string) => `Баланс — ${file}`,
   balanceMeta: (season: string, year: string, days: number, minutes: string) =>
     `Числа GDD §2.1 и §13.1; карта — §2.2 и §3.1; потребности и выбор действия — §4.2, §13.2 и §2.3. Ядро симуляции берёт время отсюда: сезон — ${season}, год — ${year} (${days} сут, ${minutes} мин на ×1).`,

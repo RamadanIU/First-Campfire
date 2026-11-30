@@ -3,8 +3,8 @@
  * rest and stroll near home, go to eat and to drink when hunger or thirst presses, and sleep on
  * the ground at night.
  *
- *   - A villager is an entity with an id, a sex, looks (skin tone and hair colour — indices the
- *     renderer turns into palette swaps), a position — the tile it stands on plus progress
+ *   - A villager is an entity with an id, a sex, genes (step 2.5, ./genetics.ts: looks the renderer
+ *     turns into palette swaps, hidden talents, marks and features), a position — the tile it stands on plus progress
  *     towards the next one — the way it faces, what it is doing (`action`), its needs (satiety
  *     and thirst, 0…100, ./needs.ts) and health. ./life.ts makes the needs fall and the health
  *     suffer, and writes deaths to the journal.
@@ -65,6 +65,7 @@ import {
   lightFire,
   WOOD,
 } from './fire.ts';
+import { firstGenome, type Genome } from './genetics.ts';
 import {
   dropLoad,
   findItem,
@@ -124,12 +125,6 @@ export type Sex = (typeof SEXES)[number];
 
 /** Which way a villager faces: north (back to the viewer), east, south (face), west. */
 export type Facing = 'n' | 'e' | 's' | 'w';
-
-/**
- * How many skin tones and hair colours there are (GDD §10.2). A villager keeps indices; the
- * renderer has the palette ramps for them (src/render/villagers.ts — a test keeps them in step).
- */
-export const LOOKS = { skinTones: 6, hairColors: 5 } as const;
 
 /**
  * Why a villager walks: to stroll near home, because the observer sent it (debug), to eat or to
@@ -247,6 +242,8 @@ export interface Pregnancy {
   since: number;
   father: number;
   event: number;
+  /** The father's genes at the conception (step 2.5): the child gets them even if he dies before. */
+  fatherGenes: Genome;
 }
 
 export interface Villager {
@@ -275,9 +272,8 @@ export interface Villager {
    * infant, or no adult is left to carry it).
    */
   carrier: number | null;
-  /** Skin tone and hair colour: indices below LOOKS.skinTones / LOOKS.hairColors. */
-  skin: number;
-  hair: number;
+  /** Its genes (step 2.5, ./genetics.ts): looks, hidden talents, marks and heritable features. */
+  genes: Genome;
   /** Where it came to the world: it wanders around this tile while there are no needs. */
   home: Tile;
   /** The tile it stands on, or leaves while stepping. */
@@ -464,9 +460,8 @@ function restTicks(world: World): number {
 
 /** A new villager standing on `tile`, resting a moment before its first walk. */
 function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
-  const rng = world.rng.villagers;
-  const skin = intRange(rng, 0, LOOKS.skinTones - 1);
-  const hair = intRange(rng, 0, LOOKS.hairColors - 1);
+  const others = world.villagers.list.map((other) => other.genes);
+  const genes = firstGenome(world.rng.genetics, world.rng.villagers, others);
   const until = world.tick + restTicks(world);
   const profile = firstComer(world, sex, tile, world.villagers.list);
   const villager: Villager = {
@@ -482,8 +477,7 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
     memories: profile.memories,
     pregnancy: null,
     carrier: null,
-    skin,
-    hair,
+    genes,
     home: { ...home },
     x: tile.x,
     y: tile.y,
@@ -516,31 +510,24 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
 }
 
 /**
- * A child born to `mother` by `father` (step 2.3, ./family.ts): an infant carried by its mother, on
- * her tile, with the `profile` the family made for it (name, birth, kin) and looks of its parents —
- * the skin of one and the hair of the other, by coin tosses of the stream `family` (genes —
- * step 2.5).
+ * A child born to `mother` (step 2.3, ./family.ts): an infant carried by her, on her tile, with the
+ * `profile` the family made for it (name, birth, kin) and the `genes` it inherited (step 2.5,
+ * ./genetics.ts).
  */
 export function addNewborn(
   world: World,
   sex: Sex,
   mother: Villager,
-  father: Villager | undefined,
+  genes: Genome,
   profile: Profile,
 ): Villager {
-  const rng = world.rng.family;
-  const pick = (of: 'skin' | 'hair') =>
-    father && intRange(rng, 0, 1) === 1 ? father[of] : mother[of];
-  const skin = pick('skin');
-  const hair = pick('hair');
   const villager: Villager = {
     id: world.villagers.nextId,
     ...profile,
     sex,
     pregnancy: null,
     carrier: mother.id,
-    skin,
-    hair,
+    genes,
     home: { ...mother.home },
     x: mother.x,
     y: mother.y,

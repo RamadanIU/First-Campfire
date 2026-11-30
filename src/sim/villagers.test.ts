@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fillStore, meadow, worldOn } from '../../tests/scenario.ts';
 import { DATA } from '../data/index.ts';
+import { LOOK_GENES } from '../data/tables.ts';
+import { lookOf } from './genetics.ts';
 import { findCampSite } from './mapgen.ts';
 import { objectAt } from './objects.ts';
 import { DIAGONAL, tileSpeed } from './path.ts';
@@ -8,7 +10,6 @@ import {
   facingOf,
   isStepping,
   isTrudging,
-  LOOKS,
   orderWalk,
   positionOf,
   type Villager,
@@ -53,10 +54,11 @@ describe('первые двое', () => {
         );
         expect(tileSpeed(world.map, world.objects, villager.x, villager.y)).toBeGreaterThan(0);
         expect(objectAt(world.map, world.objects, villager.x, villager.y)).toBeUndefined();
-        expect(villager.skin).toBeGreaterThanOrEqual(0);
-        expect(villager.skin).toBeLessThan(LOOKS.skinTones);
-        expect(villager.hair).toBeGreaterThanOrEqual(0);
-        expect(villager.hair).toBeLessThan(LOOKS.hairColors);
+        for (const gene of LOOK_GENES) {
+          for (const allele of villager.genes.looks[gene]) {
+            expect(DATA.looks.get(allele).gene).toBe(gene);
+          }
+        }
         expect(villager.action.kind).toBe('idle');
       }
       expect(man!.x).toBeLessThan(woman!.x);
@@ -68,7 +70,7 @@ describe('первые двое', () => {
     const looks = new Set(
       Array.from({ length: 30 }, (_, i) =>
         createWorld(i + 1)
-          .villagers.list.map((v) => `${v.skin}/${v.hair}`)
+          .villagers.list.map((v) => `${lookOf(v.genes, 'skin').id}/${lookOf(v.genes, 'hair').id}`)
           .join(' '),
       ),
     );

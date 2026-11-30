@@ -4,7 +4,8 @@ import { SPRITES } from '../art/registry.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
 import { DATA } from '../data/index.ts';
 import { TIME } from '../sim/calendar.ts';
-import { LOOKS, type Villager, type VillagerAction } from '../sim/villagers.ts';
+import { genomeOf } from '../sim/genetics.ts';
+import type { Villager, VillagerAction } from '../sim/villagers.ts';
 import { linePixels, pathPixels } from './debugOverlay.ts';
 import {
   BUBBLE_SPRITE,
@@ -18,8 +19,8 @@ import {
   ACTION_ANIMATION,
   animationOf,
   FEET,
-  HAIR_RAMPS,
-  SKIN_RAMPS,
+  HAIR_BASE,
+  SKIN_BASE,
   SLEEPY_POINTS,
   strideOf,
   swapOf,
@@ -41,8 +42,7 @@ function villager(fields: Partial<Villager> = {}): Villager {
     memories: [],
     pregnancy: null,
     carrier: null,
-    skin: 0,
-    hair: 0,
+    genes: genomeOf(),
     home: { x: 0, y: 0 },
     x: 10,
     y: 20,
@@ -75,19 +75,25 @@ function villager(fields: Partial<Villager> = {}): Villager {
 const STRIDE = 0.25;
 
 describe('житель на карте', () => {
-  it('тона кожи и цвета волос — ряды палитры той же длины, сколько их у симуляции', () => {
-    expect(SKIN_RAMPS).toHaveLength(LOOKS.skinTones);
-    expect(HAIR_RAMPS).toHaveLength(LOOKS.hairColors);
-    for (const ramp of [...SKIN_RAMPS, ...HAIR_RAMPS]) expect(PALETTE.ramps.has(ramp)).toBe(true);
+  it('кожа и волосы — перекраска рамп спрайта в рампы вариантов из генов (шаг 2.5)', () => {
+    for (const variant of DATA.looks.records) {
+      if (variant.ramp !== null) expect(PALETTE.ramps.has(variant.ramp)).toBe(true);
+    }
     expect(swapOf(villager())).toEqual({});
-    expect(swapOf(villager({ skin: 5, hair: 4 }))).toEqual({
+    expect(
+      swapOf(villager({ genes: genomeOf({ skin: 'skin_dark', hair: 'hair_blond' }) })),
+    ).toEqual({
       skin_light: 'skin_dark',
       hair_brown: 'hair_blond',
     });
-    // The sprites are drawn in the first ramps — the swaps start from them.
+    // A hidden allele does not show: dark hair over a red one stays dark.
+    const carrier = genomeOf({ hair: 'hair_black' });
+    carrier.looks.hair = ['hair_red', 'hair_black'];
+    expect(swapOf(villager({ genes: carrier }))).toEqual({ hair_brown: 'hair_black' });
+    // The sprites are drawn in the base ramps — the swaps start from them.
     const legend = Object.values(SPRITES.find((sprite) => sprite.name === 'man')!.legend).join(' ');
-    expect(legend).toContain(`${SKIN_RAMPS[0]}.`);
-    expect(legend).toContain(`${HAIR_RAMPS[0]}.`);
+    expect(legend).toContain(`${SKIN_BASE}.`);
+    expect(legend).toContain(`${HAIR_BASE}.`);
   });
 
   it('стоит: ноги там же, где точка привязки объекта на тайле; дышит; глубина — по ногам', () => {
@@ -362,7 +368,10 @@ describe('семья (шаг 2.3): беременная, младенец в п�
   const sprites = new Map(SPRITES.map((sprite) => [sprite.name, sprite]));
 
   it('беременная — округлившийся силуэт со второго сезона; у неё те же анимации, что у женщины', () => {
-    const pregnant = villager({ sex: 'female', pregnancy: { since: 0, father: 2, event: 1 } });
+    const pregnant = villager({
+      sex: 'female',
+      pregnancy: { since: 0, father: 2, event: 1, fatherGenes: genomeOf() },
+    });
     expect(villagerPose(pregnant, 1, STRIDE, null, season - 1).sprite).toBe('woman');
     expect(villagerPose(pregnant, 1, STRIDE, null, season).sprite).toBe('woman_pregnant');
     // Asleep she lies as any woman.
@@ -374,7 +383,12 @@ describe('семья (шаг 2.3): беременная, младенец в п�
   });
 
   it('младенец — свёрток на груди: стоя выше, сидя и присев ниже; в профиль — впереди груди; спиной — лямка', () => {
-    const infant = villager({ id: 3, skin: 2, hair: 4, action: { kind: 'carried' }, carrier: 1 });
+    const infant = villager({
+      id: 3,
+      genes: genomeOf({ skin: 'skin_tan', hair: 'hair_blond' }),
+      action: { kind: 'carried' },
+      carrier: 1,
+    });
     const mother = villager({ sex: 'female', facing: 's' });
     const standing = villagerPose(mother, 1, STRIDE, null, 0, infant).sling!;
     expect(standing.animation).toBe('sling_s');

@@ -31,6 +31,7 @@
 import { DATA } from '../data/index.ts';
 import { calendarAt, DAYS_PER_YEAR, TICKS_PER_SEASON, TICKS_PER_YEAR } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
+import { heredityFactor, inheritGenome } from './genetics.ts';
 import { inStore } from './items.ts';
 import { killVillager } from './life.ts';
 import type { Option } from './minds.ts';
@@ -218,6 +219,8 @@ export function chanceOf(world: World, woman: Villager): number {
   const living = woman.children.filter((id) => findVillager(world, id) !== undefined).length;
   if (living >= family.manyChildren) factor *= family.manyChildrenFactor;
   if (lostChildLately(world, woman)) factor *= family.childLostFactor;
+  // Step 2.5: inherited fertility (data/heredity.json, `affects: conception`).
+  factor *= heredityFactor(woman.genes, 'conception');
   return Math.min(1, (family.conception / 100) * factor);
 }
 
@@ -287,7 +290,12 @@ function conceptions(world: World): void {
       },
       cause,
     );
-    woman.pregnancy = { since: world.tick, father: husband.id, event: event.id };
+    woman.pregnancy = {
+      since: world.tick,
+      father: husband.id,
+      event: event.id,
+      fatherGenes: structuredClone(husband.genes),
+    };
   }
 }
 
@@ -459,15 +467,20 @@ function giveBirth(world: World, mother: Villager): void {
   const pregnancy = mother.pregnancy!;
   mother.pregnancy = null;
   const rng = world.rng.family;
-  const { twins } = DATA.balance.family;
-  const count = chance(rng, twins / 100) ? 2 : 1;
+  const count = chance(rng, twinChance(mother)) ? 2 : 1;
   const father = findVillager(world, pregnancy.father);
   const older = carriedBy(world, mother);
   let first: number | null = null;
   for (let i = 0; i < count; i++) {
     const sex: Sex = chance(rng, 0.5) ? 'male' : 'female';
     const profile = newbornProfile(world, sex, mother, pregnancy.father);
-    const child = addNewborn(world, sex, mother, father, profile);
+    // Step 2.5: the genes of both parents (./genetics.ts), the father's as they were at conception.
+    const { genome, gifted } = inheritGenome(
+      world.rng.genetics,
+      mother.genes,
+      pregnancy.fatherGenes,
+    );
+    const child = addNewborn(world, sex, mother, genome, profile);
     mother.children.push(child.id);
     father?.children.push(child.id);
     const event = emit(
@@ -482,6 +495,7 @@ function giveBirth(world: World, mother: Villager): void {
         x: mother.x,
         y: mother.y,
         twin: count > 1,
+        gifted,
       },
       { kind: 'event', event: pregnancy.event },
     );
@@ -502,6 +516,11 @@ function giveBirth(world: World, mother: Villager): void {
   if (chance(rng, birthDeathChance(world))) {
     killVillager(world, mother, 'childbirth', { kind: 'event', event: first! });
   }
+}
+
+/** The chance of twins (0…1): `family.twins`, × the mother's inherited twinning (step 2.5). */
+export function twinChance(mother: Villager): number {
+  return Math.min(1, (DATA.balance.family.twins / 100) * heredityFactor(mother.genes, 'twins'));
 }
 
 /**
@@ -616,7 +635,11 @@ function childhoodMortality(world: World): void {
     if (age >= maxAge) continue;
     // Skip newborns born on this exact tick (they already survived childbirth).
     if (child.born === world.tick) continue;
-    const p = childDeathSeasonChance(world);
+    // Step 2.5: hardy health or weak lungs (data/heredity.json, `affects: child_death`).
+    const p = Math.min(
+      1,
+      childDeathSeasonChance(world) * heredityFactor(child.genes, 'child_death'),
+    );
     if (!chance(rng, p)) continue;
     const birthEvent = world.events.list.findLast(
       (e) => e.type === 'villager_born' && e.villager === child.id,

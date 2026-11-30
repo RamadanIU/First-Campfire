@@ -254,6 +254,20 @@
     "childFeedMinGuardian": 35,
     "childReachTiles": 14
   },
+  "genetics": {
+    "blendShift": 20,
+    "talents": {
+      "min": 1,
+      "max": 10
+    },
+    "firstTalents": {
+      "min": 3,
+      "max": 8
+    },
+    "talentSpread": 2,
+    "mutation": 3,
+    "mutationSpread": 4
+  },
   "weather": {
     "seasonTemp": {
       "spring": 12,

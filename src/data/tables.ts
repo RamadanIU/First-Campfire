@@ -7,6 +7,8 @@
  *   data/terrain.json    types of ground: can one walk there, how fast (GDD §13.1, §6.1)
  *   data/objects.json    objects of the map: trees, bushes, boulders, flowers (GDD §2.2, §3.3)
  *   data/names.json      syllables of names, a set per culture (step 2.1, GDD §8.6)
+ *   data/looks.json      variants of the visible genes: skin, hair, eyes, height, build (step 2.5)
+ *   data/heredity.json   rare marks and heritable features (step 2.5, GDD §4.4)
  *
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
@@ -53,6 +55,8 @@ export const EXTERNAL_KINDS = {
   sprite: 'sprite',
   /** A look of the ground — an id of TERRAIN_LOOKS in src/art/terrain.ts. */
   terrainLook: 'terrain_look',
+  /** A ramp of the palette (src/art/palette.ts) by name: a colour a person is recoloured to. */
+  ramp: 'ramp',
 } as const;
 
 function sum(values: Readonly<Record<string, number>>): number {
@@ -1105,6 +1109,57 @@ const balanceSchema = obj({
     },
     { doc: 'Семья (GDD §4.7, §4.8, шаг 2.3): союз, зачатие, беременность, роды, младенец' },
   ),
+  genetics: obj(
+    {
+      blendShift: int({
+        min: 0,
+        max: 50,
+        unit: '%',
+        doc: 'Кожа, рост, сложение (GDD §4.4): ребёнку — среднее родителей, и с таким шансом на ступень темнее (выше), с таким же — светлее (ниже)',
+      }),
+      talents: obj(
+        {
+          min: int({ min: 0, max: 100, doc: 'от' }),
+          max: int({ min: 1, max: 100, doc: 'до' }),
+        },
+        {
+          doc: 'Шкала скрытых задатков: Сила, Ловкость, Ум, Выносливость, Обаяние (GDD §4.4)',
+          check: (value) =>
+            value.min < value.max ? null : `«от» (${value.min}) не меньше, чем «до» (${value.max})`,
+        },
+      ),
+      firstTalents: obj(
+        {
+          min: int({ min: 0, max: 100, doc: 'от' }),
+          max: int({ min: 0, max: 100, doc: 'до' }),
+        },
+        {
+          doc: 'Задатки пришедших со стороны (первой пары): случайно, поровну в этих пределах',
+          check: (value) =>
+            value.min <= value.max ? null : `«от» (${value.min}) больше, чем «до» (${value.max})`,
+        },
+      ),
+      talentSpread: int({
+        min: 0,
+        max: 10,
+        unit: 'ед.',
+        doc: 'Задаток ребёнка — среднее родителей ± случайное отклонение до стольких единиц (GDD §4.4: ±2)',
+      }),
+      mutation: num({
+        min: 0,
+        max: 100,
+        unit: '%',
+        doc: 'Шанс мутации задатка (GDD §4.4: 3 %): отклонение становится ± mutationSpread — рождается силач или гений',
+      }),
+      mutationSpread: int({
+        min: 0,
+        max: 10,
+        unit: 'ед.',
+        doc: 'Отклонение задатка при мутации (GDD §4.4: ±4)',
+      }),
+    },
+    { doc: 'Генетика (GDD §4.4, шаг 2.5): видимые признаки, скрытые задатки, мутации' },
+  ),
   weather: obj(
     {
       seasonTemp: seasons('Температура сезона (средняя за сутки в ясную погоду)', '°', -50, 50),
@@ -1430,6 +1485,131 @@ const namesSchema = table(
 
 export type NameSet = Infer<typeof namesSchema>[number];
 
+// ── looks.json ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The visible genes of a villager (GDD §4.4) and how each is inherited — mechanics, so here, not
+ * in the table: `blend` — the mean of the parents ± a step (the variants in the file go along a
+ * scale: light → dark, short → tall); `dominance` — two alleles, one from each parent, the one
+ * nearer the top of the file shows (the variants go from the most dominant to the most hidden).
+ */
+export const LOOK_GENES = ['skin', 'hair', 'eyes', 'height', 'build'] as const;
+export type LookGene = (typeof LOOK_GENES)[number];
+export const GENE_MODELS: Readonly<Record<LookGene, 'blend' | 'dominance'>> = {
+  skin: 'blend',
+  hair: 'dominance',
+  eyes: 'dominance',
+  height: 'blend',
+  build: 'blend',
+};
+
+const looksSchema = table({
+  id: id({ doc: 'Идентификатор варианта признака' }),
+  gene: oneOf(LOOK_GENES, {
+    names: { skin: 'кожа', hair: 'волосы', eyes: 'глаза', height: 'рост', build: 'сложение' },
+    doc: 'Какой это признак. Порядок вариантов в файле важен: кожа, рост, сложение — по шкале (ребёнку — среднее родителей); волосы и глаза — от самого сильного аллеля к самому скрытому',
+  }),
+  name: text({
+    maxLength: 30,
+    doc: 'Название для игрока, в согласии со словом признака: «волосы рыжие», «рост высокий»',
+  }),
+  ramp: nullable(
+    external(EXTERNAL_KINDS.ramp, 'рампа палитры', {
+      doc: 'Цвет на спрайте: рампа палитры, в которую перекрашиваются кожа или волосы жителя',
+    }),
+    'на спрайте пока не виден (полный конструктор внешности — шаг 5.4)',
+  ),
+  weight: int({
+    min: 0,
+    max: 1000,
+    doc: 'Как часто вариант (аллель) встречается у пришедших со стороны — вес среди вариантов признака',
+  }),
+});
+
+export type LookVariant = Infer<typeof looksSchema>[number];
+
+// ── heredity.json ──────────────────────────────────────────────────────────────────────────
+
+/** Rare marks (by which a family is known through the generations) and heritable features. */
+export const HEREDITY_KINDS = ['mark', 'feature'] as const;
+/**
+ * What a heritable feature already changes (step 2.5); `none` — it waits for its system (`waits`).
+ * `conception`, `twins` — the mother's chances of conceiving and of twins; `child_death` — the
+ * villager's own childhood mortality.
+ */
+export const HEREDITY_EFFECTS = ['none', 'conception', 'twins', 'child_death'] as const;
+export type HeredityEffect = (typeof HEREDITY_EFFECTS)[number];
+
+const heredityFactor = num({
+  min: 0,
+  max: 10,
+  unit: '×',
+  doc: 'Во сколько раз меняет то, на что влияет (1 — пока ни на что)',
+});
+
+const heredityChance = int({
+  min: 0,
+  max: 100,
+  unit: '%',
+  doc: 'Шанс у пришедшего со стороны, и у ребёнка, которому не досталась от родителей (GDD §4.4: приметы — 2–5 %)',
+});
+
+const heredityInherit = int({
+  min: 0,
+  max: 100,
+  unit: '%',
+  doc: 'Шанс перейти ребёнку от каждого родителя, у которого она есть (GDD §4.4: приметы — 50 %, особенности — 30–50 %)',
+});
+
+const heredityWaits = nullable(
+  text({ maxLength: 60, doc: 'Какую систему ждёт: на что повлияет, когда та появится' }),
+  'уже действует',
+);
+
+const heredityAffects = oneOf(HEREDITY_EFFECTS, {
+  names: {
+    none: 'пока ни на что',
+    conception: 'зачатие (у матери)',
+    twins: 'близнецы (у матери)',
+    child_death: 'детская смертность',
+  },
+  doc: 'На что влияет сейчас',
+});
+
+const heredityName = text({ maxLength: 30, doc: 'Название для игрока' });
+
+const heredityKind = oneOf(HEREDITY_KINDS, {
+  names: { mark: 'особая примета', feature: 'наследственная особенность' },
+  doc: 'Особая примета (видна, по ней узнают род) или наследственная особенность',
+});
+
+const heredityId = id({ doc: 'Идентификатор приметы или особенности' });
+
+const hereditySchema = table(
+  {
+    id: heredityId,
+    kind: heredityKind,
+    name: heredityName,
+    chance: heredityChance,
+    inherit: heredityInherit,
+    affects: heredityAffects,
+    factor: heredityFactor,
+    waits: heredityWaits,
+  },
+  {
+    check: ({ affects, factor, waits }) => {
+      if (affects === 'none' && factor !== 1)
+        return 'то, что ни на что не влияет, — с множителем 1';
+      if (affects === 'none' && waits === null)
+        return 'ни на что не влияет — напишите, чего ждёт (waits)';
+      if (affects !== 'none' && waits !== null) return 'уже действует — waits должно быть null';
+      return null;
+    },
+  },
+);
+
+export type Heredity = Infer<typeof hereditySchema>[number];
+
 // ── All tables ─────────────────────────────────────────────────────────────────────────────
 
 /** Every table: its file and schema. The scene `data` documents the tables from here. */
@@ -1439,6 +1619,8 @@ export const TABLES = {
   terrain: { file: 'data/terrain.json', schema: terrainSchema },
   objects: { file: 'data/objects.json', schema: objectsSchema },
   names: { file: 'data/names.json', schema: namesSchema },
+  looks: { file: 'data/looks.json', schema: looksSchema },
+  heredity: { file: 'data/heredity.json', schema: hereditySchema },
 } as const satisfies Record<string, TableSchema<unknown>>;
 
 export type TableName = keyof typeof TABLES;
@@ -1477,6 +1659,10 @@ export interface GameData {
   readonly objects: Table<MapObjectDef>;
   /** Syllables of names (step 2.1, GDD §8.6): a set per culture; the first is the people of the camp. */
   readonly names: Table<NameSet>;
+  /** Variants of the visible genes (step 2.5, GDD §4.4), in the order of the file. */
+  readonly looks: Table<LookVariant>;
+  /** Rare marks and heritable features (step 2.5, GDD §4.4). */
+  readonly heredity: Table<Heredity>;
   /**
    * References to sprites and looks of the ground. src/data cannot check them (it does not
    * import src/art): tests/data.test.ts and the scene `data` do, with `checkExternalRefs`.
@@ -1498,6 +1684,8 @@ export function loadTables(raw: RawTables): GameData {
     terrain: makeTable(values.terrain, TABLES.terrain.file),
     objects: makeTable(values.objects, TABLES.objects.file),
     names: makeTable(values.names, TABLES.names.file),
+    looks: makeTable(values.looks, TABLES.looks.file),
+    heredity: makeTable(values.heredity, TABLES.heredity.file),
     external: refs,
   });
 }

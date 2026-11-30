@@ -24,8 +24,10 @@
  * the observer's: the speed, the camera, the choice.
  */
 import { DATA } from '../data/index.ts';
+import type { LookGene } from '../data/tables.ts';
 import { calendarAt, type DayPhase } from '../sim/calendar.ts';
 import { stageOf } from '../sim/family.ts';
+import { hiddenOf, lookOf, TALENTS } from '../sim/genetics.ts';
 import type { Decision } from '../sim/minds.ts';
 import type { Tile } from '../sim/path.ts';
 import { ageOf, cameFromOutside } from '../sim/profile.ts';
@@ -40,10 +42,12 @@ import {
   capitalize,
   deathNote,
   doingOf,
+  GENE_NAME,
   HUD,
   memoryText,
   SCALE_NAME,
   speedName,
+  TALENT_NAME,
   temperatureText,
   whyOf,
 } from './texts.ts';
@@ -313,6 +317,13 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     h('h3', 'hud-card-heading', CARD.relations),
     relationRows,
   );
+  const geneRows = h('dl', 'hud-card-family hud-card-genes');
+  const cardGenes = h(
+    'section',
+    'hud-card-section',
+    h('h3', 'hud-card-heading', CARD.heredity),
+    geneRows,
+  );
   const memoryList = h('ol', 'hud-card-memory');
   const cardMemory = h(
     'section',
@@ -328,6 +339,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     cardScales,
     cardFamily,
     cardRelations,
+    cardGenes,
     cardMemory,
   );
   const card = h(
@@ -415,6 +427,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   let shownMemory = '';
   let shownRelations = '';
   let shownPortrait = '';
+  let shownGenes: number | null = null;
 
   const showFamily = (villager: Villager) => {
     const grownUp = ageOf(villager, world.tick) >= DATA.balance.life.adultAge;
@@ -473,6 +486,36 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     relationRows.replaceChildren(...rows);
   };
 
+  /** Genes (step 2.5): they never change — built once per villager. */
+  const showGenes = (villager: Villager) => {
+    if (shownGenes === villager.id) return;
+    shownGenes = villager.id;
+    const { genes } = villager;
+    const named = (gene: LookGene) => [GENE_NAME[gene], lookOf(genes, gene).name] as const;
+    const hidden = (['hair', 'eyes'] as const).flatMap((gene) => {
+      const allele = hiddenOf(genes, gene);
+      return allele ? [[GENE_NAME[gene], allele.name] as const] : [];
+    });
+    const heredity = (kind: 'mark' | 'feature') => {
+      const names = genes.heredity
+        .map((id) => DATA.heredity.get(id))
+        .filter((record) => record.kind === kind)
+        .map((record) => record.name);
+      return names.length === 0 ? CARD.none : names.join(', ');
+    };
+    geneRows.replaceChildren(
+      ...familyRow(CARD.looks, CARD.lookList([named('skin'), named('hair'), named('eyes')])),
+      ...(hidden.length > 0 ? familyRow(CARD.carries, CARD.lookList(hidden)) : []),
+      ...familyRow(CARD.figure, CARD.lookList([named('height'), named('build')])),
+      ...familyRow(CARD.marks, heredity('mark')),
+      ...familyRow(CARD.features, heredity('feature')),
+      ...familyRow(
+        CARD.talents,
+        CARD.talentList(TALENTS.map((talent) => [TALENT_NAME[talent], genes.talents[talent]])),
+      ),
+    );
+  };
+
   const showMemory = (villager: Villager) => {
     const last = villager.memories.at(-1);
     const key = `${villager.memories.length}:${last?.event ?? 0}:${last?.tick ?? 0}`;
@@ -512,6 +555,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       shownMemory = '';
       shownRelations = '';
       shownPortrait = '';
+      shownGenes = null;
     }
     const villager = findVillager(world, id);
     if (!villager) {
@@ -526,7 +570,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     cardLiving.hidden = false;
     portrait.hidden = false;
     const stage = stageOf(villager, world.tick);
-    const look = `${villager.id}:${villager.sex}:${villager.skin}:${villager.hair}:${stage}`;
+    const look = `${villager.id}:${villager.sex}:${stage}`;
     if (look !== shownPortrait) {
       shownPortrait = look;
       const canvas = source.portrait(villager);
@@ -564,6 +608,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     }
     showFamily(villager);
     showRelations(villager);
+    showGenes(villager);
     showMemory(villager);
   };
 
