@@ -55,7 +55,7 @@
 import { DATA } from '../data/index.ts';
 import { calendarAt } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
-import { handsOf, hungryChildFor, isElder, tryUnite, workTicks } from './family.ts';
+import { handsOf, hungryChildFor, isChild, isElder, tryUnite, workTicks } from './family.ts';
 import {
   feedFire,
   fireRoom,
@@ -1796,8 +1796,10 @@ function startTalk(world: World, villager: Villager, partner: Villager, seated: 
     partner.facing = facingOf(villager.x - partner.x, villager.y - partner.y);
   }
   const relation = meet(world, villager.id, partner.id);
-  // Step 2.6: two whose traits clash may quarrel instead (a draw of the stream `character`).
-  const quarrel = chance(world.rng.character, quarrelChance(villager, partner));
+  // Step 2.6: two whose traits clash may quarrel instead (a draw of the stream `character`) — not
+  // with a little child (3–7): one does not quarrel with a toddler.
+  const clash = chance(world.rng.character, quarrelChance(villager, partner));
+  const quarrel = clash && !isChild(world, villager) && !isChild(world, partner);
   const talk = { kind: 'talk', since: world.tick, until, seated, quarrel } as const;
   villager.action = { ...talk, with: partner.id, lead: true };
   partner.action = { ...talk, with: villager.id, lead: false };
