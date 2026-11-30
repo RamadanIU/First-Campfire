@@ -338,8 +338,8 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     cardWhy,
     cardScales,
     cardFamily,
-    cardRelations,
     cardGenes,
+    cardRelations,
     cardMemory,
   );
   const card = h(
