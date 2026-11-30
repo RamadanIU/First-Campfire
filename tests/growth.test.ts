@@ -44,6 +44,7 @@ function addChildOfAge(world: World, ageYears: number, sex: 'male' | 'female' = 
     sex,
     mother,
     inheritGenome(world.rng.genetics, mother.genes, father.genes).genome,
+    { traits: [], forming: 0 },
     {
       name: sex === 'male' ? 'Ярослав' : 'Милада',
       born: world.tick - ageYears * TICKS_PER_YEAR,

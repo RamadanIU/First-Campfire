@@ -12,6 +12,7 @@ import type { DayPhase, Season } from './calendar.ts';
 import type { Talent } from './genetics.ts';
 import type { Activity } from './minds.ts';
 import type { Deadly, Need } from './needs.ts';
+import type { TraitOrigin, TraitSource } from './traits.ts';
 import type { Sex } from './villagers.ts';
 import type { WeatherKind } from './weather.ts';
 import type { World } from './world.ts';
@@ -120,6 +121,27 @@ export type EventBody =
       y: number;
       seated: boolean;
       relation: number;
+      /**
+       * The talk turned into a quarrel (step 2.6, ./social.ts `quarrelChance`): they get on badly —
+       * their traits clash, one of them is hot-tempered, no chemistry.
+       */
+      quarrel: boolean;
+    }
+  /**
+   * A trait of a villager's character formed (step 2.6, ./traits.ts): by an event of its childhood
+   * (`hunger`, `orphan` — the cause is that event: its satiety running out, the parent's death) or,
+   * at coming of age, taken from those who raised it (`nurture`; at random if none — `birth`; the
+   * cause is the rule `calendar`). `from` — whom it took it from, or whom it lost.
+   */
+  | {
+      type: 'trait_formed';
+      villager: number;
+      sex: Sex;
+      trait: string;
+      origin: TraitOrigin;
+      from: TraitSource | null;
+      x: number;
+      y: number;
     }
   /**
    * Two villagers began to live together (step 2.3, GDD §4.7: in epoch 0 — simply so): free

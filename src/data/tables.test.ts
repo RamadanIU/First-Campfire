@@ -45,6 +45,7 @@ describe('таблицы игры', () => {
       'names',
       'looks',
       'heredity',
+      'traits',
     ]);
   });
 

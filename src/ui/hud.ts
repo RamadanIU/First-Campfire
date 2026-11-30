@@ -49,6 +49,7 @@ import {
   speedName,
   TALENT_NAME,
   temperatureText,
+  traitName,
   whyOf,
 } from './texts.ts';
 
@@ -121,6 +122,11 @@ function feedIcon(entry: FeedEntry, world: World): string {
       return 'bubble_heart';
     case 'villager_born':
       return 'infant';
+    // Step 2.6: a quarrel; a trait of character formed.
+    case 'villagers_talked':
+      return 'bubble_angry';
+    case 'trait_formed':
+      return 'hud_people';
     default: {
       const event = world.events.list[entry.id - 1];
       if (event?.type !== 'need_ran_out') return 'bubble_food';
@@ -317,6 +323,13 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     h('h3', 'hud-card-heading', CARD.relations),
     relationRows,
   );
+  const traitRows = h('dl', 'hud-card-family hud-card-traits');
+  const cardTraits = h(
+    'section',
+    'hud-card-section',
+    h('h3', 'hud-card-heading', CARD.character),
+    traitRows,
+  );
   const geneRows = h('dl', 'hud-card-family hud-card-genes');
   const cardGenes = h(
     'section',
@@ -338,6 +351,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     cardWhy,
     cardScales,
     cardFamily,
+    cardTraits,
     cardGenes,
     cardRelations,
     cardMemory,
@@ -428,6 +442,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   let shownRelations = '';
   let shownPortrait = '';
   let shownGenes: number | null = null;
+  let shownTraits = '';
 
   const showFamily = (villager: Villager) => {
     const grownUp = ageOf(villager, world.tick) >= DATA.balance.life.adultAge;
@@ -516,6 +531,25 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     );
   };
 
+  /** Character (step 2.6): rebuilt when a trait forms. */
+  const showTraits = (villager: Villager) => {
+    const { traits, forming } = villager.character;
+    const key = `${villager.id}:${traits.length}:${forming}`;
+    if (key === shownTraits) return;
+    shownTraits = key;
+    const rows = traits.flatMap((trait) => {
+      const record = DATA.traits.get(trait.id);
+      const origin = CARD.traitOrigin(trait.origin, trait.from, villager.sex);
+      return familyRow(
+        traitName(record, villager.sex),
+        CARD.traitLine(origin, record.waits === null ? record.hint : CARD.traitWaits),
+      );
+    });
+    if (forming > 0) rows.push(...familyRow(CARD.formingTitle, CARD.forming(forming)));
+    if (rows.length === 0) rows.push(...familyRow(CARD.none, ''));
+    traitRows.replaceChildren(...rows);
+  };
+
   const showMemory = (villager: Villager) => {
     const last = villager.memories.at(-1);
     const key = `${villager.memories.length}:${last?.event ?? 0}:${last?.tick ?? 0}`;
@@ -556,6 +590,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       shownRelations = '';
       shownPortrait = '';
       shownGenes = null;
+      shownTraits = '';
     }
     const villager = findVillager(world, id);
     if (!villager) {
@@ -608,6 +643,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     }
     showFamily(villager);
     showRelations(villager);
+    showTraits(villager);
     showGenes(villager);
     showMemory(villager);
   };

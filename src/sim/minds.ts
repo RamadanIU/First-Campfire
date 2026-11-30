@@ -8,8 +8,8 @@
  *   - Utility = need × availability × character × context (GDD §2.3): the need is urgency²
  *     (./needs.ts — 1 when the scale is at zero), squared so that the slightly hungry stay put and
  *     the very hungry drop everything; availability is 1 next to the source and ½ on a path of
- *     `ai.halfAvailabilityTiles` tiles of grass — nearer sources win; character is 1 for everyone
- *     until traits come (stage 2); context — the phase of the day for sleep; the family (step 2.3,
+ *     `ai.halfAvailabilityTiles` tiles of grass — nearer sources win; character — what the
+ *     villager's traits put on it (step 2.6, ./traits.ts: a hard worker works more); context — the phase of the day for sleep; the family (step 2.3,
  *     ./family.ts `workFactor`) — work at half with an infant in arms, no heavy work near one's term. Rest has a constant
  *     utility, `ai.restUtility`; work — `ai.haulUtility`.
  *   - A little randomness keeps the two from acting like robots: every option's utility is
@@ -105,6 +105,7 @@ import {
 import { defOf, hasFood, type MapObject, objectAt } from './objects.ts';
 import { DIAGONAL, findNearest, findPath, leastCost, type Tile, tileSpeed } from './path.ts';
 import { floatRange, intRange } from './rng.ts';
+import { traitFactor } from './traits.ts';
 import {
   isGoalOfAnother,
   isStepping,
@@ -1110,10 +1111,30 @@ export function warmWorth(world: World, villager: Villager): number {
 
 /**
  * The character factor of the utility (GDD §2.3: a glutton eats sooner, a hard worker works
- * more): 1 for everyone — traits come at stage 2, and this is where they will weigh.
+ * more): the product of what the villager's traits put on the activity (step 2.6, ./traits.ts,
+ * data/traits.json `effects`); 1 — none of them weighs it.
  */
-export function character(_villager: Villager, _activity: Option): number {
-  return 1;
+export function character(world: World, villager: Villager, activity: Option): number {
+  const factor = traitFactor(villager, activity);
+  // Need overrides reluctance: with too little wood in the pile to light the fire and keep it a
+  // day, a lazy one carries and tends like anyone (a hard worker still more).
+  if (factor < 1 && FIRE_WORK.has(activity) && woodShort(world)) return 1;
+  return factor;
+}
+
+/** The work that keeps the fire: wood to the pile, lighting it, feeding it. */
+const FIRE_WORK: ReadonlySet<Option> = new Set(['haul', 'kindle', 'stoke']);
+
+/**
+ * Is the camp short of wood (step 2.6): the pile holds less than lighting the fire takes
+ * (`fire.kindleBranches`) and a day of its burning in this season (`fire.fuelPerDay`)?
+ */
+export function woodShort(world: World): boolean {
+  const { kindleBranches, fuelPerDay } = DATA.balance.fire;
+  return (
+    knowsFire(world) &&
+    inPile(world, WOOD) < kindleBranches + fuelPerDay[calendarAt(world.tick).season]
+  );
 }
 
 /** Activities that need a source to walk to, in the order of the jitter draws. */
@@ -1304,7 +1325,7 @@ function weigh(
   // The family (step 2.3): one carrying an infant works at half, one near her term carries nothing.
   const score = (id: Option) =>
     ACTIVITY[id].utility!(world, villager) *
-    character(villager, id) *
+    character(world, villager, id) *
     workFactor(world, villager, id) *
     (1 + floatRange(rng, -jitter, jitter));
   const note = (entry: Omit<Considered, 'current'>) =>
@@ -1845,12 +1866,14 @@ export function roamGoal(world: World, villager: Villager, maxCost: number): Fou
   const { roamTiles, roamTries } = DATA.balance.leisure;
   const { map, objects } = world;
   const rng = world.rng.social;
+  // Step 2.6: a wanderer goes farther, a homebody stays near (the same draws, scaled).
+  const reach = traitFactor(villager, 'roam_reach');
   const places: { tile: Tile; beauty: number }[] = [];
   for (let attempt = 0; attempt < roamTries; attempt++) {
-    const dx = intRange(rng, -roamTiles.max, roamTiles.max);
-    const dy = intRange(rng, -roamTiles.max, roamTiles.max);
+    const dx = Math.round(intRange(rng, -roamTiles.max, roamTiles.max) * reach);
+    const dy = Math.round(intRange(rng, -roamTiles.max, roamTiles.max) * reach);
     const far = Math.max(Math.abs(dx), Math.abs(dy));
-    if (far < roamTiles.min) continue;
+    if (far < Math.round(roamTiles.min * reach)) continue;
     const x = villager.x + dx;
     const y = villager.y + dy;
     if (!inside(map, x, y) || (x === world.camp.x && y === world.camp.y)) continue;

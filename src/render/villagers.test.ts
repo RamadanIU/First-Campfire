@@ -43,6 +43,8 @@ function villager(fields: Partial<Villager> = {}): Villager {
     pregnancy: null,
     carrier: null,
     genes: genomeOf(),
+    character: { traits: [], forming: 0 },
+    brought: 0,
     home: { x: 0, y: 0 },
     x: 10,
     y: 20,
@@ -338,7 +340,7 @@ describe('пузырьки мыслей (шаг 1.12)', () => {
 describe('разговор (шаг 2.2): говорят по очереди — жесты и пузырёк речи', () => {
   const { turnTicks } = DATA.balance.social;
   const talk = (lead: boolean, seated: boolean) =>
-    ({ kind: 'talk', with: 2, since: 100, until: 1000, seated, lead }) as const;
+    ({ kind: 'talk', with: 2, since: 100, until: 1000, seated, lead, quarrel: false }) as const;
 
   it('говорящий жестикулирует, слушающий стоит или сидит спокойно', () => {
     const speaker = villager({ action: talk(true, false), facing: 'e' });
@@ -370,7 +372,7 @@ describe('семья (шаг 2.3): беременная, младенец в п�
   it('беременная — округлившийся силуэт со второго сезона; у неё те же анимации, что у женщины', () => {
     const pregnant = villager({
       sex: 'female',
-      pregnancy: { since: 0, father: 2, event: 1, fatherGenes: genomeOf() },
+      pregnancy: { since: 0, father: 2, event: 1, fatherGenes: genomeOf(), fatherTraits: [] },
     });
     expect(villagerPose(pregnant, 1, STRIDE, null, season - 1).sprite).toBe('woman');
     expect(villagerPose(pregnant, 1, STRIDE, null, season).sprite).toBe('woman_pregnant');
@@ -431,6 +433,7 @@ describe('семья (шаг 2.3): беременная, младенец в п�
       until: 1000,
       seated: false,
       lead: true,
+      quarrel: false,
     } as const;
     const husband = villager({ spouse: 2, action: talk, facing: 'w' });
     expect(bubbleOf(husband, 100, false, 2)).toBe('heart');

@@ -78,7 +78,13 @@ describe('критерий: ночью оба спят не меньше 80 % н
         }
       }
       expect(lowest, `зерно ${seed}`).toBeGreaterThan(40);
-      expect(events(world, 'need_ran_out'), `зерно ${seed}`).toEqual([]);
+      // Step 2.6 (agreed with the owner): company and leisure (step 2.2) are not counted — at zero
+      // they are harmless, and as often as before traits (2.8 times a world in 10 years); with
+      // traits world 7's pair runs out of company on day 9. Sleep and the needs that kill — none.
+      const ran = events(world, 'need_ran_out').filter(
+        (e) => e.need !== 'social' && e.need !== 'leisure',
+      );
+      expect(ran, `зерно ${seed}`).toEqual([]);
     }
   }, 30_000);
 });
