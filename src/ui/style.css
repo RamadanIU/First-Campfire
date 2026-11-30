@@ -1327,6 +1327,17 @@ button.menu-card:focus-visible {
   background: #94bd5a;
 }
 
+.hud-scale-mood .hud-scale-fill {
+  background: #e89a6a;
+}
+
+/* Step 2.7: what the mood is made of, under its scale. */
+.hud-card-mood {
+  margin-top: 3px;
+  font-size: 10px;
+  color: #b9b2c4;
+}
+
 .hud-scale-value {
   text-align: right;
 }

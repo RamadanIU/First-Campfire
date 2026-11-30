@@ -22,6 +22,7 @@ import type { Activity, Considered, Decision, Hold, PlanStep, Why } from '../sim
 import type { Deadly, Need } from '../sim/needs.ts';
 import type { Memory } from '../sim/profile.ts';
 import type { LoadError, LoadWarning } from '../sim/save.ts';
+import type { SkillLevel } from '../sim/skills.ts';
 import type { TraitOrigin, TraitSource } from '../sim/traits.ts';
 import type { Plan, Sex, Villager } from '../sim/villagers.ts';
 import type { WeatherKind } from '../sim/weather.ts';
@@ -323,6 +324,7 @@ export const SCALE_NAME = {
   social: 'Общение',
   leisure: 'Досуг',
   health: 'Здоровье',
+  mood: 'Настроение',
 } as const;
 
 /** A line of the debug panel for a villager (`debug=needs`): doing what, its scales. */
@@ -554,6 +556,8 @@ export function describeEvent(event: WorldEvent): string {
       return `житель ${event.villager} сложил в запас: ${FOOD_NAME[event.food] ?? event.food}, ${event.count} ${plural(event.count, ['горсть', 'горсти', 'горстей'])}`;
     case 'villagers_talked':
       return `житель ${event.villager} ${event.quarrel ? 'ссорится' : 'говорит'} с жителем ${event.other}${event.seated ? ' у костра' : ''} (отношения ${String(event.relation).replace('.', ',')})`;
+    case 'skill_level':
+      return `житель ${event.villager}: навык ${event.skill} — ${SKILL_LEVEL[event.level].male}${event.teacher === null ? '' : ` (учил житель ${event.teacher})`}`;
     case 'trait_formed':
       return `у жителя ${event.villager} сложилась черта ${event.trait} (${TRAIT_ORIGIN_WORD[event.origin]}${event.from === null ? '' : `, ${FROM_GENITIVE[event.from]}`})`;
     case 'villagers_united':
@@ -660,6 +664,57 @@ export interface TraitWords {
   nameF: string;
   /** «трудолюбие» — the same in the accusative. */
   noun: string;
+}
+
+/**
+ * Levels of mastery (step 2.7, GDD §4.6) by the sex: the name and «стал кем» (the instrumental).
+ */
+export const SKILL_LEVEL: Record<
+  SkillLevel,
+  { male: string; female: string; maleAs: string; femaleAs: string }
+> = {
+  novice: { male: 'новичок', female: 'новичок', maleAs: 'новичком', femaleAs: 'новичком' },
+  apprentice: {
+    male: 'подмастерье',
+    female: 'подмастерье',
+    maleAs: 'подмастерьем',
+    femaleAs: 'подмастерьем',
+  },
+  adept: { male: 'умелец', female: 'умелица', maleAs: 'умельцем', femaleAs: 'умелицей' },
+  master: { male: 'мастер', female: 'мастерица', maleAs: 'мастером', femaleAs: 'мастерицей' },
+  legend: { male: 'легенда', female: 'легенда', maleAs: 'легендой', femaleAs: 'легендой' },
+};
+
+/** A level of mastery by the sex: «умелец» / «умелица». */
+export function levelName(level: SkillLevel, sex: Sex): string {
+  return sex === 'female' ? SKILL_LEVEL[level].female : SKILL_LEVEL[level].male;
+}
+
+/** Whom one learned from, for the feed: «у отца», «у матери», «у Зорана». */
+export type TeacherWord = 'mother' | 'father' | 'other' | null;
+
+/**
+ * A skill's new level for the feed (step 2.7): «Даним стал подмастерьем в собирательстве, учась у
+ * отца», «Весана стала мастерицей в собирательстве».
+ */
+export function skillLevelText(
+  who: FeedWho | undefined,
+  sex: Sex,
+  level: SkillLevel,
+  nameIn: string,
+  teacher: TeacherWord,
+): string {
+  const name = capitalize(who?.name ?? WHO[sex]);
+  const as = sex === 'female' ? SKILL_LEVEL[level].femaleAs : SKILL_LEVEL[level].maleAs;
+  const from =
+    teacher === 'mother'
+      ? ', учась у матери'
+      : teacher === 'father'
+        ? ', учась у отца'
+        : teacher === 'other'
+          ? ', учась у старших'
+          : '';
+  return `${name} ${bySex(sex, 'стал', 'стала')} ${as} ${nameIn}${from}`;
 }
 
 /** Where a trait came from, for the debug journal. */
@@ -928,6 +983,30 @@ export const CARD = {
   formingTitle: 'складывается',
   /** A trait that waits for its system: shown, but it does nothing yet. */
   traitWaits: 'пока ни в чём не видно',
+  /** Skills (step 2.7, GDD §4.6). */
+  skills: 'Навыки',
+  /** «34 · подмастерье». */
+  skillLine: (value: number, level: SkillLevel, sex: Sex) =>
+    `${Math.floor(value)} · ${levelName(level, sex)}`,
+  /** Whom it learns from now: «учится у матери», «учится у отца», «учитель — Зоран». */
+  learnsFrom: (kin: 'mother' | 'father' | null, name: string) =>
+    kin === 'mother' ? 'учится у матери' : kin === 'father' ? 'учится у отца' : `учитель — ${name}`,
+  /** The mood in a word (step 2.7, GDD §4.2). */
+  moodWord: (value: number) =>
+    value < 25
+      ? 'тяжело на душе'
+      : value < 45
+        ? 'не в духе'
+        : value < 65
+          ? 'ровное'
+          : value < 85
+            ? 'хорошее'
+            : 'отличное',
+  /** A memory colouring the mood: «Родилась дочь Турена +15». */
+  moodPart: (memory: string, points: number) =>
+    `${memory} ${points > 0 ? '+' : '−'}${Math.abs(points)}`,
+  /** Its traits colour the mood: «весёлый нрав». */
+  moodTraits: (nouns: readonly string[]) => nouns.join(', '),
   memory: 'Память',
   memoryEmpty: (sex: Sex) => `Пока ничего не ${bySex(sex, 'запомнил', 'запомнила')}`,
   portrait: (name: string) => `Портрет: ${name}`,
@@ -1242,6 +1321,18 @@ export const DATA_SCENE = {
   heredityEffects: { conception: 'зачатие', twins: 'близнецы', child_death: 'детская смертность' },
   heredityActs: 'действует',
   heredityHeads: ['Название · id', 'Вид', 'Шанс', 'Наследуется', 'Влияет', 'Ждёт'],
+  skills: (file: string) => `Навыки — ${file}`,
+  skillsMeta:
+    'GDD §4.6, шаг 2.7: навык 0–100 растёт от практики занятий своего списка; ведущий задаток — его потолок и скорость (GDD §4.4); рядом с умелым учатся ×1,5–2, подросток — ×2; без практики угасает. Числа — раздел «Навыки» баланса ниже.',
+  skillHeads: [
+    'Навык · id',
+    'Задаток',
+    'Физический',
+    'Упражняют занятия',
+    'Чем проявляется',
+    'Ждёт',
+  ],
+  skillPhysical: (physical: boolean) => (physical ? 'да' : 'нет'),
   traits: (file: string) => `Черты характера — ${file}`,
   traitsMeta:
     'У жителя 3–4 черты (GDD §4.5, шаг 2.6): каждая у ребёнка с шансом 40 % — от отца или матери, 30 % — складывается в детстве (голод, потеря родителя) или перенимается у растивших к 15 годам, остальное — случайно по весу. Двух черт из одной пары не бывает. Черты меняют охоту к занятиям (множитель «характер» GDD §2.3) и ладят или ссорят в разговоре (GDD §4.7).',
@@ -1273,6 +1364,8 @@ export const DATA_SCENE = {
     follow: 'ходить за старшими',
     feed: 'кормить детей',
     roam_reach: 'даль прогулок',
+    mood: 'настроение',
+    learning: 'учёба',
   },
   traitHarmony: (value: string) => `лад в разговоре ${value}`,
   traitHeads: ['Черта · id', 'Группа', 'Пара', 'Вес', 'Складывается', 'Влияет', 'Ждёт'],

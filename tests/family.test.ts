@@ -9,6 +9,7 @@
  *     works at half; at three it is put down;
  *   - in the runs the first child is born in years 1–3 on most worlds, children two years apart.
  */
+
 import { describe, expect, it } from 'vitest';
 import { DATA } from '../src/data/index.ts';
 import { TICKS_PER_SEASON, TICKS_PER_YEAR } from '../src/sim/calendar.ts';
@@ -28,8 +29,10 @@ import {
   workTicks,
 } from '../src/sim/family.ts';
 import { type Genome, lookOf, variantsOf } from '../src/sim/genetics.ts';
+import { moodWork } from '../src/sim/mood.ts';
 import { FULL, fallPerTick } from '../src/sim/needs.ts';
 import { ageOf } from '../src/sim/profile.ts';
+import { skillSpeed } from '../src/sim/skills.ts';
 import { changeRelation, relationOf } from '../src/sim/social.ts';
 import { findVillager, isTaken, type Villager } from '../src/sim/villagers.ts';
 import { createWorld, runTicks, stepWorld, type World } from '../src/sim/world.ts';
@@ -288,7 +291,11 @@ describe('роды и младенец', () => {
     expect(handsOf(world, mother, 'branches')).toBe(
       Math.floor(DATA.resources.get('branches').stack * DATA.balance.family.carrierWork),
     );
-    expect(workTicks(world, mother, 8)).toBe(16);
+    // Step 2.7: work goes as her mood and skill make it too — with the infant, at half of that.
+    const own = moodWork(mother, world.tick) * skillSpeed(mother);
+    expect(workTicks(world, mother, 8)).toBe(
+      Math.round(8 / (DATA.balance.family.carrierWork * own)),
+    );
     const father = findVillager(world, born.father)!;
     expect(handsOf(world, father, 'branches')).toBe(DATA.resources.get('branches').stack);
     // She eats for two: her satiety falls faster than his by half an adult's.

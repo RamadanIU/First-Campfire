@@ -289,6 +289,33 @@
       "points": 6
     }
   },
+  "skills": {
+    "start": { "min": 15, "max": 35 },
+    "perDay": 1,
+    "talent": { "rateMin": 0.6, "rateMax": 1.5, "ceilingMin": 46, "ceilingMax": 100 },
+    "teen": 2,
+    "watch": 1,
+    "teach": { "radius": 6, "gap": 10, "min": 1.5, "max": 2, "fullGap": 50 },
+    "speed": { "min": 0.8, "max": 1.4 },
+    "reach": 50,
+    "decay": { "graceDays": 12, "perYear": 1, "elder": 3 },
+    "levels": { "apprentice": 20, "adept": 50, "master": 80, "legend": 95 },
+    "everyTicks": 10
+  },
+  "mood": {
+    "needs": { "food": 1, "water": 1, "sleep": 1, "warmth": 1, "social": 0.5, "leisure": 0.5 },
+    "memories": {
+      "union": { "points": 15, "days": 12 },
+      "child": { "points": 15, "days": 12 },
+      "lossKin": { "points": -20, "days": 3 },
+      "loss": { "points": -8, "days": 3 },
+      "nearDeath": { "points": -10, "days": 3 },
+      "fainted": { "points": -5, "days": 1 },
+      "firstFire": { "points": 5, "days": 3 }
+    },
+    "neutral": 70,
+    "work": 25
+  },
   "weather": {
     "seasonTemp": {
       "spring": 12,

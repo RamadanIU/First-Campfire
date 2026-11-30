@@ -10,6 +10,7 @@
  *   data/looks.json      variants of the visible genes: skin, hair, eyes, height, build (step 2.5)
  *   data/heredity.json   rare marks and heritable features (step 2.5, GDD §4.4)
  *   data/traits.json     traits of character (step 2.6, GDD §4.5)
+ *   data/skills.json     skills (step 2.7, GDD §4.6)
  *
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
@@ -138,6 +139,17 @@ function range(doc: string, min: number, max: number) {
       check: (value) =>
         value.min <= value.max ? null : `«от» (${value.min}) больше, чем «до» (${value.max})`,
     },
+  );
+}
+
+/** A memory that colours the mood (step 2.7, GDD §4.2): how much and for how long. */
+function moodMemory(doc: string) {
+  return obj(
+    {
+      points: int({ min: -100, max: 100, unit: 'ед.', doc: 'прибавляет к настроению' }),
+      days: num({ min: 0, max: 1000, unit: 'сут', doc: 'столько суток' }),
+    },
+    { doc },
   );
 }
 
@@ -1235,6 +1247,191 @@ const balanceSchema = obj({
           : `от родителей и воспитания вместе ${value.inherit + value.nurture} % — больше 100 %`,
     },
   ),
+  skills: obj(
+    {
+      start: obj(
+        {
+          min: int({ min: 0, max: 100, doc: 'от' }),
+          max: int({ min: 0, max: 100, doc: 'до' }),
+        },
+        {
+          doc: 'Пришедшие со стороны (первая пара, 18–22 года) уже кое-что умеют: каждый действующий навык — случайно в этих пределах (не выше потолка)',
+          check: (value) =>
+            value.min <= value.max ? null : `«от» (${value.min}) больше, чем «до» (${value.max})`,
+        },
+      ),
+      perDay: num({
+        min: 0,
+        max: 100,
+        unit: 'ед.',
+        doc: 'Рост от практики (GDD §4.6): столько единиц за сутки работы при задатке-середине, ровном настроении, без учителя — и далеко от потолка',
+      }),
+      talent: obj(
+        {
+          rateMin: num({ min: 0, max: 10, unit: '×', doc: 'скорость роста при задатке 1' }),
+          rateMax: num({ min: 0, max: 10, unit: '×', doc: 'скорость роста при задатке 10' }),
+          ceilingMin: int({ min: 1, max: 100, unit: 'ед.', doc: 'потолок навыка при задатке 1' }),
+          ceilingMax: int({ min: 1, max: 100, unit: 'ед.', doc: 'потолок навыка при задатке 10' }),
+        },
+        {
+          doc: 'Задатки — потолок и скорость обучения (GDD §4.4); ведущий задаток навыка — talent в data/skills.json; между 1 и 10 — по прямой. У потолка рост замедляется: × (1 − навык / потолок)',
+          check: (value) =>
+            value.ceilingMin <= value.ceilingMax
+              ? null
+              : `потолок при задатке 1 (${value.ceilingMin}) выше, чем при 10 (${value.ceilingMax})`,
+        },
+      ),
+      teen: num({
+        min: 0,
+        max: 10,
+        unit: '×',
+        doc: 'Подросток 8–14 лет растит навык быстрее (GDD §4.3: ×2)',
+      }),
+      watch: num({
+        min: 0,
+        max: 10,
+        unit: '×',
+        doc: 'Ребёнок 3–14 лет, который не работает сам, а смотрит рядом на работу умелого, учится с такой долей обычной практики (× учитель)',
+      }),
+      teach: obj(
+        {
+          radius: int({
+            min: 0,
+            max: 64,
+            unit: 'тайлов',
+            doc: '«рядом» — не дальше стольких тайлов',
+          }),
+          gap: int({
+            min: 0,
+            max: 100,
+            unit: 'ед.',
+            doc: 'учит тот, кто умеет хотя бы на столько больше ученика',
+          }),
+          min: num({ min: 1, max: 10, unit: '×', doc: 'множитель у учителя чуть лучше ученика' }),
+          max: num({ min: 1, max: 10, unit: '×', doc: '…и у того, кто лучше на fullGap и больше' }),
+          fullGap: int({
+            min: 1,
+            max: 100,
+            unit: 'ед.',
+            doc: 'разница, дающая наибольший множитель',
+          }),
+        },
+        {
+          doc: 'Учитель (GDD §4.6): работа рядом с умелым, который занят тем же делом, растит навык ×1,5–2',
+          check: (value) =>
+            value.min <= value.max ? null : `min (${value.min}) больше, чем max (${value.max})`,
+        },
+      ),
+      speed: obj(
+        {
+          min: num({ min: 0.1, max: 10, unit: '×', doc: 'у новичка (навык 0)' }),
+          max: num({ min: 0.1, max: 10, unit: '×', doc: 'у легенды (навык 100)' }),
+        },
+        {
+          doc: 'Навык влияет на скорость дела: каждое действие этого навыка (поднять, сорвать горсть, положить) идёт быстрее во столько раз; между — по прямой',
+        },
+      ),
+      reach: int({
+        min: 0,
+        max: 400,
+        unit: '%',
+        doc: '…и на отдачу: умелый знает, где искать, — добирает охапку дальше от первой находки (items.gatherTiles), на столько процентов дальше при навыке 100',
+      }),
+      decay: obj(
+        {
+          graceDays: int({
+            min: 0,
+            max: 1000,
+            unit: 'сут',
+            doc: 'навык держится столько суток без практики',
+          }),
+          perYear: num({ min: 0, max: 100, unit: 'ед.', doc: 'потом убывает на столько за год' }),
+          elder: num({
+            min: 0,
+            max: 100,
+            unit: '×',
+            doc: 'у стариков физические навыки (physical) убывают во столько раз быстрее',
+          }),
+        },
+        { doc: 'Угасание без практики (GDD §4.6)' },
+      ),
+      levels: obj(
+        {
+          apprentice: int({ min: 0, max: 100, doc: 'подмастерье — с' }),
+          adept: int({ min: 0, max: 100, doc: 'умелец — с' }),
+          master: int({ min: 0, max: 100, doc: 'мастер — с' }),
+          legend: int({ min: 0, max: 100, doc: 'легенда — с' }),
+        },
+        {
+          doc: 'Уровни мастерства (GDD §4.6): новичок 0–20, подмастерье 20–50, умелец 50–80, мастер 80–95, легенда 95+',
+          check: (value) =>
+            value.apprentice < value.adept &&
+            value.adept < value.master &&
+            value.master < value.legend
+              ? null
+              : 'уровни должны идти по возрастанию',
+        },
+      ),
+      everyTicks: int({
+        min: 1,
+        max: 400,
+        unit: 'тиков',
+        doc: 'Практику и учителей проверяют раз в столько тиков (за всё прошедшее время сразу)',
+      }),
+    },
+    {
+      doc: 'Навыки (GDD §4.6, шаг 2.7): рост от практики, задатки, учитель, угасание, влияние на работу',
+      check: (value) =>
+        value.start.max <= value.talent.ceilingMax
+          ? null
+          : `начальный навык (${value.start.max}) выше потолка (${value.talent.ceilingMax})`,
+    },
+  ),
+  mood: obj(
+    {
+      needs: obj(
+        {
+          food: num({ min: 0, max: 10, doc: 'сытость' }),
+          water: num({ min: 0, max: 10, doc: 'жажда' }),
+          sleep: num({ min: 0, max: 10, doc: 'сон' }),
+          warmth: num({ min: 0, max: 10, doc: 'тепло' }),
+          social: num({ min: 0, max: 10, doc: 'общение' }),
+          leisure: num({ min: 0, max: 10, doc: 'досуг' }),
+        },
+        {
+          doc: 'Настроение (GDD §4.2) = взвешенное среднее потребностей (0–100) с этими весами + воспоминания; черты (весёлый, угрюмый) умножают итог',
+        },
+      ),
+      memories: obj(
+        {
+          union: moodMemory('Сошлись, стали жить вместе'),
+          child: moodMemory('Родился ребёнок (GDD: «родился сын +15 на год»)'),
+          lossKin: moodMemory(
+            'Умер близкий: мать, отец, супруг(а), ребёнок (GDD: «умерла мать −20 на сезон»)',
+          ),
+          loss: moodMemory('Умер знакомый'),
+          nearDeath: moodMemory('Чуть не умер'),
+          fainted: moodMemory('Упал без сил'),
+          firstFire: moodMemory('Развёл первый костёр стоянки'),
+        },
+        { doc: 'Воспоминания-модификаторы (GDD §4.2): пока память свежа, прибавляют или отнимают' },
+      ),
+      neutral: int({
+        min: 0,
+        max: 100,
+        doc: 'Ровное настроение: выше — работа спорится, ниже — валится из рук',
+      }),
+      work: int({
+        min: 0,
+        max: 100,
+        unit: '%',
+        doc: 'Скорость работы (GDD §4.2: ±25 %): при настроении 100 — быстрее на столько, при 0 — медленнее; рост навыков — так же',
+      }),
+    },
+    {
+      doc: 'Настроение (GDD §4.2, шаг 2.7): из потребностей и воспоминаний; влияет на скорость работы и учения',
+    },
+  ),
   weather: obj(
     {
       seasonTemp: seasons('Температура сезона (средняя за сутки в ясную погоду)', '°', -50, 50),
@@ -1700,11 +1897,10 @@ export const TRAIT_GROUPS = [
 export type TraitGroup = (typeof TRAIT_GROUPS)[number];
 
 /**
- * What a trait weighs (step 2.6): the utility of an activity of src/sim/minds.ts (`character` —
- * the factor «character» of GDD §2.3), or `roam_reach` — how far one strolls. The list of
- * activities is checked against the mind's by src/sim/traits.test.ts.
+ * The activities of the mind (src/sim/minds.ts `ACTIVITY`, but `order`) — what traits weigh and
+ * skills are practised by. The list is checked against the mind's by src/sim/traits.test.ts.
  */
-export const TRAIT_TARGETS = [
+export const MIND_ACTIVITIES = [
   'rest',
   'sleep',
   'eat',
@@ -1721,8 +1917,15 @@ export const TRAIT_TARGETS = [
   'play',
   'follow',
   'feed',
-  'roam_reach',
 ] as const;
+export type MindActivity = (typeof MIND_ACTIVITIES)[number];
+
+/**
+ * What a trait weighs (step 2.6): the utility of an activity of src/sim/minds.ts (`character` —
+ * the factor «character» of GDD §2.3), or `roam_reach` — how far one strolls; with step 2.7 —
+ * `mood` (a factor of the mood, GDD §4.2) and `learning` (how fast its skills grow).
+ */
+export const TRAIT_TARGETS = [...MIND_ACTIVITIES, 'roam_reach', 'mood', 'learning'] as const;
 export type TraitTarget = (typeof TRAIT_TARGETS)[number];
 
 /** Events of a childhood that shape a trait (GDD §4.5): hunger, the loss of a parent. */
@@ -1768,7 +1971,7 @@ const traitsSchema = table(
     effects: list(
       obj({
         on: oneOf(TRAIT_TARGETS, {
-          doc: 'Занятие (его полезность) или roam_reach — как далеко уходит гулять',
+          doc: 'Занятие (его полезность), roam_reach — как далеко уходит гулять, mood — настроение (множитель), learning — скорость роста навыков',
         }),
         factor: num({ min: 0, max: 10, unit: '×', doc: 'Множитель' }),
       }),
@@ -1797,6 +2000,52 @@ const traitsSchema = table(
 
 export type TraitDef = Infer<typeof traitsSchema>[number];
 
+// ── skills.json ────────────────────────────────────────────────────────────────────────────
+
+/** The hidden talents of GDD §4.4 (src/sim/genetics.ts `TALENTS`): the ceiling and speed of skills. */
+export const TALENT_IDS = ['strength', 'agility', 'mind', 'stamina', 'charm'] as const;
+export type TalentId = (typeof TALENT_IDS)[number];
+
+const skillsSchema = table(
+  {
+    id: id({ doc: 'Идентификатор навыка' }),
+    name: text({ maxLength: 30, doc: 'Название для игрока: «собирательство»' }),
+    nameIn: text({
+      maxLength: 40,
+      doc: 'С предлогом в предложном падеже, для ленты: «стал умельцем в собирательстве»',
+    }),
+    talent: oneOf(TALENT_IDS, {
+      names: {
+        strength: 'Сила',
+        agility: 'Ловкость',
+        mind: 'Ум',
+        stamina: 'Выносливость',
+        charm: 'Обаяние',
+      },
+      doc: 'Ведущий задаток: потолок и скорость роста навыка (GDD §4.4)',
+    }),
+    physical: bool({ doc: 'Физический навык: в старости угасает быстро (GDD §4.6)' }),
+    activities: list(oneOf(MIND_ACTIVITIES, { doc: 'Занятие разума (src/sim/minds.ts)' }), {
+      doc: 'Какие занятия его упражняют — и идут быстрее у умелого',
+    }),
+    hint: text({ maxLength: 80, doc: 'Чем проявляется, для карточки и сцены data' }),
+    waits: nullable(
+      text({ maxLength: 60, doc: 'Какую систему ждёт: какие занятия его упражнять будут' }),
+      'уже действует',
+    ),
+  },
+  {
+    check: ({ activities, waits }) => {
+      if (activities.length === 0 && waits === null)
+        return 'его ничто не упражняет — напишите, чего ждёт (waits)';
+      if (activities.length > 0 && waits !== null) return 'уже действует — waits должно быть null';
+      return null;
+    },
+  },
+);
+
+export type SkillDef = Infer<typeof skillsSchema>[number];
+
 // ── All tables ─────────────────────────────────────────────────────────────────────────────
 
 /** Every table: its file and schema. The scene `data` documents the tables from here. */
@@ -1809,6 +2058,7 @@ export const TABLES = {
   looks: { file: 'data/looks.json', schema: looksSchema },
   heredity: { file: 'data/heredity.json', schema: hereditySchema },
   traits: { file: 'data/traits.json', schema: traitsSchema },
+  skills: { file: 'data/skills.json', schema: skillsSchema },
 } as const satisfies Record<string, TableSchema<unknown>>;
 
 export type TableName = keyof typeof TABLES;
@@ -1853,6 +2103,8 @@ export interface GameData {
   readonly heredity: Table<Heredity>;
   /** Traits of character (step 2.6, GDD §4.5). */
   readonly traits: Table<TraitDef>;
+  /** Skills (step 2.7, GDD §4.6). */
+  readonly skills: Table<SkillDef>;
   /**
    * References to sprites and looks of the ground. src/data cannot check them (it does not
    * import src/art): tests/data.test.ts and the scene `data` do, with `checkExternalRefs`.
@@ -1877,6 +2129,7 @@ export function loadTables(raw: RawTables): GameData {
     looks: makeTable(values.looks, TABLES.looks.file),
     heredity: makeTable(values.heredity, TABLES.heredity.file),
     traits: makeTable(values.traits, TABLES.traits.file),
+    skills: makeTable(values.skills, TABLES.skills.file),
     external: refs,
   });
 }

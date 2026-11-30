@@ -116,6 +116,7 @@ import { findObject, hasFood, objectAt, takeFood } from './objects.ts';
 import { canStep, DIAGONAL, findPath, type PathResult, type Tile, tileSpeed } from './path.ts';
 import { firstComer, type Memory, type Profile } from './profile.ts';
 import { chance, intRange } from './rng.ts';
+import { firstSkills, gatherReach, noSkills, type Skills, skillSpeed } from './skills.ts';
 import { changeRelation, meet, quarrelChance, talkDelta } from './social.ts';
 import { type Character, firstCharacter } from './traits.ts';
 import { isFreezing } from './weather.ts';
@@ -152,6 +153,15 @@ export type WalkPurpose =
   | 'follow'
   | 'fetch_food'
   | 'feed';
+
+/** Walks that are a part of work (step 2.7): the skilled go about them nimbler. */
+const WORK_WALKS: ReadonlySet<WalkPurpose> = new Set([
+  'fetch',
+  'carry',
+  'pick',
+  'fetch_food',
+  'feed',
+]);
 
 /**
  * What a walk leads to. A need is met (step 1.4) beside a bush with food — object `object` on
@@ -292,6 +302,8 @@ export interface Villager {
    * brings more than a lazy one — tests and runs count it).
    */
   brought: number;
+  /** Its skills (step 2.7, ./skills.ts): how well it does what it does, and who taught it. */
+  skills: Skills;
   /** Where it came to the world: it wanders around this tile while there are no needs. */
   home: Tile;
   /** The tile it stands on, or leaves while stepping. */
@@ -502,6 +514,7 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
     genes,
     character,
     brought: 0,
+    skills: firstSkills(world.rng.skills, genes),
     home: { ...home },
     x: tile.x,
     y: tile.y,
@@ -555,6 +568,7 @@ export function addNewborn(
     genes,
     character,
     brought: 0,
+    skills: noSkills(),
     home: { ...mother.home },
     x: mother.x,
     y: mother.y,
@@ -756,14 +770,17 @@ export function paceOf(villager: Villager): number {
 
 /**
  * Ticks a step onto (toX, toY) takes: its length over the speed of the ground entered; the hungry
- * trudge slower (`movement.hungrySpeed`, step 1.12).
+ * trudge slower (`movement.hungrySpeed`, step 1.12); at the work of its skill (step 2.7) the skilled
+ * go about it nimbler, the novice slower (./skills.ts `skillSpeed`: only the plan's own walks).
  */
 function stepTicks(world: World, villager: Villager): number {
   const { walkTicksPerTile, hungrySpeed } = DATA.balance.movement;
   const diagonal = villager.toX !== villager.x && villager.toY !== villager.y;
   const ground = tileSpeed(world.map, world.objects, villager.toX, villager.toY) || 1;
   const elderMul = isElder(world, villager) ? DATA.balance.family.elderSpeed : 1;
-  const speed = (isTrudging(villager) ? ground * hungrySpeed : ground) * elderMul;
+  const working = villager.action.kind === 'walk' && WORK_WALKS.has(villager.action.purpose);
+  const skillMul = working ? skillSpeed(villager) : 1;
+  const speed = (isTrudging(villager) ? ground * hungrySpeed : ground) * elderMul * skillMul;
   return (walkTicksPerTile * (diagonal ? DIAGONAL : 1)) / speed;
 }
 
@@ -1218,8 +1235,9 @@ function pickUp(
 
 /**
  * Gathering an armful: while the hands are not full and more of it lies near (`items.gatherTiles`
- * of the way; in the cold — step 1.10 — no farther than `coldReach`; in the evening — not at all),
- * go for that too — fetch and pick up again; otherwise on to the pile.
+ * of the way, farther for the skilled — step 2.7, ./skills.ts `gatherReach`; in the cold — step
+ * 1.10 — no farther than `coldReach`; in the evening — not at all), go for that too — fetch and
+ * pick up again; otherwise on to the pile.
  */
 function gather(world: World, villager: Villager): void {
   const load = villager.load;
@@ -1236,7 +1254,7 @@ function gather(world: World, villager: Villager): void {
     // In the cold (step 1.10) no farther than one's warmth lasts on the way home.
     const more = searchLoose(world, villager, {
       resource: load.resource,
-      maxCost: Math.min(DATA.balance.items.gatherTiles, coldReach(world, villager)),
+      maxCost: Math.min(gatherReach(villager), coldReach(world, villager)),
     });
     if (more) {
       villager.plan.steps.unshift('pick_up', 'gather');
@@ -1257,7 +1275,7 @@ function gatherFood(world: World, villager: Villager, load: Stack): void {
     const more = searchPick(
       world,
       villager,
-      Math.min(DATA.balance.items.gatherTiles, coldReach(world, villager)),
+      Math.min(gatherReach(villager), coldReach(world, villager)),
     );
     if (
       more?.source.kind === 'bush' &&

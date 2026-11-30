@@ -26,6 +26,7 @@ import { type GeneratedMap, generateMap } from './mapgen.ts';
 import type { MapObjects } from './objects.ts';
 import { memoriesSystem, recallTick } from './profile.ts';
 import { createRng, type Rng } from './rng.ts';
+import { skillsSystem } from './skills.ts';
 import { type Relation, socialSystem } from './social.ts';
 import { calendarEventsSystem } from './systems/calendarEvents.ts';
 import { createFireflies, type Fireflies, firefliesSystem } from './systems/fireflies.ts';
@@ -50,6 +51,7 @@ export const RNG_STREAMS = [
   'growth',
   'genetics',
   'character',
+  'skills',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
@@ -111,6 +113,7 @@ export const SYSTEMS: readonly System[] = [
   socialSystem,
   familySystem,
   traitsSystem,
+  skillsSystem,
   memoriesSystem,
 ];
 

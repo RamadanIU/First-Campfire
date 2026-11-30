@@ -12,6 +12,7 @@ import type { DayPhase, Season } from './calendar.ts';
 import type { Talent } from './genetics.ts';
 import type { Activity } from './minds.ts';
 import type { Deadly, Need } from './needs.ts';
+import type { SkillLevel } from './skills.ts';
 import type { TraitOrigin, TraitSource } from './traits.ts';
 import type { Sex } from './villagers.ts';
 import type { WeatherKind } from './weather.ts';
@@ -140,6 +141,22 @@ export type EventBody =
       trait: string;
       origin: TraitOrigin;
       from: TraitSource | null;
+      x: number;
+      y: number;
+    }
+  /**
+   * A villager's skill reached a new level of mastery (step 2.7, GDD §4.6): by practice — the cause
+   * is its activity; `teacher` — the one it learned from last (null — alone), `kin` — whether that
+   * one is its mother or father.
+   */
+  | {
+      type: 'skill_level';
+      villager: number;
+      sex: Sex;
+      skill: string;
+      level: SkillLevel;
+      teacher: number | null;
+      kin: 'mother' | 'father' | null;
       x: number;
       y: number;
     }

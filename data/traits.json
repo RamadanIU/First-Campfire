@@ -64,9 +64,9 @@
     "opposite": "conservative",
     "weight": 8,
     "formedBy": [],
-    "effects": [{ "on": "scout", "factor": 1.25 }, { "on": "roam", "factor": 1.15 }],
+    "effects": [{ "on": "scout", "factor": 1.25 }, { "on": "roam", "factor": 1.15 }, { "on": "learning", "factor": 1.2 }],
     "harmony": 0,
-    "hint": "охотнее разведывает и бродит",
+    "hint": "охотнее разведывает и бродит, быстрее учится",
     "waits": null
   },
   {
@@ -78,9 +78,9 @@
     "opposite": "curious",
     "weight": 5,
     "formedBy": [],
-    "effects": [{ "on": "scout", "factor": 0.85 }, { "on": "roam", "factor": 0.85 }],
+    "effects": [{ "on": "scout", "factor": 0.85 }, { "on": "roam", "factor": 0.85 }, { "on": "learning", "factor": 0.85 }],
     "harmony": 0,
-    "hint": "держится привычного",
+    "hint": "держится привычного, учится неохотно",
     "waits": null
   },
   {
@@ -162,9 +162,9 @@
     "opposite": "gloomy",
     "weight": 8,
     "formedBy": [],
-    "effects": [{ "on": "talk", "factor": 1.1 }],
+    "effects": [{ "on": "talk", "factor": 1.1 }, { "on": "mood", "factor": 1.15 }],
     "harmony": 0.15,
-    "hint": "с ним легко говорить",
+    "hint": "с ним легко говорить, сам чаще в духе",
     "waits": null
   },
   {
@@ -176,9 +176,9 @@
     "opposite": "cheerful",
     "weight": 6,
     "formedBy": [],
-    "effects": [{ "on": "talk", "factor": 0.85 }],
+    "effects": [{ "on": "talk", "factor": 0.85 }, { "on": "mood", "factor": 0.85 }],
     "harmony": -0.1,
-    "hint": "разговоры с ним тяжелее",
+    "hint": "разговоры с ним тяжелее, сам чаще не в духе",
     "waits": null
   },
   {

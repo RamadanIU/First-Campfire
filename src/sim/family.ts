@@ -35,11 +35,13 @@ import { heredityFactor, inheritGenome } from './genetics.ts';
 import { inStore } from './items.ts';
 import { killVillager } from './life.ts';
 import type { Option } from './minds.ts';
+import { moodWork } from './mood.ts';
 import { pickName } from './names.ts';
 import { FULL, isSated } from './needs.ts';
 import { hasFood } from './objects.ts';
 import { ageOf, isKin, type Profile } from './profile.ts';
 import { chance } from './rng.ts';
+import { skillSpeed } from './skills.ts';
 import { relationOf } from './social.ts';
 import { inheritCharacter, traitIds } from './traits.ts';
 import {
@@ -397,12 +399,13 @@ export function handsOf(world: World, villager: Villager, resource: string): num
 
 /**
  * How long work that takes `ticks` takes the villager (steps 2.3–2.4): divided by `workEfficiency`
- * (GDD §4.3: carrier 50 %, teen 30–60 %, child slower).
+ * (GDD §4.3: carrier 50 %, teen 30–60 %, child slower), by the factor of its mood (step 2.7, GDD
+ * §4.2: ±25 %) and of its skill at the work of its plan (./skills.ts `skillSpeed`); at least a tick.
  */
 export function workTicks(world: World, villager: Villager, ticks: number): number {
-  const eff = workEfficiency(world, villager);
-  if (eff >= 1) return ticks;
-  return Math.ceil(ticks / Math.max(eff, 0.1));
+  const eff = Math.max(workEfficiency(world, villager), 0.1);
+  const speed = eff * moodWork(villager, world.tick) * skillSpeed(villager);
+  return Math.max(1, Math.round(ticks / speed));
 }
 
 /** Names worn by the living. */
