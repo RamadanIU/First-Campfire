@@ -291,7 +291,7 @@
   },
   "skills": {
     "start": { "min": 15, "max": 35 },
-    "perDay": 1,
+    "perDay": 1.5,
     "talent": { "rateMin": 0.6, "rateMax": 1.5, "ceilingMin": 46, "ceilingMax": 100 },
     "teen": 2,
     "watch": 1,

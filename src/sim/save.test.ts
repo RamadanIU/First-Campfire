@@ -642,7 +642,6 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].load: object',
   'villagers.list[].log: array',
   'villagers.list[].log[].ahead: null',
-  'villagers.list[].log[].ahead: string',
   'villagers.list[].log[].bar: null',
   'villagers.list[].log[].bar: number',
   'villagers.list[].log[].from: string',
@@ -849,7 +848,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   15: 'a4028ab79993a345', // step 2.4: growing up, child play/follow, childhood mortality; the growth stream
   16: 'cee5e9e676559b55', // step 2.5: genes (looks, talents, marks, features), the father's genes in a pregnancy, gifted births; the genetics stream
   17: '5dce119540265a1c', // step 2.6: traits of character (and the father's in a pregnancy), things brought, quarrels, traits formed; the character stream
-  18: '9ea9d8de28834012', // step 2.7: skills (value, last practice, teacher), the skills stream
+  18: '7a1d22050f5f7e80', // step 2.7: skills (value, last practice, teacher), the skills stream
 };
 
 describe('форма мира и версия формата сохранения', () => {

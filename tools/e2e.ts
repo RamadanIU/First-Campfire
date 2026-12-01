@@ -947,8 +947,9 @@ try {
     check(
       (await page.isVisible('.hud-card')) &&
         (await text(page, '.hud-card-title')) === woman.name &&
-        // Seven scales since step 2.2: satiety, thirst, sleep, warmth, company, leisure, health.
-        (await page.evaluate<number>("document.querySelectorAll('.hud-scale').length")) === 7,
+        // Seven scales since step 2.2: satiety, thirst, sleep, warmth, company, leisure, health;
+        // since step 2.7 — and the mood.
+        (await page.evaluate<number>("document.querySelectorAll('.hud-scale').length")) === 8,
       `щелчок по женщине — карточка: «${await text(page, '.hud-card-title')}», ${await text(page, '.hud-card-doing')}`,
     );
     // The full card (step 2.1): portrait, age, why, family, memory.
