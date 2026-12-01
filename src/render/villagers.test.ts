@@ -5,6 +5,7 @@ import { TILE_SIZE } from '../art/sprite.ts';
 import { DATA } from '../data/index.ts';
 import { TIME } from '../sim/calendar.ts';
 import { genomeOf } from '../sim/genetics.ts';
+import { noSkills } from '../sim/skills.ts';
 import type { Villager, VillagerAction } from '../sim/villagers.ts';
 import { linePixels, pathPixels } from './debugOverlay.ts';
 import {
@@ -45,6 +46,7 @@ function villager(fields: Partial<Villager> = {}): Villager {
     genes: genomeOf(),
     character: { traits: [], forming: 0 },
     brought: 0,
+    skills: noSkills(),
     home: { x: 0, y: 0 },
     x: 10,
     y: 20,

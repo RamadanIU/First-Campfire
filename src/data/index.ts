@@ -12,6 +12,7 @@ import looks from '../../data/looks.json' with { type: 'json' };
 import names from '../../data/names.json' with { type: 'json' };
 import objects from '../../data/objects.json' with { type: 'json' };
 import resources from '../../data/resources.json' with { type: 'json' };
+import skills from '../../data/skills.json' with { type: 'json' };
 import terrain from '../../data/terrain.json' with { type: 'json' };
 import traits from '../../data/traits.json' with { type: 'json' };
 import { type GameData, loadTables, type RawTables } from './tables.ts';
@@ -26,6 +27,7 @@ export const RAW_TABLES: RawTables = {
   looks,
   heredity,
   traits,
+  skills,
 };
 
 export const DATA: GameData = loadTables(RAW_TABLES);

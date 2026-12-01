@@ -17,7 +17,14 @@
 import { DATA } from '../data/index.ts';
 import type { WorldEvent } from '../sim/events.ts';
 import type { World } from '../sim/world.ts';
-import { type FeedWho, feedText, quarrelText, traitFormedText, unionText } from './texts.ts';
+import {
+  type FeedWho,
+  feedText,
+  quarrelText,
+  skillLevelText,
+  traitFormedText,
+  unionText,
+} from './texts.ts';
 
 /** How many lines the feed keeps (the newest first). */
 export const FEED_SIZE = 5;
@@ -116,6 +123,21 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
           DATA.traits.get(event.trait),
         ),
       );
+    // Step 2.7: a skill grew to a new level — from «умелец» on (the first levels come to all).
+    case 'skill_level':
+      return event.level === 'novice' || event.level === 'apprentice'
+        ? null
+        : placed(
+            event,
+            event.villager,
+            skillLevelText(
+              people.get(event.villager),
+              event.sex,
+              event.level,
+              DATA.skills.get(event.skill).nameIn,
+              event.kin ?? (event.teacher === null ? null : 'other'),
+            ),
+          );
     case 'villager_fainted':
     case 'villager_nearly_died':
     case 'fire_lit':

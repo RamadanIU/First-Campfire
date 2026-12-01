@@ -1,0 +1,25 @@
+[
+  {
+    "id": "foraging",
+    "name": "собирательство",
+    "nameIn": "в собирательстве",
+    "talent": "agility",
+    "physical": true,
+    "activities": ["haul", "store", "feed"],
+    "hint": "ветки, ягоды, орехи, коренья: умелый проворнее и знает, где искать",
+    "waits": null
+  },
+  { "id": "hunting", "name": "охота", "nameIn": "в охоте", "talent": "agility", "physical": true, "activities": [], "hint": "выслеживать и добывать зверя", "waits": "охота (шаг 3.8)" },
+  { "id": "fishing", "name": "рыбалка", "nameIn": "в рыбалке", "talent": "agility", "physical": true, "activities": [], "hint": "ловить рыбу", "waits": "рыбалка (шаги 3.7–3.8)" },
+  { "id": "farming", "name": "земледелие", "nameIn": "в земледелии", "talent": "stamina", "physical": true, "activities": [], "hint": "сеять, растить, жать", "waits": "поля (шаг 4.7)" },
+  { "id": "herding", "name": "скотоводство", "nameIn": "в скотоводстве", "talent": "stamina", "physical": true, "activities": [], "hint": "пасти и разводить скот", "waits": "приручение (шаг 4.10)" },
+  { "id": "building", "name": "строительство", "nameIn": "в строительстве", "talent": "strength", "physical": true, "activities": [], "hint": "ставить жилища и постройки", "waits": "стройка (шаг 3.3)" },
+  { "id": "crafting", "name": "ремесло", "nameIn": "в ремесле", "talent": "agility", "physical": false, "activities": [], "hint": "делать орудия и вещи", "waits": "орудия (шаг 3.1)" },
+  { "id": "mining", "name": "добыча", "nameIn": "в добыче", "talent": "strength", "physical": true, "activities": [], "hint": "добывать камень, глину, руду", "waits": "камень (шаг 4.5)" },
+  { "id": "cooking", "name": "кулинария", "nameIn": "в кулинарии", "talent": "mind", "physical": false, "activities": [], "hint": "готовить еду сытнее и вкуснее", "waits": "жарка мяса (шаг 3.8)" },
+  { "id": "healing", "name": "врачевание", "nameIn": "во врачевании", "talent": "mind", "physical": false, "activities": [], "hint": "лечить раны и болезни", "waits": "травы и болезни (шаги 4.6, 9.2)" },
+  { "id": "combat", "name": "бой", "nameIn": "в бою", "talent": "strength", "physical": true, "activities": [], "hint": "драться и защищать своих", "waits": "бой (шаг 9.4)" },
+  { "id": "lore", "name": "учёность", "nameIn": "в учёности", "talent": "mind", "physical": false, "activities": [], "hint": "знать, помнить, открывать новое", "waits": "открытия и предания (шаги 4.2, 4.6)" },
+  { "id": "trade", "name": "торговля", "nameIn": "в торговле", "talent": "charm", "physical": false, "activities": [], "hint": "меняться с выгодой", "waits": "обмен (шаг 6.7)" },
+  { "id": "art", "name": "искусство", "nameIn": "в искусстве", "talent": "charm", "physical": false, "activities": [], "hint": "петь, рисовать, украшать", "waits": "праздники (шаг 8.4)" }
+]

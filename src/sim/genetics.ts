@@ -31,12 +31,15 @@ import {
   LOOK_GENES,
   type LookGene,
   type LookVariant,
+  TALENT_IDS,
+  type TalentId,
 } from '../data/tables.ts';
 import { chance, intRange, nextFloat, type Rng, weightedIndex } from './rng.ts';
 
 /** The five hidden talents (GDD §4.4), in the order of the card. */
-export const TALENTS = ['strength', 'agility', 'mind', 'stamina', 'charm'] as const;
-export type Talent = (typeof TALENTS)[number];
+/** The talents, in order (their list lives in ../data/tables.ts: data/skills.json refers to them). */
+export const TALENTS = TALENT_IDS;
+export type Talent = TalentId;
 
 export interface Genome {
   /**

@@ -15,7 +15,7 @@ import {
 import { createSpriteSheet, type SpriteSheet } from '../render/spriteSheet.ts';
 import { DAYS_PER_YEAR, TICKS_PER_SEASON, TICKS_PER_YEAR } from '../sim/calendar.ts';
 import { namesOf } from '../sim/names.ts';
-import { DATA_SCENE, FORMS, GENE_NAME, plural, SEASON_NAME } from '../ui/texts.ts';
+import { DATA_SCENE, FORMS, GENE_NAME, plural, SEASON_NAME, TALENT_NAME } from '../ui/texts.ts';
 import { checkDataRefs } from './dataRefs.ts';
 import type { Scene, SceneContext } from './scene.ts';
 
@@ -259,6 +259,32 @@ export function heredityRows(data: GameData): HeredityRow[] {
       record.affects === 'none'
         ? '—'
         : `${DATA_SCENE.heredityEffects[record.affects]} ×${formatNumber(record.factor)}`,
+    waits: record.waits ?? DATA_SCENE.heredityActs,
+  }));
+}
+
+export interface SkillRow {
+  id: string;
+  name: string;
+  talent: string;
+  physical: string;
+  activities: string;
+  hint: string;
+  waits: string;
+}
+
+/** Skills (data/skills.json, step 2.7), in the order of the file. */
+export function skillRows(data: GameData): SkillRow[] {
+  return data.skills.records.map((record) => ({
+    id: record.id,
+    name: record.name,
+    talent: TALENT_NAME[record.talent],
+    physical: DATA_SCENE.skillPhysical(record.physical),
+    activities:
+      record.activities.length === 0
+        ? '—'
+        : record.activities.map((on) => DATA_SCENE.traitTargets[on]).join(', '),
+    hint: record.hint,
     waits: record.waits ?? DATA_SCENE.heredityActs,
   }));
 }
@@ -571,6 +597,25 @@ export function createDataScene({ canvas, ui, params }: SceneContext): Scene {
     ),
   );
   root.append(traits);
+
+  // Skills (step 2.7).
+  const skills = document.createElement('section');
+  skills.innerHTML = `<h2>${DATA_SCENE.skills(TABLES.skills.file)}</h2><p class="meta">${DATA_SCENE.skillsMeta}</p>`;
+  skills.append(
+    table(
+      DATA_SCENE.skillHeads,
+      skillRows(DATA).map((row) => [
+        named(row.name, row.id),
+        row.talent,
+        row.physical,
+        row.activities,
+        row.hint,
+        row.waits,
+      ]),
+      ['name', '', '', '', '', ''],
+    ),
+  );
+  root.append(skills);
 
   // Balance.
   const numbersSection = document.createElement('section');

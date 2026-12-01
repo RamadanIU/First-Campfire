@@ -17,7 +17,9 @@ import type { Cause } from './events.ts';
 import { stageOf } from './family.ts';
 import { countAll, inPile, inStore } from './items.ts';
 import type { Activity } from './minds.ts';
+import { moodOf } from './mood.ts';
 import { cameFromOutside } from './profile.ts';
+import { skillOf } from './skills.ts';
 import { count, gauge, type Metric, max, mean, min, share, sum } from './stats.ts';
 import { hasTrait } from './traits.ts';
 import type { Villager } from './villagers.ts';
@@ -291,7 +293,49 @@ export const METRICS: readonly Metric[] = [
     'trait_formed',
     (e) => e.origin === 'hunger' || e.origin === 'orphan',
   ),
+  // Step 2.7: skills (foraging — the only one practised so far) and the mood.
+  gauge('foraging_adults', 'Собирательство у взрослых (на конец), среднее', (world) =>
+    tenths(
+      averageOf(
+        world.villagers.list.filter((v) => isGrown(world, v)),
+        foragingOf,
+      ),
+    ),
+  ),
+  gauge('foraging_best', 'Собирательство: лучший (на конец)', (world) =>
+    tenths(Math.max(0, ...world.villagers.list.map(foragingOf))),
+  ),
+  count('skill_adept', 'Стали умельцами', 'skill_level', (e) => e.level === 'adept'),
+  count(
+    'skill_master',
+    'Стали мастерами и легендами',
+    'skill_level',
+    (e) => e.level === 'master' || e.level === 'legend',
+  ),
+  gauge('mood', 'Настроение (на конец), среднее', (world) =>
+    tenths(averageOf(world.villagers.list, (v) => moodOf(v, world.tick).value)),
+  ),
 ];
+
+/** A number to a tenth. */
+function tenths(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** The mean of `read` over the villagers; 0 — none. */
+function averageOf(villagers: readonly Villager[], read: (villager: Villager) => number): number {
+  if (villagers.length === 0) return 0;
+  return villagers.reduce((total, villager) => total + read(villager), 0) / villagers.length;
+}
+
+function foragingOf(villager: Villager): number {
+  return skillOf(villager, 'foraging');
+}
+
+function isGrown(world: { tick: number }, villager: Villager): boolean {
+  const stage = stageOf(villager, world.tick);
+  return stage === 'adult' || stage === 'elder';
+}
 
 /** Work — what the villager does for the camp: wood, the fire, food for the store, scouting. */
 const WORK: ReadonlySet<Activity> = new Set(['haul', 'kindle', 'stoke', 'store', 'scout']);

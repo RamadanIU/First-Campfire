@@ -29,8 +29,10 @@ import { calendarAt, type DayPhase } from '../sim/calendar.ts';
 import { stageOf } from '../sim/family.ts';
 import { hiddenOf, lookOf, TALENTS } from '../sim/genetics.ts';
 import type { Decision } from '../sim/minds.ts';
+import { moodOf } from '../sim/mood.ts';
 import type { Tile } from '../sim/path.ts';
 import { ageOf, cameFromOutside } from '../sim/profile.ts';
+import { levelOf, skillOf } from '../sim/skills.ts';
 import { acquaintancesOf } from '../sim/social.ts';
 import { findVillager, type Villager } from '../sim/villagers.ts';
 import { airTemperature, type WeatherKind } from '../sim/weather.ts';
@@ -127,6 +129,9 @@ function feedIcon(entry: FeedEntry, world: World): string {
       return 'bubble_angry';
     case 'trait_formed':
       return 'hud_people';
+    // Step 2.7: a skill's new level.
+    case 'skill_level':
+      return 'berries';
     default: {
       const event = world.events.list[entry.id - 1];
       if (event?.type !== 'need_ran_out') return 'bubble_food';
@@ -308,7 +313,24 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       return { key, row, fill, value };
     },
   );
-  const cardScales = h('div', 'hud-card-scales', ...scales.map((scale) => scale.row));
+  // Step 2.7: the mood — a scale like the needs', and what colours it.
+  const moodFill = h('i', 'hud-scale-fill');
+  const moodValue = h('span', 'hud-scale-value');
+  const moodRow = h(
+    'div',
+    'hud-scale hud-scale-mood',
+    h('span', 'hud-scale-name', SCALE_NAME.mood),
+    h('span', 'hud-scale-bar', moodFill),
+    moodValue,
+  );
+  const moodWhy = h('div', 'hud-card-mood');
+  const cardScales = h(
+    'div',
+    'hud-card-scales',
+    ...scales.map((scale) => scale.row),
+    moodRow,
+    moodWhy,
+  );
   const familyRows = h('dl', 'hud-card-family');
   const cardFamily = h(
     'section',
@@ -329,6 +351,13 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     'hud-card-section',
     h('h3', 'hud-card-heading', CARD.character),
     traitRows,
+  );
+  const skillRows = h('dl', 'hud-card-family hud-card-skills');
+  const cardSkills = h(
+    'section',
+    'hud-card-section',
+    h('h3', 'hud-card-heading', CARD.skills),
+    skillRows,
   );
   const geneRows = h('dl', 'hud-card-family hud-card-genes');
   const cardGenes = h(
@@ -352,6 +381,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     cardScales,
     cardFamily,
     cardTraits,
+    cardSkills,
     cardGenes,
     cardRelations,
     cardMemory,
@@ -443,6 +473,8 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   let shownPortrait = '';
   let shownGenes: number | null = null;
   let shownTraits = '';
+  let shownSkills = '';
+  let shownMood = '';
 
   const showFamily = (villager: Villager) => {
     const grownUp = ageOf(villager, world.tick) >= DATA.balance.life.adultAge;
@@ -550,6 +582,74 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     traitRows.replaceChildren(...rows);
   };
 
+  /**
+   * Skills (step 2.7): those practised now, and any other it has; the level of mastery and whom it
+   * learns from (if one taught it within a day).
+   */
+  const showSkills = (villager: Villager) => {
+    const day = DATA.balance.time.ticksPerDay;
+    const rows = DATA.skills.records
+      .filter((record) => record.activities.length > 0 || skillOf(villager, record.id) >= 1)
+      .map((record) => {
+        const state = villager.skills[record.id]!;
+        const teacher =
+          state.teacher !== 0 && world.tick - state.last <= day
+            ? findVillager(world, state.teacher)
+            : undefined;
+        return {
+          record,
+          value: Math.floor(state.value),
+          level: levelOf(state.value),
+          teacher,
+        };
+      });
+    const key = JSON.stringify(rows.map((r) => [r.record.id, r.value, r.teacher?.id ?? 0]));
+    if (key === shownSkills) return;
+    shownSkills = key;
+    skillRows.replaceChildren(
+      ...rows.flatMap(({ record, value, level, teacher }) => {
+        const line = CARD.skillLine(value, level, villager.sex);
+        if (!teacher) return familyRow(record.name, line);
+        const kin =
+          teacher.id === villager.mother
+            ? 'mother'
+            : teacher.id === villager.father
+              ? 'father'
+              : null;
+        return familyRow(record.name, `${line} · ${CARD.learnsFrom(kin, teacher.name)}`);
+      }),
+    );
+  };
+
+  /** The mood (step 2.7): its scale and the memories and traits that colour it. */
+  const showMood = (villager: Villager) => {
+    const mood = moodOf(villager, world.tick);
+    const value = Math.round(mood.value);
+    const width = `${value}%`;
+    if (moodFill.style.width !== width) moodFill.style.width = width;
+    setText(moodValue, String(value));
+    moodRow.classList.toggle('low', value <= 25);
+    const nouns = villager.character.traits
+      .map((trait) => DATA.traits.get(trait.id))
+      .filter((record) => record.effects.some((effect) => effect.on === 'mood'))
+      .map((record) => record.noun);
+    const key = JSON.stringify([
+      CARD.moodWord(mood.value),
+      mood.parts.map((part) => part.memory.event),
+      nouns,
+    ]);
+    if (key === shownMood) return;
+    shownMood = key;
+    const parts = [
+      CARD.moodWord(mood.value),
+      ...mood.parts.map((part) =>
+        CARD.moodPart(memoryText(part.memory, villager.sex), part.points),
+      ),
+      ...(nouns.length > 0 ? [CARD.moodTraits(nouns)] : []),
+    ];
+    setText(moodWhy, parts.join(' · '));
+  };
+
   const showMemory = (villager: Villager) => {
     const last = villager.memories.at(-1);
     const key = `${villager.memories.length}:${last?.event ?? 0}:${last?.tick ?? 0}`;
@@ -591,6 +691,8 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       shownPortrait = '';
       shownGenes = null;
       shownTraits = '';
+      shownSkills = '';
+      shownMood = '';
     }
     const villager = findVillager(world, id);
     if (!villager) {
@@ -643,7 +745,9 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     }
     showFamily(villager);
     showRelations(villager);
+    showMood(villager);
     showTraits(villager);
+    showSkills(villager);
     showGenes(villager);
     showMemory(villager);
   };

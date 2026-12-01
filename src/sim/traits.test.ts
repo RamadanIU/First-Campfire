@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DATA } from '../data/index.ts';
-import { TRAIT_TARGETS } from '../data/tables.ts';
+import { MIND_ACTIVITIES, TRAIT_TARGETS } from '../data/tables.ts';
 import { TICKS_PER_YEAR } from './calendar.ts';
 import { emit } from './events.ts';
 import { lay, pileSpot, stackOf } from './items.ts';
@@ -62,9 +62,12 @@ describe('таблица черт (data/traits.json, GDD §4.5)', () => {
 
   it('влиять можно на любое занятие разума — список занятий в таблице тот же, что в разуме', () => {
     const options = Object.keys(ACTIVITY).filter((id) => id !== 'order');
-    expect(TRAIT_TARGETS.filter((target) => target !== 'roam_reach').sort()).toEqual(
-      options.sort(),
-    );
+    expect([...MIND_ACTIVITIES].sort()).toEqual(options.sort());
+    expect(TRAIT_TARGETS.filter((target) => !MIND_ACTIVITIES.includes(target as never))).toEqual([
+      'roam_reach',
+      'mood',
+      'learning',
+    ]);
   });
 
   it('у каждого события детства есть черты, которые оно складывает', () => {
