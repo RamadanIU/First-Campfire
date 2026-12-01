@@ -212,6 +212,12 @@ export const STILL: Placement[] = [
     phase: 700,
   },
   { sprite: 'infant', x: 404, y: 193, animation: 'sling_s', over: true },
+  // The dead (step 2.8), on the far bank — out of the ×4 close-up: an old grave grown over, a fresh
+  // one, and two bodies in their shrouds waiting to be buried (a grown one and a child).
+  { sprite: 'grave', x: 476, y: 168, animation: 'old' },
+  { sprite: 'grave', x: 476, y: 190, animation: 'fresh' },
+  { sprite: 'shroud', x: 474, y: 212 },
+  { sprite: 'shroud_small', x: 478, y: 226 },
   // Flowers and tall grass on the glades.
   { sprite: 'flowers', x: 206, y: 222 },
   { sprite: 'flowers', x: 150, y: 214 },

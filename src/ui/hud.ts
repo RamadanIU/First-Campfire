@@ -25,6 +25,7 @@
  */
 import { DATA } from '../data/index.ts';
 import type { LookGene } from '../data/tables.ts';
+import { type Deceased, findDeceased, yearsLived } from '../sim/burial.ts';
 import { calendarAt, type DayPhase } from '../sim/calendar.ts';
 import { stageOf } from '../sim/family.ts';
 import { hiddenOf, lookOf, TALENTS } from '../sim/genetics.ts';
@@ -42,7 +43,6 @@ import { createFeed, type FeedEntry } from './feed.ts';
 import {
   CARD,
   capitalize,
-  deathNote,
   doingOf,
   GENE_NAME,
   HUD,
@@ -62,6 +62,22 @@ const WEATHER_ICON: Readonly<Record<WeatherKind, string | null>> = {
   rain: 'hud_rain',
   snow: 'hud_snow',
 };
+
+/** One whose card is shown: a living villager or one who died (step 2.8). */
+type Person = Pick<
+  Villager,
+  | 'id'
+  | 'sex'
+  | 'born'
+  | 'mother'
+  | 'father'
+  | 'spouse'
+  | 'children'
+  | 'genes'
+  | 'character'
+  | 'skills'
+  | 'memories'
+>;
 
 /** How many acquaintances the card lists (the closest; step 2.2). */
 const RELATIONS_SHOWN = 5;
@@ -132,6 +148,9 @@ function feedIcon(entry: FeedEntry, world: World): string {
     // Step 2.7: a skill's new level.
     case 'skill_level':
       return 'berries';
+    // Step 2.8: a burial — the grave.
+    case 'villager_buried':
+      return 'grave';
     default: {
       const event = world.events.list[entry.id - 1];
       if (event?.type !== 'need_ran_out') return 'bubble_food';
@@ -158,8 +177,11 @@ export interface HudSource {
   flyToVillager(id: number): boolean;
   /** A canvas with the sprite `name` drawn at ×`scale` (crisp: the canvas is exactly its size). */
   icon(name: string, scale: number): HTMLCanvasElement;
-  /** A canvas with the villager's portrait: its own sprite and colours, head and shoulders, enlarged. */
-  portrait(villager: Villager): HTMLCanvasElement;
+  /**
+   * A canvas with the villager's portrait: its own sprite and colours, head and shoulders, enlarged;
+   * of one who died (step 2.8) — as it was at its death.
+   */
+  portrait(person: Villager | Deceased): HTMLCanvasElement;
   /** The menu «Мир» is open at the start (`menu=1`). */
   menuOpen: boolean;
 }
@@ -419,30 +441,11 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   const weatherIcons = new Map<WeatherKind, HTMLCanvasElement>();
   let shownSpeed = -1;
   const phaseIcons = new Map<DayPhase, HTMLCanvasElement>();
-  /** The dead the card was asked about: id → its name, sex and last words. */
-  const deaths = new Map<number, { name: string; note: string } | null>();
-  const deathOf = (id: number) => {
-    if (!deaths.has(id)) {
-      const event = world.events.list.findLast(
-        (e) => e.type === 'villager_died' && e.villager === id,
-      );
-      deaths.set(
-        id,
-        event?.type === 'villager_died'
-          ? {
-              name: event.name,
-              note: capitalize(deathNote(event.sex, calendarAt(event.tick).day, event.reason)),
-            }
-          : null,
-      );
-    }
-    return deaths.get(id) ?? null;
-  };
-  /** A relative's name: of the living, or of the dead from the journal; null — unknown to the world. */
+  /** A relative's name: of the living, or of the dead from the archive (step 2.8); null — unknown. */
   const nameOf = (id: number): { name: string; alive: boolean } | null => {
     const living = findVillager(world, id);
     if (living) return { name: living.name, alive: true };
-    const dead = deathOf(id);
+    const dead = findDeceased(world, id);
     return dead ? { name: dead.name, alive: false } : null;
   };
 
@@ -476,8 +479,8 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   let shownSkills = '';
   let shownMood = '';
 
-  const showFamily = (villager: Villager) => {
-    const grownUp = ageOf(villager, world.tick) >= DATA.balance.life.adultAge;
+  const showFamily = (villager: Person, tick: number) => {
+    const grownUp = ageOf(villager, tick) >= DATA.balance.life.adultAge;
     const key = JSON.stringify([
       grownUp,
       villager.mother,
@@ -534,7 +537,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   };
 
   /** Genes (step 2.5): they never change — built once per villager. */
-  const showGenes = (villager: Villager) => {
+  const showGenes = (villager: Person) => {
     if (shownGenes === villager.id) return;
     shownGenes = villager.id;
     const { genes } = villager;
@@ -564,7 +567,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   };
 
   /** Character (step 2.6): rebuilt when a trait forms. */
-  const showTraits = (villager: Villager) => {
+  const showTraits = (villager: Person) => {
     const { traits, forming } = villager.character;
     const key = `${villager.id}:${traits.length}:${forming}`;
     if (key === shownTraits) return;
@@ -586,7 +589,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
    * Skills (step 2.7): those practised now, and any other it has; the level of mastery and whom it
    * learns from (if one taught it within a day).
    */
-  const showSkills = (villager: Villager) => {
+  const showSkills = (villager: Person) => {
     const day = DATA.balance.time.ticksPerDay;
     const rows = DATA.skills.records
       .filter((record) => record.activities.length > 0 || skillOf(villager, record.id) >= 1)
@@ -643,14 +646,14 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     const parts = [
       CARD.moodWord(mood.value),
       ...mood.parts.map((part) =>
-        CARD.moodPart(memoryText(part.memory, villager.sex), part.points),
+        CARD.moodPart(memoryText(part.memory, villager.sex, villager), part.points),
       ),
       ...(nouns.length > 0 ? [CARD.moodTraits(nouns)] : []),
     ];
     setText(moodWhy, parts.join(' · '));
   };
 
-  const showMemory = (villager: Villager) => {
+  const showMemory = (villager: Person) => {
     const last = villager.memories.at(-1);
     const key = `${villager.memories.length}:${last?.event ?? 0}:${last?.tick ?? 0}`;
     if (key === shownMemory) return;
@@ -669,7 +672,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
           h(
             'li',
             'hud-memory',
-            h('span', '', memoryText(memory, villager.sex)),
+            h('span', '', memoryText(memory, villager.sex, villager)),
             h('small', 'hud-card-date', shortDateOf(memory.tick)),
           ),
         ),
@@ -696,14 +699,20 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     }
     const villager = findVillager(world, id);
     if (!villager) {
-      const dead = deathOf(id);
-      setText(cardTitle, dead ? HUD.deadTitle(dead.name) : HUD.cardTitle(undefined, id));
-      setText(cardWho, dead?.note ?? '');
+      const dead = findDeceased(world, id);
+      if (dead) {
+        showDead(dead);
+        return;
+      }
+      setText(cardTitle, HUD.cardTitle(undefined, id));
+      setText(cardWho, '');
       setText(cardOrigin, '');
       portrait.hidden = true;
       cardLiving.hidden = true;
       return;
     }
+    showLiving(true);
+    portrait.classList.remove('hud-card-portrait-dead');
     cardLiving.hidden = false;
     portrait.hidden = false;
     const stage = stageOf(villager, world.tick);
@@ -743,13 +752,46 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       setText(scale.value, String(value));
       scale.row.classList.toggle('low', value <= 20);
     }
-    showFamily(villager);
+    showFamily(villager, world.tick);
     showRelations(villager);
     showMood(villager);
     showTraits(villager);
     showSkills(villager);
     showGenes(villager);
     showMemory(villager);
+  };
+
+  /** Rows of the card that only the living have: doing, why, the scales, relations. */
+  const showLiving = (living: boolean) => {
+    for (const part of [cardWhy, cardScales, cardRelations]) part.hidden = !living;
+  };
+
+  /**
+   * The card of one who died (step 2.8): its portrait as it was, the years of its life and of what it
+   * died, where its body is; its family, character, skills, heredity and memory as they were.
+   */
+  const showDead = (dead: Deceased) => {
+    showLiving(false);
+    cardLiving.hidden = false;
+    portrait.hidden = false;
+    const look = `dead:${dead.id}`;
+    if (look !== shownPortrait) {
+      shownPortrait = look;
+      const canvas = source.portrait(dead);
+      canvas.title = CARD.portrait(dead.name);
+      portrait.replaceChildren(canvas);
+      portrait.classList.add('hud-card-portrait-dead');
+    }
+    setText(cardTitle, HUD.deadTitle(dead.name));
+    setText(cardWho, CARD.deadWho(dead.sex, yearsLived(dead), dead.reason));
+    const born = dead.born < 0 ? null : calendarAt(dead.born).year;
+    setText(cardOrigin, capitalize(CARD.lifeYears(born, calendarAt(dead.died).year)));
+    setText(cardDoing, CARD.rest(dead.rest.kind));
+    showFamily(dead, dead.died);
+    showTraits(dead);
+    showSkills(dead);
+    showGenes(dead);
+    showMemory(dead);
   };
 
   return {

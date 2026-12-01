@@ -6,7 +6,7 @@
  * Significant for now: people came (the creation of the world), a villager starves or thirsts,
  * faints from want of sleep, nearly dies (step 2.1), dies — with the reason; two begin to live
  * together, a woman is with child, a child is born (step 2.3); two quarrel, a trait of a child's
- * character forms (step 2.6); villagers are named
+ * character forms (step 2.6); one who died is buried (step 2.8); villagers are named
  * by their names (step 2.1); the campfire is lit or goes out (step 1.9). The rest of the journal (the turn of days and
  * seasons, fireflies) is the rhythm of the world, not news.
  *
@@ -18,6 +18,7 @@ import { DATA } from '../data/index.ts';
 import type { WorldEvent } from '../sim/events.ts';
 import type { World } from '../sim/world.ts';
 import {
+  burialText,
   type FeedWho,
   feedText,
   quarrelText,
@@ -138,6 +139,17 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
               event.kin ?? (event.teacher === null ? null : 'other'),
             ),
           );
+    // Step 2.8: a burial — who was buried and who saw it off.
+    case 'villager_buried':
+      return placed(
+        event,
+        event.villager,
+        burialText(
+          people.get(event.villager),
+          event.sex,
+          event.mourners.map((id) => people.get(id)),
+        ),
+      );
     case 'villager_fainted':
     case 'villager_nearly_died':
     case 'fire_lit':

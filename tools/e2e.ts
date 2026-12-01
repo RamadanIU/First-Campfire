@@ -887,6 +887,39 @@ try {
     );
   });
 
+  await scenario('Погребение (шаг 2.8): щелчок по могиле — карточка умершего', async (page) => {
+    // World 4, year 43, spring: Danim (old age) and Dobrava (old age, a day ago) lie side by side.
+    await open(page, '?scene=world&seed=4&ticks=202540&speed=0&zoom=2&cam=34,23');
+    const dead = await page.evaluate<
+      { id: number; name: string; rest: { kind: string; x: number; y: number } }[]
+    >('window.__fc.world.dead()');
+    const buried = dead.filter((one) => one.rest.kind === 'buried');
+    check(
+      buried.length >= 2,
+      `могил: ${buried.length} (${buried.map((one) => one.name).join(', ')})`,
+    );
+    const grave = buried.find((one) => one.rest.x === 33 && one.rest.y === 23) ?? buried[0];
+    if (!grave) return;
+    const view = await camera(page);
+    const at = {
+      x: (view.offsetX + (grave.rest.x * 16 + 8) * view.scale) / view.pixelRatio,
+      y: (view.offsetY + (grave.rest.y * 16 + 9) * view.scale) / view.pixelRatio,
+    };
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(100);
+    const card = await text(page, '.hud-card');
+    check(
+      (await page.isVisible('.hud-card')) &&
+        (await text(page, '.hud-card-title')) === `${grave.name} †` &&
+        /(прожил|прожила) \d+ (год|года|лет) — /.test(card) &&
+        card.includes('Годы жизни') &&
+        card.includes('Покоится в могиле') &&
+        (await page.isVisible('.hud-card-portrait canvas')) &&
+        (await page.isHidden('.hud-card-scales')),
+      `щелчок по могиле — карточка: ${card.replace(/\s+/g, ' ').slice(0, 200)}`,
+    );
+  });
+
   await scenario('Панель наблюдателя: скорость, выбор жителя, лента событий', async (page) => {
     await open(page, '?scene=world&seed=1&speed=0&zoom=2');
     const tick = () => page.evaluate<number>('window.__fc.world.tick');

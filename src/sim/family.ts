@@ -29,6 +29,7 @@
  *     lives on its own like anyone (`standUp`); the sizes and ways of children — step 2.4.
  */
 import { DATA } from '../data/index.ts';
+import { elderWork } from './aging.ts';
 import { calendarAt, DAYS_PER_YEAR, TICKS_PER_SEASON, TICKS_PER_YEAR } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
 import { heredityFactor, inheritGenome } from './genetics.ts';
@@ -349,7 +350,7 @@ const ADULT_WORK: ReadonlySet<Option> = new Set(['kindle', 'stoke', 'scout', 'fe
  * - infant or child < errandAge: 0;
  * - child 5–7: `family.childWork`;
  * - teen 8–14: linearly from `teenWork.min` (30 %) to `teenWork.max` (60 %);
- * - adult: 1; elder: `family.elderWork`;
+ * - adult: 1; elder: falls year by year (step 2.8, ./aging.ts `elderWork`);
  * - carrying an infant multiplies by `family.carrierWork` (50 %).
  */
 export function workEfficiency(world: World, villager: Villager): number {
@@ -364,7 +365,7 @@ export function workEfficiency(world: World, villager: Villager): number {
     const t = Math.min(1, Math.max(0, (ageOf(villager, world.tick) - life.teenAge) / span));
     eff = family.teenWork.min + t * (family.teenWork.max - family.teenWork.min);
   } else if (stage === 'elder') {
-    eff = family.elderWork;
+    eff = elderWork(villager, world.tick);
   }
   if (isCarrying(world, villager)) eff *= family.carrierWork;
   return eff;

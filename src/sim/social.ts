@@ -194,7 +194,10 @@ function fillPerTick(days: number): number {
   return FULL / (days * DATA.balance.time.ticksPerDay);
 }
 
-/** One tick of a villager's needs of the soul: company while talking, leisure at the fire, on a stroll. */
+/**
+ * One tick of a villager's needs of the soul: company while talking, leisure at the fire, on a stroll
+ * (and, step 2.8, on a visit to a grave).
+ */
 function soulTick(villager: Villager): void {
   const { needs } = villager;
   if (villager.action.kind === 'talk') {
@@ -205,7 +208,8 @@ function soulTick(villager: Villager): void {
     ? fillPerTick(fireFillDays)
     : villager.action.kind === 'play'
       ? fillPerTick(DATA.balance.family.childPlayFillDays)
-      : villager.plan.activity === 'roam'
+      : // Step 2.8: a visit to a grave is a leisure like a stroll (the way and the standing there).
+        villager.plan.activity === 'roam' || villager.plan.activity === 'visit'
         ? fillPerTick(roamFillDays)
         : 0;
   needs.leisure = Math.min(FULL, needs.leisure + leisure);

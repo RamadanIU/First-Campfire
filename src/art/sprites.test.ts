@@ -155,6 +155,8 @@ describe('набор графики эпохи 0 (шаг 0.4)', () => {
           'stoke',
           'shiver',
           'yawn',
+          // Step 2.8: standing at a funeral or a grave, the head bowed.
+          'mourn',
         ].flatMap((action) => ['e', 'w', 's', 'n'].map((d) => `${action}_${d}`)),
         'sit_s',
         'sit_n',

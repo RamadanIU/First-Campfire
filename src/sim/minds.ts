@@ -55,11 +55,21 @@
  * the goal another one is walking to.
  */
 import { DATA } from '../data/index.ts';
+import {
+  anyUnburied,
+  canBury,
+  type Deceased,
+  funeralFor,
+  graveToVisit,
+  spotNear,
+  unburied,
+} from './burial.ts';
 import { calendarAt, PHASE_START } from './calendar.ts';
 import {
   canDoErrands,
   guardianOf,
   hungryChildFor,
+  isCarrying,
   isChild,
   mouthsOf,
   workFactor,
@@ -94,6 +104,7 @@ import {
   FULL,
   fallPerTick,
   isSated,
+  isShivering,
   type Meal,
   type Need,
   portionOf,
@@ -393,6 +404,8 @@ export function canUse(world: World, source: Source, x: number, y: number): bool
     return source.x === x && source.y === y && item?.id === source.item && item.place === 'pile';
   }
   if (source.kind === 'spot') return source.x === x && source.y === y;
+  // The dead (step 2.8): checked by their own steps (./villagers.ts).
+  if (source.kind === 'body' || source.kind === 'grave') return true;
   if (source.kind === 'villager') return true;
   if (Math.abs(source.x - x) + Math.abs(source.y - y) !== 1) return false;
   if (source.kind === 'fire') return world.camp.x === source.x && world.camp.y === source.y;
@@ -662,6 +675,9 @@ export type Activity =
   | 'play'
   | 'follow'
   | 'feed'
+  | 'bury'
+  | 'mourn'
+  | 'visit'
   | 'order';
 
 /**
@@ -691,7 +707,9 @@ export type Option = Exclude<Activity, 'order'>;
  * sleep (if it is near enough; else sleep where one stands). The store (step 1.11b): `pick` — pick
  * food from the bush beside into the hands (`gather` then goes on to another bush near). Social life
  * (step 2.2): `talk` — beside the other one (or sitting at the fire), talk till the talk is over;
- * `gaze` — at the end of a stroll stand and look around a while.
+ * `gaze` — at the end of a stroll stand and look around a while. The dead (step 2.8): `lift` — take
+ * up the body lying on the tile; `to_grave` — carry it beside a plot of the burial ground; `bury` —
+ * lay it in the earth and raise the grave; `mourn` — stand at the grave (or the plot), head bowed.
  */
 export type PlanStep =
   | 'stand'
@@ -718,7 +736,11 @@ export type PlanStep =
   | 'play'
   | 'fetch_food'
   | 'to_child'
-  | 'feed';
+  | 'feed'
+  | 'lift'
+  | 'to_grave'
+  | 'bury'
+  | 'mourn';
 
 /**
  * How a begun plan holds on (hysteresis): `firm` — broken off only for an option better than its
@@ -884,6 +906,28 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
     hold: 'firm',
     steps: ['fetch_food', 'take', 'to_child', 'feed'],
   },
+  bury: {
+    id: 'bury',
+    need: null,
+    utility: (world, villager) => buryWorth(world, villager),
+    hold: 'firm',
+    steps: ['go', 'lift', 'to_grave', 'bury'],
+  },
+  mourn: {
+    id: 'mourn',
+    need: null,
+    utility: (world, villager) =>
+      funeralFor(world, villager) ? DATA.balance.burial.mournUtility : 0,
+    hold: 'firm',
+    steps: ['go', 'mourn'],
+  },
+  visit: {
+    id: 'visit',
+    need: 'leisure',
+    utility: (world, villager) => visitWorth(world, villager),
+    hold: 'firm',
+    steps: ['go', 'mourn'],
+  },
   order: {
     id: 'order',
     need: null,
@@ -1015,6 +1059,35 @@ export function feedWorth(world: World, villager: Villager): number {
   const threshold = DATA.balance.family.childFeedPoints;
   const need = Math.min(1, Math.max(0, (threshold - child.needs.food) / threshold));
   return 0.48 + 0.47 * need;
+}
+
+/**
+ * The worth of burying the dead (step 2.8): `burial.buryUtility` for a grown-up while a body lies
+ * unburied — × `family.carrierWork` with an infant in the sling (others go first); 0 otherwise, and
+ * in the evening and at night (the dead wait till the morning: a trip begun late ends in a night out
+ * in the cold; a burial begun goes on).
+ */
+export function buryWorth(world: World, villager: Villager): number {
+  if (!anyUnburied(world) || !canBury(world, villager)) return 0;
+  if (hearthOf(world) ? isEveningOrNight(world.tick) : calendarAt(world.tick).phase === 'night') {
+    return 0;
+  }
+  const { burial, family } = DATA.balance;
+  return burial.buryUtility * (isCarrying(world, villager) ? family.carrierWork : 1);
+}
+
+/**
+ * The worth of visiting the grave of one close (step 2.8): a leisure like a stroll (its need ×
+ * `social.soulFactor`) × how much it is missed (./burial.ts `visitFactor`); not in the evening and at
+ * night with a hearth (the time of the fire, as for a stroll), not when cold.
+ */
+export function visitWorth(world: World, villager: Villager): number {
+  if (hearthOf(world) && isEveningOrNight(world.tick)) return 0;
+  if (isShivering(villager.needs.warmth)) return 0;
+  const grave = graveToVisit(world, villager);
+  if (!grave) return 0;
+  const pressing = urgency(villager.needs.leisure);
+  return pressing * pressing * DATA.balance.social.soulFactor * grave.factor;
 }
 
 /**
@@ -1159,13 +1232,22 @@ export type Choice =
   | Roam
   | Play
   | Follow
-  | Feed;
+  | Feed
+  | Bury
+  | Mourn;
 
 /** A child's choice to play near camp or another playing child (step 2.4). */
 export type Play = { kind: 'play'; utility: number } & Found;
 
 /** A child's choice to tag along behind its parent or guardian (step 2.4). */
 export type Follow = { kind: 'follow'; utility: number; guardian: number } & Found;
+
+/**
+ * The dead (step 2.8): a choice to walk to the body of `dead` and carry it to the burial ground
+ * (`bury`); to stand by the plot where it is laid in the earth (`mourn`) or at its grave (`visit`).
+ */
+export type Bury = { kind: 'bury'; utility: number; dead: number } & Found;
+export type Mourn = { kind: 'mourn' | 'visit'; utility: number; dead: number } & Found;
 
 /** An adult's choice to fetch food (from the camp store or a bush) and feed a hungry child in person. */
 export type Feed = { kind: 'feed'; utility: number; child: number } & Found;
@@ -1500,7 +1582,124 @@ function weigh(
       best = feedChildOption(world, villager, feeding, best, beat(), note) ?? best;
     }
   }
+  // The dead (step 2.8): drawn only while a body lies unburied, a funeral goes on or a grave of one
+  // close is there to visit, so a world without its dead keeps its `minds` stream as it was.
+  if (anyUnburied(world) && canBury(world, villager)) {
+    const burying = score('bury');
+    if (current === 'bury') {
+      note({ kind: 'bury', utility: bar, searched: false, nowhere: false });
+    } else {
+      best = buryOption(world, villager, burying, best, beat(), note) ?? best;
+    }
+  }
+  const funeral = funeralFor(world, villager);
+  if (funeral) {
+    const mourning = score('mourn');
+    if (current === 'mourn') {
+      note({ kind: 'mourn', utility: bar, searched: false, nowhere: false });
+    } else {
+      best = graveOption(world, villager, 'mourn', funeral, mourning, best, beat(), note) ?? best;
+    }
+  }
+  const grave = graveToVisit(world, villager);
+  if (grave) {
+    const visiting = score('visit');
+    if (current === 'visit') {
+      note({ kind: 'visit', utility: bar, searched: false, nowhere: false });
+    } else {
+      best =
+        graveOption(world, villager, 'visit', grave.dead, visiting, best, beat(), note) ?? best;
+    }
+  }
   return best;
+}
+
+/**
+ * Burying (step 2.8): walk to the nearest body lying unburied that no one else goes to (onto its
+ * tile), worth `ceiling` × availability; in the cold — no farther than `coldReach`. Null — not chosen.
+ */
+function buryOption(
+  world: World,
+  villager: Villager,
+  ceiling: number,
+  best: Choice,
+  beat: number,
+  note: (entry: Omit<Considered, 'current'>) => void,
+): Bury | null {
+  if (ceiling <= beat) {
+    note({ kind: 'bury', utility: ceiling, searched: false, nowhere: false });
+    return null;
+  }
+  const bodies = unburied(world).filter(
+    (dead) =>
+      !isTaken(world, dead.rest.x, dead.rest.y, villager) &&
+      !isGoalOfAnother(world, { x: dead.rest.x, y: dead.rest.y }, villager),
+  );
+  const at = (x: number, y: number) =>
+    bodies.find((dead) => dead.rest.x === x && dead.rest.y === y);
+  let found: Found | null = null;
+  let dead: Deceased | undefined;
+  const here = at(villager.x, villager.y);
+  if (here && !isStepping(villager)) {
+    dead = here;
+    found = { source: bodySource(here), goal: { x: villager.x, y: villager.y }, path: [], cost: 0 };
+  } else if (bodies.length > 0) {
+    const result = findNearest(
+      world.map,
+      world.objects,
+      { x: villager.x, y: villager.y },
+      (x, y) => at(x, y) !== undefined,
+      {
+        avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+        // In the cold no farther than one's warmth lasts there and back (as for work).
+        maxCost: Math.min(reachFor(ceiling, beat), coldReach(world, villager)),
+        towards: bodies.map((body) => ({ x: body.rest.x, y: body.rest.y })),
+      },
+    );
+    if (result.ok) {
+      dead = at(result.tile.x, result.tile.y)!;
+      found = { source: bodySource(dead), goal: result.tile, path: result.path, cost: result.cost };
+    }
+  }
+  const utility = found ? ceiling * availability(found.cost) : 0;
+  note({ kind: 'bury', utility, searched: true, nowhere: found === null });
+  if (!found || !dead || utility <= best.utility) return null;
+  return { kind: 'bury', utility, dead: dead.id, ...found };
+}
+
+/** The body of `dead` lying on its tile, as what a walk leads to. */
+function bodySource(dead: Deceased): Source {
+  return { kind: 'body', dead: dead.id, x: dead.rest.x, y: dead.rest.y };
+}
+
+/**
+ * Seeing off one close (`mourn`, step 2.8: by the plot where it is carried or laid, within
+ * `burial.mournTiles`) or visiting its grave (`visit`: beside it, not in the evening); in the cold —
+ * no farther than `coldReach`. Null — not chosen.
+ */
+function graveOption(
+  world: World,
+  villager: Villager,
+  kind: 'mourn' | 'visit',
+  dead: Deceased,
+  ceiling: number,
+  best: Choice,
+  beat: number,
+  note: (entry: Omit<Considered, 'current'>) => void,
+): Mourn | null {
+  if (ceiling <= beat) {
+    note({ kind, utility: ceiling, searched: false, nowhere: false });
+    return null;
+  }
+  const at = { x: dead.rest.x, y: dead.rest.y };
+  const rings = kind === 'mourn' ? DATA.balance.burial.mournTiles : 1;
+  // In the cold no farther than one's warmth lasts there and back (as for work and strolls).
+  const maxCost = Math.min(reachFor(ceiling, beat), coldReach(world, villager));
+  const spot = maxCost > 0 ? spotNear(world, villager, at, rings, maxCost) : null;
+  const utility = spot ? ceiling * availability(spot.cost) : 0;
+  note({ kind, utility, searched: true, nowhere: spot === null });
+  if (!spot || utility <= best.utility) return null;
+  return { kind, utility, dead: dead.id, source: { kind: 'grave', dead: dead.id, ...at }, ...spot };
 }
 
 /**

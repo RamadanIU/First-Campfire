@@ -3,6 +3,7 @@ import type { CameraInfo } from './app/mapView.ts';
 import { parseParams } from './app/params.ts';
 import { PRESENTATION_FPS } from './app/scene.ts';
 import { formatIssue } from './data/schema.ts';
+import type { Rest } from './sim/burial.ts';
 import { START } from './ui/texts.ts';
 
 /**
@@ -47,6 +48,8 @@ export interface WorldInfo {
   opened: { tick: number; hash: string };
   /** The villagers now (step 1.3): where they stand, step to, and where they are going. */
   villagers: () => VillagerInfo[];
+  /** The dead (step 2.8): who, and where the body is — a grave, the ground, someone's arms. */
+  dead: () => { id: number; name: string; rest: Rest }[];
 }
 
 /** A villager as automated checks see it. */

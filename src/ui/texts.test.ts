@@ -112,12 +112,12 @@ describe('модуль текстов', () => {
     const rad = { sex: 'male', name: 'Радомир' } as const;
     expect(feedText(event({ type: 'villager_arrived', sex: 'female' }), lada)).toBe('Пришла Лада');
     expect(feedText(event({ type: 'villager_arrived', sex: 'male' }), rad)).toBe('Пришёл Радомир');
-    expect(feedText(event({ type: 'villager_died', sex: 'female', reason: 'hunger' }), lada)).toBe(
-      'Умерла Лада — голод',
-    );
-    expect(feedText(event({ type: 'villager_died', sex: 'male', reason: 'thirst' }), rad)).toBe(
-      'Умер Радомир — жажда',
-    );
+    expect(
+      feedText(event({ type: 'villager_died', sex: 'female', reason: 'hunger', age: 23 }), lada),
+    ).toBe('Умерла Лада, 23 года — голод');
+    expect(
+      feedText(event({ type: 'villager_died', sex: 'male', reason: 'old_age', age: 61 }), rad),
+    ).toBe('Умер Радомир, 61 год — старость');
     expect(feedText(event({ type: 'villager_fainted', sex: 'female' }), lada)).toBe(
       'Лада упала без сил — не спала',
     );

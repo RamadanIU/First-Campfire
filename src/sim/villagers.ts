@@ -53,9 +53,20 @@
  * keep pace at ×20.
  */
 import { DATA } from '../data/index.ts';
+import { elderPace } from './aging.ts';
+import {
+  bodyOf,
+  type Deceased,
+  findDeceased,
+  isPlot,
+  layDown,
+  makeGrave,
+  plotFor,
+  takeUp,
+} from './burial.ts';
 import { calendarAt } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
-import { handsOf, hungryChildFor, isChild, isElder, tryUnite, workTicks } from './family.ts';
+import { handsOf, hungryChildFor, isChild, tryUnite, workTicks } from './family.ts';
 import {
   feedFire,
   fireRoom,
@@ -107,6 +118,7 @@ import {
   FULL,
   fullNeeds,
   isSated,
+  isShivering,
   type Meal,
   type PerNeed,
   perNeed,
@@ -152,7 +164,10 @@ export type WalkPurpose =
   | 'play'
   | 'follow'
   | 'fetch_food'
-  | 'feed';
+  | 'feed'
+  | 'body'
+  | 'bear'
+  | 'mourn';
 
 /** Walks that are a part of work (step 2.7): the skilled go about them nimbler. */
 const WORK_WALKS: ReadonlySet<WalkPurpose> = new Set([
@@ -179,7 +194,11 @@ export type Source =
   | { kind: 'fire'; x: number; y: number }
   | { kind: 'spot'; x: number; y: number }
   /** Another villager to talk to (step 2.2), where it stood when chosen. */
-  | { kind: 'villager'; villager: number; x: number; y: number };
+  | { kind: 'villager'; villager: number; x: number; y: number }
+  /** The body of one who died (step 2.8, ./burial.ts), lying on its tile. */
+  | { kind: 'body'; dead: number; x: number; y: number }
+  /** The plot or the grave of one who died (step 2.8): one stands beside it. */
+  | { kind: 'grave'; dead: number; x: number; y: number };
 
 export type VillagerAction =
   /** Stands (breathes) until tick `until`, thinking now and then (./minds.ts); then strolls. */
@@ -247,6 +266,19 @@ export type VillagerAction =
   | { kind: 'play'; until: number }
   /** Feeding a hungry child `child` in person from the carried food; next handful at `next`. */
   | { kind: 'feed'; child: number; next: number }
+  /** Takes up the body of `dead` lying on its tile (step 2.8); done at tick `until`. */
+  | { kind: 'lift'; dead: number; until: number }
+  /**
+   * Lays the body of `dead` in the earth of the plot (x, y) beside it and raises a grave over it
+   * (step 2.8); done at tick `until`.
+   */
+  | { kind: 'bury'; dead: number; x: number; y: number; until: number }
+  /**
+   * Stands at the plot or the grave of `dead` on (x, y), head bowed (step 2.8): at a funeral
+   * (`funeral`) till the body is buried and a while after (`burial.lingerTicks`), at most till
+   * `until`; visiting the grave — till `until`.
+   */
+  | { kind: 'mourn'; dead: number; x: number; y: number; until: number; funeral: boolean }
   /**
    * An infant (step 2.3, GDD §4.3): carried in a sling by `carrier` (./family.ts) — it does not walk
    * or think; it is where its carrier is.
@@ -361,6 +393,8 @@ export interface Villager {
   thought: number;
   /** Its journal of decisions, the last `ai.logSize` (./minds.ts `Decision`). */
   log: Decision[];
+  /** The body of one who died it carries to the burial ground (step 2.8, ./burial.ts), by id; or null. */
+  bearing: number | null;
 }
 
 /**
@@ -418,12 +452,13 @@ export function facingOf(dx: number, dy: number): Facing {
   return dy < 0 ? 'n' : 's';
 }
 
-/** Take a villager out of the world (it died); its load stays on the ground. */
+/** Take a villager out of the world (it died); its load and the body it carried stay on the ground. */
 export function removeVillager(world: World, id: number): void {
   const list = world.villagers.list;
   const index = list.findIndex((villager) => villager.id === id);
   if (index < 0) return;
   dropLoad(world, list[index]!);
+  if (list[index]!.bearing !== null) layDown(world, list[index]!);
   list.splice(index, 1);
 }
 
@@ -539,6 +574,7 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
     plan: restPlan(world),
     thought: world.tick,
     log: [],
+    bearing: null,
   };
   world.villagers.nextId += 1;
   world.villagers.list.push(villager);
@@ -592,6 +628,7 @@ export function addNewborn(
     plan: { activity: 'rest', utility: 0, since: world.tick, steps: [] },
     thought: world.tick,
     log: [],
+    bearing: null,
   };
   world.villagers.nextId += 1;
   world.villagers.list.push(villager);
@@ -777,7 +814,8 @@ function stepTicks(world: World, villager: Villager): number {
   const { walkTicksPerTile, hungrySpeed } = DATA.balance.movement;
   const diagonal = villager.toX !== villager.x && villager.toY !== villager.y;
   const ground = tileSpeed(world.map, world.objects, villager.toX, villager.toY) || 1;
-  const elderMul = isElder(world, villager) ? DATA.balance.family.elderSpeed : 1;
+  // Step 2.8: an elder slows down year by year (./aging.ts).
+  const elderMul = elderPace(villager, world.tick);
   const working = villager.action.kind === 'walk' && WORK_WALKS.has(villager.action.purpose);
   const skillMul = working ? skillSpeed(villager) : 1;
   const speed = (isTrudging(villager) ? ground * hungrySpeed : ground) * elderMul * skillMul;
@@ -927,6 +965,14 @@ function startPlan(
         walkFor(world, villager, 'fetch_food', choice);
       }
       return;
+    case 'bury':
+      if (villager.load) dropLoad(world, villager);
+      walkFor(world, villager, 'body', choice);
+      return;
+    case 'mourn':
+    case 'visit':
+      walkFor(world, villager, 'mourn', choice);
+      return;
     default:
       walkFor(world, villager, choice.kind, choice);
   }
@@ -1007,6 +1053,21 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
       return;
     case 'feed':
       if (source) beginFeed(world, villager, source);
+      else fail(world, villager, 0);
+      return;
+    case 'lift':
+      if (source?.kind === 'body') beginLift(world, villager, source.dead);
+      else fail(world, villager, 0);
+      return;
+    case 'to_grave':
+      toGrave(world, villager);
+      return;
+    case 'bury':
+      if (source?.kind === 'grave') beginBurial(world, villager, source);
+      else fail(world, villager, 0);
+      return;
+    case 'mourn':
+      if (source?.kind === 'grave') beginMourning(world, villager, source);
       else fail(world, villager, 0);
       return;
     case 'talk':
@@ -1770,11 +1831,187 @@ function decide(world: World, villager: Villager): boolean {
     case 'feed':
       feedChild(world, villager, action);
       break;
+    case 'lift':
+      lift(world, villager, action);
+      break;
+    case 'bury':
+      bury(world, villager, action);
+      break;
+    case 'mourn':
+      mourning(world, villager, action);
+      break;
     case 'walk':
     case 'carried':
       break;
   }
   return stepOn(world, villager);
+}
+
+// ── The dead (step 2.8, ./burial.ts) ──────────────────────────────────────────────────────────
+
+/** On the tile of the body: squat to take it up, unless it is gone (another took it). */
+function beginLift(world: World, villager: Villager, id: number): void {
+  const dead = findDeceased(world, id);
+  if (dead?.rest.kind !== 'lying' || dead.rest.x !== villager.x || dead.rest.y !== villager.y) {
+    fail(world, villager, 0);
+    return;
+  }
+  villager.action = {
+    kind: 'lift',
+    dead: id,
+    until: world.tick + workTicks(world, villager, DATA.balance.burial.liftTicks),
+  };
+}
+
+/** Taking up the body: done — it is in the arms, on to the burial ground. */
+function lift(world: World, villager: Villager, action: Extract<VillagerAction, { kind: 'lift' }>) {
+  if (world.tick < action.until) return;
+  const dead = findDeceased(world, action.dead);
+  if (dead?.rest.kind !== 'lying') {
+    fail(world, villager, 0);
+    return;
+  }
+  takeUp(villager, dead);
+  nextStep(world, villager);
+}
+
+/**
+ * Carrying the body to the burial ground: to a tile beside the nearest free plot. No plot, no way —
+ * the body is laid down here and the plan fails.
+ */
+function toGrave(world: World, villager: Villager): void {
+  const dead = bodyOf(world, villager);
+  const way = dead ? plotFor(world, villager, dead) : null;
+  if (!dead || !way) {
+    layDown(world, villager);
+    fail(world, villager, DATA.balance.villagers.giveWayTicks);
+    return;
+  }
+  const { plot, ...spot } = way;
+  dead.rest = { kind: 'carried', by: villager.id, x: plot.x, y: plot.y };
+  walkFor(world, villager, 'bear', {
+    source: { kind: 'grave', dead: dead.id, x: plot.x, y: plot.y },
+    ...spot,
+  });
+}
+
+/**
+ * Beside the plot: lay the body in the earth (squatting, facing it); someone came to stand on the
+ * plot or it is not free any more — carry it to another.
+ */
+function beginBurial(
+  world: World,
+  villager: Villager,
+  source: Extract<Source, { kind: 'grave' }>,
+): void {
+  const dead = bodyOf(world, villager);
+  if (!dead) {
+    fail(world, villager, 0);
+    return;
+  }
+  if (!isPlot(world, source.x, source.y, dead)) {
+    villager.plan.steps.unshift('bury');
+    toGrave(world, villager);
+    return;
+  }
+  villager.facing = facingOf(source.x - villager.x, source.y - villager.y);
+  dead.rest = { kind: 'burying', by: villager.id, x: source.x, y: source.y };
+  villager.action = {
+    kind: 'bury',
+    dead: dead.id,
+    x: source.x,
+    y: source.y,
+    until: world.tick + workTicks(world, villager, DATA.balance.burial.buryTicks),
+  };
+}
+
+/** Laying the body in the earth: done — a grave stands on the plot, the burial is in the journal. */
+function bury(world: World, villager: Villager, action: Extract<VillagerAction, { kind: 'bury' }>) {
+  if (world.tick < action.until) return;
+  const dead = bodyOf(world, villager);
+  if (!dead) {
+    fail(world, villager, 0);
+    return;
+  }
+  // Someone stepped onto the plot: wait till it is clear.
+  if (isTaken(world, action.x, action.y, villager)) {
+    action.until = world.tick + DATA.balance.villagers.giveWayTicks;
+    return;
+  }
+  villager.bearing = null;
+  makeGrave(world, dead, action.x, action.y);
+  const mourners = world.villagers.list
+    .filter((other) => other.action.kind === 'mourn' && other.action.dead === dead.id)
+    .map((other) => other.id);
+  emit(
+    world,
+    {
+      type: 'villager_buried',
+      villager: dead.id,
+      name: dead.name,
+      sex: dead.sex,
+      x: action.x,
+      y: action.y,
+      by: villager.id,
+      mourners,
+      waited: Math.round(((world.tick - dead.died) / DATA.balance.time.ticksPerDay) * 10) / 10,
+    },
+    { kind: 'event', event: dead.event },
+  );
+  nextStep(world, villager);
+}
+
+/**
+ * Beside the plot or the grave: stand facing it, head bowed. At a grave already there it is a visit
+ * (an event of the journal); at a funeral one waits for the burial.
+ */
+function beginMourning(
+  world: World,
+  villager: Villager,
+  source: Extract<Source, { kind: 'grave' }>,
+): void {
+  const dead = findDeceased(world, source.dead);
+  if (!dead || dead.rest.x !== source.x || dead.rest.y !== source.y) {
+    fail(world, villager, 0);
+    return;
+  }
+  villager.facing = facingOf(source.x - villager.x, source.y - villager.y);
+  const funeral = villager.plan.activity === 'mourn';
+  const { mournWaitTicks, visitTicks } = DATA.balance.burial;
+  const until = funeral
+    ? world.tick + mournWaitTicks
+    : world.tick + intRange(world.rng.social, visitTicks.min, visitTicks.max);
+  villager.action = { kind: 'mourn', dead: dead.id, x: source.x, y: source.y, until, funeral };
+  if (!funeral && dead.rest.kind === 'buried') {
+    emit(
+      world,
+      { type: 'grave_visited', villager: villager.id, dead: dead.id, x: source.x, y: source.y },
+      { kind: 'decision', villager: villager.id, activity: 'visit' },
+    );
+  }
+}
+
+/** Is the funeral of `dead` over for one who stands by (buried a while ago, or the body taken away)? */
+function funeralOver(world: World, dead: Deceased | undefined, at: Tile): boolean {
+  if (!dead) return true;
+  const { rest } = dead;
+  if (rest.kind === 'buried') return world.tick - rest.tick >= DATA.balance.burial.lingerTicks;
+  if (rest.kind === 'lying') return true;
+  return rest.x !== at.x || rest.y !== at.y;
+}
+
+/** Standing at the plot or the grave: till the funeral is over, or the time of the visit, or one is cold. */
+function mourning(
+  world: World,
+  villager: Villager,
+  action: Extract<VillagerAction, { kind: 'mourn' }>,
+): void {
+  // Cold (shivering) — one goes to warm up: the grave is not worth one's life.
+  const over =
+    world.tick >= action.until ||
+    isShivering(villager.needs.warmth) ||
+    (action.funeral && funeralOver(world, findDeceased(world, action.dead), action));
+  if (over) nextStep(world, villager);
 }
 
 // ── Talks (step 2.2) ─────────────────────────────────────────────────────────────────────────
@@ -2023,6 +2260,8 @@ export const villagersSystem: System = {
       act(world, villager);
       // Stopped carrying (lay down to sleep on the way, gave up a blocked path…): the load stays here.
       if (villager.load && !carries(villager.plan)) dropLoad(world, villager);
+      // Step 2.8: so does a body one stopped carrying to its grave.
+      if (villager.bearing !== null && villager.plan.activity !== 'bury') layDown(world, villager);
     }
   },
 };
