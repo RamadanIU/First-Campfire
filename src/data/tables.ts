@@ -142,6 +142,24 @@ function range(doc: string, min: number, max: number) {
   );
 }
 
+/** A share that falls with the years of old age (step 2.8): from `start` at 50, by `perYear`, to `min`. */
+function decline(doc: string) {
+  return obj(
+    {
+      start: num({ min: 0.1, max: 1, unit: '×', doc: 'в 50 лет' }),
+      perYear: num({ min: 0, max: 0.5, unit: '×', doc: 'меньше на столько с каждым годом' }),
+      min: num({ min: 0.05, max: 1, unit: '×', doc: 'но не меньше' }),
+    },
+    {
+      doc,
+      check: (value) =>
+        value.min <= value.start
+          ? null
+          : `«не меньше» (${value.min}) больше, чем в 50 лет (${value.start})`,
+    },
+  );
+}
+
 /** A memory that colours the mood (step 2.7, GDD §4.2): how much and for how long. */
 function moodMemory(doc: string) {
   return obj(
@@ -1039,18 +1057,6 @@ const balanceSchema = obj({
           check: ({ min, max }) => (min <= max ? null : `от (${min}) больше, чем до (${max})`),
         },
       ),
-      elderWork: num({
-        min: 0.1,
-        max: 1,
-        unit: '×',
-        doc: 'Эффективность старика в труде (GDD §4.3: сила падает)',
-      }),
-      elderSpeed: num({
-        min: 0.3,
-        max: 1,
-        unit: '×',
-        doc: 'Скорость ходьбы старика относительно взрослого',
-      }),
       childDeath: num({
         min: 0,
         max: 100,
@@ -1385,6 +1391,141 @@ const balanceSchema = obj({
         value.start.max <= value.talent.ceilingMax
           ? null
           : `начальный навык (${value.start.max}) выше потолка (${value.talent.ceilingMax})`,
+    },
+  ),
+  aging: obj(
+    {
+      work: decline(
+        'Сила старика (GDD §4.3: «скорость и сила падают»): доля работы взрослого — сколько несёт и как скоро делает',
+      ),
+      speed: decline('Скорость ходьбы старика относительно взрослого'),
+      deathFrom: int({
+        min: 0,
+        max: 150,
+        unit: 'лет',
+        doc: 'С этого возраста возможна смерть от старости (GDD §4.3: «с 45 лет ежегодный шанс растёт»)',
+      }),
+      deathChance: num({
+        min: 0,
+        max: 100,
+        unit: '%',
+        doc: 'Шанс умереть от старости за год в возрасте deathFrom',
+      }),
+      deathGrowth: num({
+        min: 1,
+        max: 3,
+        unit: '×',
+        doc: 'С каждым следующим годом шанс больше во столько раз (средняя жизнь эпохи 0 — около 35 лет, GDD §4.3)',
+      }),
+    },
+    {
+      doc: 'Старость (GDD §4.3, шаг 2.8): слабеют с 50 лет, с 45 — растёт шанс умереть от старости',
+    },
+  ),
+  burial: obj(
+    {
+      groundTiles: range(
+        'Место погребения выбирается за пределами стоянки: на таком расстоянии от её середины, тайлов',
+        1,
+        30,
+      ),
+      groundRoom: int({
+        min: 1,
+        max: 25,
+        unit: 'тайлов',
+        doc: 'Сколько из 25 тайлов вокруг места погребения (5 × 5) должны быть свободной сушей — место под могилы',
+      }),
+      plotStep: int({
+        min: 1,
+        max: 5,
+        unit: 'тайлов',
+        doc: 'Могилы рядами через столько тайлов (между ними — проход для провожающих)',
+      }),
+      groundSpread: int({
+        min: 1,
+        max: 64,
+        unit: 'тайлов',
+        doc: 'Кладбище заполнилось или ближние участки недостижимы — растёт до стольких тайлов от середины',
+      }),
+      buryUtility: num({
+        min: 0,
+        max: 5,
+        doc: 'Полезность «похоронить» для взрослого (выше работы, ниже голода и сна ночью)',
+      }),
+      liftTicks: int({ min: 1, max: 1000, unit: 'тиков', doc: 'Поднять тело' }),
+      buryTicks: int({
+        min: 1,
+        max: 4000,
+        unit: 'тиков',
+        doc: 'Опустить в землю и насыпать холм с камнем',
+      }),
+      mournUtility: num({
+        min: 0,
+        max: 5,
+        doc: 'Полезность «проводить» для близких умершего, пока его несут и хоронят',
+      }),
+      mournTiles: int({
+        min: 1,
+        max: 10,
+        unit: 'тайлов',
+        doc: 'Провожающие встают не дальше стольких тайлов от могилы',
+      }),
+      mournWaitTicks: int({
+        min: 1,
+        max: 4000,
+        unit: 'тиков',
+        doc: 'Дольше стольких тиков на похоронах не ждут (тело так и не принесли)',
+      }),
+      lingerTicks: int({
+        min: 0,
+        max: 1000,
+        unit: 'тиков',
+        doc: 'После погребения провожающие стоят у могилы ещё столько',
+      }),
+      friendRelation: int({
+        min: -100,
+        max: 100,
+        doc: 'Близкие — это родня и знакомые с отношением не ниже этого: они провожают и навещают могилу',
+      }),
+      visitKin: num({
+        min: 0,
+        max: 5,
+        unit: '×',
+        doc: 'Навестить могилу родного: во сколько раз полезнее прогулки (досуг; первый год)',
+      }),
+      visitFriend: num({ min: 0, max: 5, unit: '×', doc: 'То же — могилу друга' }),
+      visitYears: num({
+        min: 0,
+        max: 100,
+        unit: 'лет',
+        doc: 'За столько лет горе стихает до visitFloor (после первого года)',
+      }),
+      visitFloor: num({
+        min: 0,
+        max: 5,
+        unit: '×',
+        doc: 'Стихшее горе: множитель к visitKin, visitFriend',
+      }),
+      visitTicks: obj(
+        {
+          min: int({ min: 1, max: 1000, unit: 'тиков', doc: 'от' }),
+          max: int({ min: 1, max: 1000, unit: 'тиков', doc: 'до' }),
+        },
+        {
+          doc: 'Сколько стоят у могилы',
+          check: (value) =>
+            value.min <= value.max ? null : `«от» (${value.min}) больше, чем «до» (${value.max})`,
+        },
+      ),
+      freshDays: int({
+        min: 0,
+        max: 1000,
+        unit: 'сут',
+        doc: 'Столько суток холм свежий (тёмная земля), потом зарастает травой',
+      }),
+    },
+    {
+      doc: 'Погребение и траур (GDD §4.3, шаг 2.8): тело несут к месту погребения, близкие собираются, могила с камнем; потом навещают',
     },
   ),
   mood: obj(
@@ -1807,9 +1948,9 @@ export const HEREDITY_KINDS = ['mark', 'feature'] as const;
 /**
  * What a heritable feature already changes (step 2.5); `none` — it waits for its system (`waits`).
  * `conception`, `twins` — the mother's chances of conceiving and of twins; `child_death` — the
- * villager's own childhood mortality.
+ * villager's own childhood mortality; `old_age` (step 2.8) — its chance to die of old age.
  */
-export const HEREDITY_EFFECTS = ['none', 'conception', 'twins', 'child_death'] as const;
+export const HEREDITY_EFFECTS = ['none', 'conception', 'twins', 'child_death', 'old_age'] as const;
 export type HeredityEffect = (typeof HEREDITY_EFFECTS)[number];
 
 const heredityFactor = num({
@@ -1844,6 +1985,7 @@ const heredityAffects = oneOf(HEREDITY_EFFECTS, {
     conception: 'зачатие (у матери)',
     twins: 'близнецы (у матери)',
     child_death: 'детская смертность',
+    old_age: 'смерть от старости',
   },
   doc: 'На что влияет сейчас',
 });
@@ -1917,6 +2059,9 @@ export const MIND_ACTIVITIES = [
   'play',
   'follow',
   'feed',
+  'bury',
+  'mourn',
+  'visit',
 ] as const;
 export type MindActivity = (typeof MIND_ACTIVITIES)[number];
 

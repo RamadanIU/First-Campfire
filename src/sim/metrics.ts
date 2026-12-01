@@ -18,7 +18,7 @@ import { stageOf } from './family.ts';
 import { countAll, inPile, inStore } from './items.ts';
 import type { Activity } from './minds.ts';
 import { moodOf } from './mood.ts';
-import { cameFromOutside } from './profile.ts';
+import { ageOf, cameFromOutside } from './profile.ts';
 import { skillOf } from './skills.ts';
 import { count, gauge, type Metric, max, mean, min, share, sum } from './stats.ts';
 import { hasTrait } from './traits.ts';
@@ -62,6 +62,7 @@ export const METRICS: readonly Metric[] = [
     (e) =>
       e.reason !== 'childbirth' &&
       e.reason !== 'childhood' &&
+      e.reason !== 'old_age' &&
       e.foodReachable &&
       e.waterReachable &&
       (e.reason !== 'cold' || e.warmReachable),
@@ -315,6 +316,44 @@ export const METRICS: readonly Metric[] = [
   gauge('mood', 'Настроение (на конец), среднее', (world) =>
     tenths(averageOf(world.villagers.list, (v) => moodOf(v, world.tick).value)),
   ),
+  // Step 2.8: old age, the age at death (GDD §4.3: epoch 0 — about 35 years), burials, graves.
+  count('deaths_old_age', 'Умерли от старости', 'villager_died', (e) => e.reason === 'old_age'),
+  mean('death_age', 'Возраст смерти, лет: среднее', 'villager_died', (e) => e.age),
+  mean('death_age_adult', 'Возраст смерти взрослых (15+), лет: среднее', 'villager_died', (e) =>
+    e.age >= 15 ? e.age : null,
+  ),
+  mean('death_age_old', 'Возраст смерти от старости, лет: среднее', 'villager_died', (e) =>
+    e.reason === 'old_age' ? e.age : null,
+  ),
+  max('death_age_max', 'Возраст смерти: самый старый, лет', 'villager_died', (e) => e.age),
+  gauge('oldest', 'Самый старый из живых (на конец), лет', (world) =>
+    Math.max(0, ...world.villagers.list.map((v) => ageOf(v, world.tick))),
+  ),
+  count('burials', 'Погребений', 'villager_buried'),
+  mean(
+    'burial_wait',
+    'От смерти до погребения, суток: среднее',
+    'villager_buried',
+    (e) => e.waited,
+  ),
+  max(
+    'burial_wait_max',
+    'От смерти до погребения, суток: дольше всего',
+    'villager_buried',
+    (e) => e.waited,
+  ),
+  mean(
+    'mourners',
+    'Провожающих на погребении: среднее',
+    'villager_buried',
+    (e) => e.mourners.length,
+  ),
+  count('grave_visits', 'Приходили к могилам, раз', 'grave_visited'),
+  gauge(
+    'unburied',
+    'Тел не погребено (на конец)',
+    (world) => world.dead.list.filter((dead) => dead.rest.kind !== 'buried').length,
+  ),
 ];
 
 /** A number to a tenth. */
@@ -337,8 +376,8 @@ function isGrown(world: { tick: number }, villager: Villager): boolean {
   return stage === 'adult' || stage === 'elder';
 }
 
-/** Work — what the villager does for the camp: wood, the fire, food for the store, scouting. */
-const WORK: ReadonlySet<Activity> = new Set(['haul', 'kindle', 'stoke', 'store', 'scout']);
+/** Work — what the villager does for the camp: wood, the fire, food for the store, scouting, burying the dead (2.8). */
+const WORK: ReadonlySet<Activity> = new Set(['haul', 'kindle', 'stoke', 'store', 'scout', 'bury']);
 /** Meals — eating and drinking, the way to the food or water included. */
 const MEALS: ReadonlySet<Activity> = new Set(['eat', 'drink']);
 

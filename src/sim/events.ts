@@ -23,9 +23,9 @@ export type Cause =
   /**
    * A law of the world itself: `genesis` (the world's creation), `calendar` (time passing), `fuel`
    * (step 1.9: the wood of a fire burnt out), `weather` (step 1.10: the weather changed by itself),
-   * `rain` (step 1.10: the rain soaked the fire out).
+   * `rain` (step 1.10: the rain soaked the fire out), `age` (step 2.8: one died of old age).
    */
-  | { kind: 'rule'; rule: 'genesis' | 'calendar' | 'fuel' | 'weather' | 'rain' }
+  | { kind: 'rule'; rule: 'genesis' | 'calendar' | 'fuel' | 'weather' | 'rain' | 'age' }
   /** Another event of the journal, by id. */
   | { kind: 'event'; event: number }
   /** A need of a villager (step 1.4): its scale fell to zero. */
@@ -37,10 +37,19 @@ export type Cause =
   | { kind: 'decision'; villager: number; activity: Activity };
 
 /**
- * What a villager died of (step 1.4; cold — step 1.10; childbirth — step 2.3). Later: old age,
- * illness… (GDD §4.3).
+ * What a villager died of — the one list of causes of death (GDD §4.3): hunger, thirst (step 1.4),
+ * cold (1.10), childbirth (2.3), the illness of early childhood (2.4), old age (2.8). Later: illness,
+ * beasts, accidents, war…
  */
-export type DeathReason = 'hunger' | 'thirst' | 'cold' | 'childbirth' | 'childhood';
+export const DEATH_REASONS = [
+  'old_age',
+  'hunger',
+  'thirst',
+  'cold',
+  'childbirth',
+  'childhood',
+] as const;
+export type DeathReason = (typeof DEATH_REASONS)[number];
 
 /** What happened. One member per event type. */
 export type EventBody =
@@ -217,6 +226,8 @@ export type EventBody =
       x: number;
       y: number;
       reason: DeathReason;
+      /** Whole years it lived (step 2.8). */
+      age: number;
       foodReachable: boolean;
       waterReachable: boolean;
       /**
@@ -224,7 +235,29 @@ export type EventBody =
        * could be lit (wood in the pile, no rain)? Death of cold with warmth in reach is a mistake too.
        */
       warmReachable: boolean;
-    };
+    }
+  /**
+   * One who died was buried (step 2.8): `by` laid it in the earth of the grave on (x, y);
+   * `mourners` — its close ones who stood by; `waited` — how long after its death. The cause is the
+   * event of its death.
+   */
+  | {
+      type: 'villager_buried';
+      villager: number;
+      name: string;
+      sex: Sex;
+      x: number;
+      y: number;
+      by: number;
+      mourners: number[];
+      /** Days since its death, to a tenth. */
+      waited: number;
+    }
+  /**
+   * A villager came to the grave of one close to it (step 2.8): `dead` — who lies there. The cause is
+   * its decision to visit.
+   */
+  | { type: 'grave_visited'; villager: number; dead: number; x: number; y: number };
 
 export type EventType = EventBody['type'];
 

@@ -7,6 +7,8 @@
  * `world.tick` counts ticks already simulated. `stepWorld` advances it by one and then runs
  * every system in the fixed order of SYSTEMS; systems see the new tick.
  */
+import { agingSystem } from './aging.ts';
+import { burialSystem, createDead, type Dead } from './burial.ts';
 import { createJournal, type EventJournal, emit } from './events.ts';
 import { familySystem } from './family.ts';
 import { createFire, type Fire, fireSystem } from './fire.ts';
@@ -52,6 +54,7 @@ export const RNG_STREAMS = [
   'genetics',
   'character',
   'skills',
+  'aging',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
@@ -80,6 +83,8 @@ export interface World {
   weather: Weather;
   /** Relations of acquaintances (./social.ts, step 2.2), sorted by the pair. */
   relations: Relation[];
+  /** The dead: the archive of who died, where their bodies are, the burial ground (./burial.ts, step 2.8). */
+  dead: Dead;
 }
 
 /** A system updates one aspect of the world once per tick. */
@@ -93,7 +98,9 @@ export interface System {
  * The weather (./weather.ts — step 1.10) changes first, after the calendar: life feels the
  * temperature of this tick. The crops (./harvest.ts — step 1.11) ripen and fall at the start of a
  * day, before anyone looks for food; stored food that has kept its time spoils then too (./items.ts
- * — step 1.11b). Life (needs, health, death — ./life.ts) goes before the villagers act;
+ * — step 1.11b). Life (needs, health, death — ./life.ts) goes before the villagers act, and old age
+ * (./aging.ts — step 2.8: once a day the old may die) right after it; the graves grow over
+ * (./burial.ts — step 2.8) after the villagers have buried their dead;
  * the fire (./fire.ts — step 1.9) burns after they have fed it; litter (branches falling from trees,
  * ./items.ts — step 1.7) comes after them; social life (./social.ts — step 2.2: company and leisure come
  * back by what each one did, acquaintances, time together) follows; the family (./family.ts — step 2.3:
@@ -107,7 +114,9 @@ export const SYSTEMS: readonly System[] = [
   spoilSystem,
   firefliesSystem,
   lifeSystem,
+  agingSystem,
   villagersSystem,
+  burialSystem,
   fireSystem,
   litterSystem,
   socialSystem,
@@ -147,6 +156,7 @@ export function createWorld(seed: number, options: WorldOptions = {}): World {
     fire: createFire(),
     weather: createWeather(rng.weather),
     relations: [],
+    dead: createDead(),
   };
   setCrops(world);
   const created = emit(world, { type: 'world_created', seed }, { kind: 'rule', rule: 'genesis' });

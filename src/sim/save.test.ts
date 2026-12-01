@@ -341,6 +341,9 @@ const CURRENT_SHAPE: string[] = [
   'camp.x: number',
   'camp.y: number',
   'camp: object',
+  'dead.ground: null',
+  'dead.list: array',
+  'dead: object',
   'events.list: array',
   'events.list[].burned: number',
   'events.list[].cause.activity: string',
@@ -460,6 +463,11 @@ const CURRENT_SHAPE: string[] = [
   'relations[].since: number',
   'relations[].value: number',
   'relations[]: object',
+  'rng.aging.a: number',
+  'rng.aging.b: number',
+  'rng.aging.c: number',
+  'rng.aging.d: number',
+  'rng.aging: object',
   'rng.character.a: number',
   'rng.character.b: number',
   'rng.character.c: number',
@@ -585,6 +593,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.water: object',
   'villagers.list[].action.with: number',
   'villagers.list[].action: object',
+  'villagers.list[].bearing: null',
   'villagers.list[].birthplace.x: number',
   'villagers.list[].birthplace.y: number',
   'villagers.list[].birthplace: object',
@@ -849,6 +858,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   16: 'cee5e9e676559b55', // step 2.5: genes (looks, talents, marks, features), the father's genes in a pregnancy, gifted births; the genetics stream
   17: '5dce119540265a1c', // step 2.6: traits of character (and the father's in a pregnancy), things brought, quarrels, traits formed; the character stream
   18: '7a1d22050f5f7e80', // step 2.7: skills (value, last practice, teacher), the skills stream
+  19: '9c6d60977bc91413', // step 2.8: the dead (archive, bodies, burial ground), bearing, the aging stream
 };
 
 describe('форма мира и версия формата сохранения', () => {

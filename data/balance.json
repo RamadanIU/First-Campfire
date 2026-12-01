@@ -237,8 +237,6 @@
       "min": 0.3,
       "max": 0.6
     },
-    "elderWork": 0.7,
-    "elderSpeed": 0.85,
     "childDeath": 30,
     "childDeathAge": 5,
     "childPlayUtility": 0.38,
@@ -301,6 +299,33 @@
     "decay": { "graceDays": 12, "perYear": 1, "elder": 3 },
     "levels": { "apprentice": 20, "adept": 50, "master": 80, "legend": 95 },
     "everyTicks": 10
+  },
+  "aging": {
+    "work": { "start": 0.8, "perYear": 0.02, "min": 0.4 },
+    "speed": { "start": 0.9, "perYear": 0.012, "min": 0.6 },
+    "deathFrom": 45,
+    "deathChance": 3,
+    "deathGrowth": 1.15
+  },
+  "burial": {
+    "groundTiles": { "min": 7, "max": 11 },
+    "groundRoom": 18,
+    "plotStep": 2,
+    "groundSpread": 20,
+    "buryUtility": 0.6,
+    "liftTicks": 30,
+    "buryTicks": 160,
+    "mournUtility": 0.5,
+    "mournTiles": 3,
+    "mournWaitTicks": 1200,
+    "lingerTicks": 60,
+    "friendRelation": 40,
+    "visitKin": 1.3,
+    "visitFriend": 0.9,
+    "visitYears": 6,
+    "visitFloor": 0.5,
+    "visitTicks": { "min": 60, "max": 120 },
+    "freshDays": 12
   },
   "mood": {
     "needs": { "food": 1, "water": 1, "sleep": 1, "warmth": 1, "social": 0.5, "leisure": 0.5 },

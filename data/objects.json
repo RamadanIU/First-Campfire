@@ -49,5 +49,6 @@
     "harvest": { "food": "roots", "rations": 0.75, "empty": "dug", "seasons": ["autumn", "winter"], "ripens": "autumn" },
     "litter": null
   },
+  { "id": "grave", "name": "Могила", "sprite": "grave", "walkable": true, "states": ["fresh", "old"], "place": null, "weight": 0, "harvest": null, "litter": null },
   { "id": "campfire", "name": "Костёр", "sprite": "campfire", "walkable": false, "states": ["out", "burning"], "place": null, "weight": 0, "harvest": null, "litter": null }
 ]

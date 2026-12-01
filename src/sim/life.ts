@@ -20,12 +20,14 @@
  */
 
 import { DATA } from '../data/index.ts';
+import { archive, layDown } from './burial.ts';
 import { type Cause, type DeathReason, emit } from './events.ts';
 import { rationOf } from './family.ts';
 import { hearthOf, isBurning, WOOD } from './fire.ts';
 import { inPile } from './items.ts';
 import { findSource, searchSeat } from './minds.ts';
 import { type Deadly, FULL, fallPerTick, healPerTick, isDeadly, liveTick, NEEDS } from './needs.ts';
+import { ageOf } from './profile.ts';
 import { findVillager, isCarried, removeVillager, type Villager } from './villagers.ts';
 import { feltAt, isRaining } from './weather.ts';
 import type { System, World } from './world.ts';
@@ -62,7 +64,8 @@ function die(world: World, villager: Villager, empty: readonly Deadly[]): void {
 /**
  * The villager dies of `reason` (an event caused by `cause`) and leaves the world. The event says
  * whether food, water and warmth could be reached from where it died; an infant (step 2.3) reaches
- * nothing by itself.
+ * nothing by itself. Step 2.8: the world keeps it in the archive of the dead (./burial.ts), its
+ * body lies where it died; a body it was carrying is laid down there.
  */
 export function killVillager(
   world: World,
@@ -73,7 +76,8 @@ export function killVillager(
   const infant = isCarried(villager);
   const reachable = (what: 'food' | 'water') =>
     !infant && findSource(world, villager, what, { others: false, known: false }) !== null;
-  emit(
+  if (villager.bearing !== null) layDown(world, villager);
+  const event = emit(
     world,
     {
       type: 'villager_died',
@@ -83,12 +87,14 @@ export function killVillager(
       x: villager.x,
       y: villager.y,
       reason,
+      age: ageOf(villager, world.tick),
       foodReachable: reachable('food'),
       waterReachable: reachable('water'),
       warmReachable: !infant && canWarm(world, villager),
     },
     cause,
   );
+  archive(world, villager, reason, event.id);
   removeVillager(world, villager.id);
 }
 
