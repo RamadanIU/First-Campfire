@@ -86,6 +86,7 @@ describe('лента событий', () => {
         x: 10,
         y: 12,
         reason: 'hunger',
+        age: 30,
         foodReachable: false,
         waterReachable: true,
         warmReachable: true,
@@ -95,7 +96,11 @@ describe('лента событий', () => {
     expect(feed.update(world)).toBe(true);
     // By name (step 2.1): the feed knows them from their arrival.
     expect(feed.entries.slice(0, 3)).toMatchObject([
-      { text: `Умерла ${woman!.name} — голод`, place: { x: 10, y: 12 }, type: 'villager_died' },
+      {
+        text: `Умерла ${woman!.name}, 30 лет — голод`,
+        place: { x: 10, y: 12 },
+        type: 'villager_died',
+      },
       { text: `${man!.name} упал без сил — не спал`, place: { x: 3, y: 4 } },
       { text: `${woman!.name} голодает`, place: null, villager: woman!.id },
     ]);

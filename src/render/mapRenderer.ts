@@ -40,18 +40,19 @@ import { objectSwap, type SeasonId } from '../art/seasons.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
 import type { TerrainArt } from '../art/terrain.ts';
 import { DATA } from '../data/index.ts';
+import { findDeceased } from '../sim/burial.ts';
 import { calendarAt, TIME } from '../sim/calendar.ts';
 import { chunkGrid, chunkRect, groundAt } from '../sim/map.ts';
 import { defOf, type MapObject } from '../sim/objects.ts';
 import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
-import { type ItemPose, itemPoses, loadLook } from './items.ts';
+import { type ItemPose, itemPoses, LOAD, type LoadLook, loadLook } from './items.ts';
 import { drawLeaves, fallingLeaves, SHEDDING } from './leaves.ts';
 import { drawOrder, type Placement } from './scenery.ts';
 import type { SpriteSheet } from './spriteSheet.ts';
 import { createTerrainLayer, type TerrainLayer } from './terrainLayer.ts';
 import { BUBBLE_SPRITE, bubbleOf } from './thoughts.ts';
-import { strideOf, type VillagerPose, villagerPose } from './villagers.ts';
+import { shroudOf, strideOf, type VillagerPose, villagerPose } from './villagers.ts';
 
 /** A rectangle of the world in pixels. */
 export interface PixelRect {
@@ -245,7 +246,7 @@ export function createMapRenderer(
           villager,
           alpha,
           stride,
-          villager.load ? loadLook(villager.load.resource) : null,
+          villager.load ? loadLook(villager.load.resource) : bearingLook(villager),
           world.tick,
           slings.get(villager.id) ?? null,
         ),
@@ -253,10 +254,32 @@ export function createMapRenderer(
       .sort((a, b) => a.depth - b.depth || a.x - b.x || a.id - b.id);
   };
 
+  /** The body a bearer carries overhead to the burial ground (step 2.8), as a load. */
+  const bearingLook = (villager: Villager): LoadLook | null => {
+    const dead = villager.bearing === null ? undefined : findDeceased(world, villager.bearing);
+    return dead ? { sprite: shroudOf(dead), y: LOAD.hands } : null;
+  };
+
   /** Items lying on tiles near `view` (a tile of margin), as they are drawn. */
   const itemsNear = (view: PixelRect): ItemPose[] => {
     const poses: ItemPose[] = [];
     const margin = 2 * TILE_SIZE;
+    // The bodies of the dead lying on the ground or on their plot (step 2.8): flat, like a stack.
+    for (const dead of world.dead.list) {
+      const { rest } = dead;
+      if (rest.kind !== 'lying' && rest.kind !== 'burying') continue;
+      const x = rest.x * TILE_SIZE + ANCHOR.x;
+      const y = rest.y * TILE_SIZE + ANCHOR.y + 1;
+      poses.push({
+        id: -dead.id,
+        sprite: shroudOf(dead),
+        animation: undefined,
+        x,
+        y,
+        depth: y,
+        shadow: false,
+      });
+    }
     for (const item of world.items.list) {
       const px = item.x * TILE_SIZE;
       const py = item.y * TILE_SIZE;

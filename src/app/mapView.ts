@@ -22,6 +22,7 @@ import { drawPlaceMark, drawSelection, PLACE_MARK_MS } from '../render/selection
 import { createSpriteSheet } from '../render/spriteSheet.ts';
 import type { VillagerPose } from '../render/villagers.ts';
 import { drawWeather, weatherTint } from '../render/weather.ts';
+import { findDeceased } from '../sim/burial.ts';
 import { calendarAt, TIME } from '../sim/calendar.ts';
 import { believesFood, cellsOf } from '../sim/memory.ts';
 import { ACTIVITY, holdOf } from '../sim/minds.ts';
@@ -230,6 +231,26 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
     const shown = carrier ?? id;
     return renderer.villagers(alpha).find((pose) => pose.id === shown);
   };
+  /** One who died lying on tile (x, y): in a grave, on the ground or on its plot (step 2.8). */
+  const deadAt = (x: number, y: number) =>
+    world.dead.list.find(
+      (dead) => dead.rest.kind !== 'carried' && dead.rest.x === x && dead.rest.y === y,
+    );
+  /** The box of one who died as drawn (step 2.8): its grave, its body, or its bearer. */
+  const deadBox = (id: number, alpha: number) => {
+    const dead = findDeceased(world, id);
+    if (!dead) return undefined;
+    const { rest } = dead;
+    if (rest.kind === 'carried') {
+      const bearer = renderer.villagers(alpha).find((pose) => pose.id === rest.by);
+      return bearer ? boxOf(bearer) : undefined;
+    }
+    const x = rest.x * TILE_SIZE;
+    const y = rest.y * TILE_SIZE;
+    return rest.kind === 'buried'
+      ? { x, y: y + 2, width: TILE_SIZE, height: 12 }
+      : { x: x + 1, y: y + 9, width: 14, height: 5 };
+  };
   /** The box of a villager's sprite as drawn, world pixels. */
   const boxOf = (pose: VillagerPose) => {
     const entry = sheet.entry(pose.sprite);
@@ -248,6 +269,12 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
     if (hit) {
       selected = hit.id;
       if (debug) note = DEBUG.chosen(findVillager(world, hit.id)?.sex, hit.id);
+      return;
+    }
+    // Step 2.8: a grave (or a body lying on the ground) — the card of the one who lies there.
+    const dead = deadAt(Math.floor(point.x / TILE_SIZE), Math.floor(point.y / TILE_SIZE));
+    if (dead && !debug) {
+      selected = dead.id;
       return;
     }
     if (!debug) {
@@ -442,7 +469,13 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
         }
         // The chosen one: a frame (debug marks it with its own arrow).
         const chosen = !debug && selected !== null ? poseOf(selected, alpha) : undefined;
-        if (chosen) drawSelection(ctx, layout.view, boxOf(chosen), timeMs);
+        const box =
+          chosen !== undefined
+            ? boxOf(chosen)
+            : !debug && selected !== null
+              ? deadBox(selected, alpha)
+              : undefined;
+        if (box) drawSelection(ctx, layout.view, box, timeMs);
         if (debug) drawDebug(ctx, layout.view);
       }
       screen.fillStyle = background;
@@ -495,8 +528,16 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
     flyToTile,
     flyToVillager(id) {
       const villager = findVillager(world, id);
-      if (!villager) return false;
-      camera.flyTo({ x: (villager.toX + 0.5) * TILE_SIZE, y: (villager.toY + 0.5) * TILE_SIZE });
+      if (villager) {
+        camera.flyTo({ x: (villager.toX + 0.5) * TILE_SIZE, y: (villager.toY + 0.5) * TILE_SIZE });
+        return true;
+      }
+      // Step 2.8: one who died — to its grave or its body (carried — to its bearer).
+      const rest = findDeceased(world, id)?.rest;
+      if (!rest) return false;
+      const bearer = rest.kind === 'carried' ? findVillager(world, rest.by) : undefined;
+      const at = bearer ? { x: bearer.toX, y: bearer.toY } : rest;
+      camera.flyTo({ x: (at.x + 0.5) * TILE_SIZE, y: (at.y + 0.5) * TILE_SIZE });
       return true;
     },
     debugNote: () => (debug ? (note ?? defaultNote()) : null),

@@ -17,7 +17,8 @@
 import { PALETTE } from '../art/palette.ts';
 import { SPRITES } from '../art/registry.ts';
 import { createSpriteSheet, type SpriteSheet } from '../render/spriteSheet.ts';
-import { bodyOf, swapOf } from '../render/villagers.ts';
+import { bodyOf, standingOf, swapOf } from '../render/villagers.ts';
+import type { Deceased } from '../sim/burial.ts';
 import { stageOf } from '../sim/family.ts';
 import { hashState } from '../sim/hash.ts';
 import type { LoadWarning } from '../sim/save.ts';
@@ -72,7 +73,8 @@ export function createWorldScene(context: SceneContext): Scene {
       flyToTile: view.flyToTile,
       flyToVillager: view.flyToVillager,
       icon: (name, scale) => iconCanvas(sheet, name, scale),
-      portrait: (villager) => portraitCanvas(sheet, villager, world.tick),
+      portrait: (person) =>
+        'died' in person ? deadPortrait(sheet, person) : portraitCanvas(sheet, person, world.tick),
       menuOpen: params.menu,
     });
     panel = createWorldPanel(hud, world, view, autosave, origin, warnings);
@@ -106,6 +108,13 @@ export function createWorldScene(context: SceneContext): Scene {
         walked: villager.walked,
         needs: { ...villager.needs },
         health: villager.health,
+      })),
+    // Step 2.8: the dead — who, where the body is (a grave, the ground, in someone's arms).
+    dead: () =>
+      world.dead.list.map((dead) => ({
+        id: dead.id,
+        name: dead.name,
+        rest: { ...dead.rest },
       })),
   };
 
@@ -147,8 +156,23 @@ const PORTRAIT = { scale: 4, rows: 14 } as const;
  */
 function portraitCanvas(sheet: SpriteSheet, villager: Villager, tick: number): HTMLCanvasElement {
   if (villager.action.kind === 'carried') return infantPortrait(sheet, villager);
-  const stage = stageOf(villager, tick);
-  const name = bodyOf(villager, tick);
+  return standingPortrait(sheet, villager, bodyOf(villager, tick), tick);
+}
+
+/** The portrait of one who died (step 2.8): as it was at its death (an infant — its bundle). */
+function deadPortrait(sheet: SpriteSheet, dead: Deceased): HTMLCanvasElement {
+  if (stageOf(dead, dead.died) === 'infant') return infantPortrait(sheet, dead);
+  return standingPortrait(sheet, dead, standingOf(dead, dead.died), dead.died);
+}
+
+/** Head and shoulders of sprite `name` with the skin and hair of `person` at `tick`. */
+function standingPortrait(
+  sheet: SpriteSheet,
+  person: Pick<Villager, 'born' | 'genes'>,
+  name: string,
+  tick: number,
+): HTMLCanvasElement {
+  const stage = stageOf(person, tick);
   const entry = sheet.entry(name);
   const { scale, rows } = PORTRAIT;
   const headShift = stage === 'child' ? 6 : stage === 'teen' ? 3 : stage === 'elder' ? 2 : 0;
@@ -162,13 +186,16 @@ function portraitCanvas(sheet: SpriteSheet, villager: Villager, tick: number): H
     scale,
     frame: 0,
     animation: 'idle_s',
-    swap: swapOf(villager, tick),
+    swap: swapOf(person, tick),
   });
   return canvas;
 }
 
 /** The portrait of an infant (step 2.3): the bundle from the front, whole, as large as a head. */
-function infantPortrait(sheet: SpriteSheet, villager: Villager): HTMLCanvasElement {
+function infantPortrait(
+  sheet: SpriteSheet,
+  villager: Pick<Villager, 'born' | 'genes'>,
+): HTMLCanvasElement {
   const entry = sheet.entry('infant');
   const scale = PORTRAIT.scale + 2;
   const canvas = document.createElement('canvas');

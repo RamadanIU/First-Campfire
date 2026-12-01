@@ -157,6 +157,9 @@ const WALKS_TO = {
   follow: 'идёт за старшими',
   fetch_food: 'идёт за едой для ребёнка',
   feed: 'несёт еду ребёнку',
+  body: 'идёт к телу умершего',
+  bear: 'несёт тело к месту погребения',
+  mourn: 'идёт к могиле',
 } as const;
 
 /**
@@ -224,6 +227,9 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       if (action.purpose === 'fire' && villager.load) {
         return `несёт к костру ${resourceCount(villager.load.resource, villager.load.count, name)}`;
       }
+      if (action.purpose === 'mourn' && villager.plan.activity === 'mourn') {
+        return 'идёт проводить умершего';
+      }
       if (action.purpose === 'feed' && villager.load) {
         return `несёт ребёнку ${resourceCount(villager.load.resource, villager.load.count, name)}`;
       }
@@ -266,6 +272,12 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       return 'играет';
     case 'feed':
       return 'кормит ребёнка';
+    case 'lift':
+      return 'поднимает тело умершего';
+    case 'bury':
+      return 'предаёт тело земле';
+    case 'mourn':
+      return action.funeral ? 'провожает умершего' : 'стоит у могилы';
     case 'carried':
       return carriedText(villager);
   }
@@ -353,6 +365,9 @@ export const ACTIVITY_NAME: Record<Activity, string> = {
   play: 'игра',
   follow: 'за старшими',
   feed: 'покормить ребёнка',
+  bury: 'похоронить',
+  mourn: 'проводить',
+  visit: 'к могиле',
   order: 'приказ',
 };
 
@@ -383,6 +398,10 @@ const STEP_NAME: Record<PlanStep, string> = {
   fetch_food: 'взять еду',
   to_child: 'подойти к ребёнку',
   feed: 'покормить',
+  lift: 'поднять тело',
+  to_grave: 'отнести к месту погребения',
+  bury: 'предать земле',
+  mourn: 'постоять у могилы',
 };
 
 /** A score of the mind: «0,52». */
@@ -455,6 +474,7 @@ export const MIND = {
 } as const;
 
 export const DIED_OF: Record<DeathReason, string> = {
+  old_age: 'старость',
   hunger: 'голод',
   thirst: 'жажда',
   cold: 'холод',
@@ -472,6 +492,11 @@ export const NEAR_DEATH_OF: Record<Deadly, string> = {
 /** «умерла на 104-й день — голод» — of a dead villager; `day` — the day of the world, from 1. */
 export function deathNote(sex: Sex, day: number, reason: DeathReason): string {
   return `${sex === 'male' ? 'умер' : 'умерла'} на ${day}-й день — ${DIED_OF[reason]}`;
+}
+
+/** «58 лет», «1 год», «меньше года» — an age in whole years. */
+export function yearsText(years: number): string {
+  return years < 1 ? 'меньше года' : `${years} ${plural(years, ['год', 'года', 'лет'])}`;
 }
 
 // ── Events of the journal ────────────────────────────────────────────────────────────────────
@@ -514,6 +539,7 @@ const RULE_CAUSE: Record<Extract<Cause, { kind: 'rule' }>['rule'], string> = {
   fuel: 'прогорели дрова',
   weather: 'погода переменилась сама',
   rain: 'залило дождём',
+  age: 'старость',
 };
 
 /** An event of the journal in words, as the debug journal shows it. */
@@ -540,7 +566,11 @@ export function describeEvent(event: WorldEvent): string {
     case 'villager_fainted':
       return `${event.sex === 'male' ? 'упал' : 'упала'} без сил житель ${event.villager}`;
     case 'villager_died':
-      return `${event.sex === 'male' ? 'умер' : 'умерла'} житель ${event.villager} ${event.name}: ${DIED_OF[event.reason]}`;
+      return `${event.sex === 'male' ? 'умер' : 'умерла'} житель ${event.villager} ${event.name}: ${DIED_OF[event.reason]}, ${yearsText(event.age)}`;
+    case 'villager_buried':
+      return `${event.sex === 'male' ? 'погребён' : 'погребена'} житель ${event.villager} ${event.name} (хоронил житель ${event.by}${event.mourners.length > 0 ? `, провожали ${event.mourners.join(', ')}` : ''})`;
+    case 'grave_visited':
+      return `житель ${event.villager} пришёл к могиле жителя ${event.dead}`;
     case 'fire_lit':
       return `${event.sex === 'male' ? 'развёл' : 'развела'} костёр житель ${event.villager}${event.first ? ' (первый костёр стоянки)' : ''}`;
     case 'fire_out':
@@ -629,7 +659,7 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
     case 'villager_fainted':
       return `${capitalize(name)} ${female ? 'упала' : 'упал'} без сил — не спал${female ? 'а' : ''}`;
     case 'villager_died':
-      return `${female ? 'Умерла' : 'Умер'} ${name} — ${DIED_OF[event.reason]}`;
+      return `${female ? 'Умерла' : 'Умер'} ${name}, ${yearsText(event.age)} — ${DIED_OF[event.reason]}`;
     case 'fire_lit':
       return event.first
         ? `${capitalize(name)} ${female ? 'развела' : 'развёл'} первый костёр`
@@ -649,6 +679,29 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
     default:
       return null;
   }
+}
+
+/**
+ * A burial for the feed (step 2.8): «Зоран погребён — проводили Весана, Турена и Ладко»; more than
+ * three — «… и ещё 2»; none came — «Зоран погребён».
+ */
+export function burialText(
+  dead: FeedWho | undefined,
+  sex: Sex,
+  mourners: readonly (FeedWho | undefined)[],
+): string {
+  const buried = `${dead?.name ?? WHO[sex]} ${bySex(sex, 'погребён', 'погребена')}`;
+  const names = mourners.map((who) => who?.name ?? 'житель');
+  if (names.length === 0) return buried;
+  const shown = names.length > 3 ? names.slice(0, 2) : names;
+  const rest = names.length - shown.length;
+  const list =
+    rest > 0
+      ? `${shown.join(', ')} и ещё ${rest}`
+      : shown.length === 1
+        ? shown[0]!
+        : `${shown.slice(0, -1).join(', ')} и ${shown.at(-1)!}`;
+  return `${buried} — ${names.length === 1 ? bySex(mourners[0]?.sex ?? 'male', 'проводил', 'проводила') : 'проводили'} ${list}`;
 }
 
 /** «Зоран и Весана поссорились» — a quarrel for the feed (step 2.6). */
@@ -777,8 +830,33 @@ function bySex(sex: Sex, male: string, female: string): string {
   return sex === 'female' ? female : male;
 }
 
-/** What a villager remembers, in words (./profile.ts `Memory`), without the date. */
-export function memoryText(memory: Memory, sex: Sex): string {
+/** Whom one lost (step 2.8: «потерял отца»), by the sex of the dead: the accusative. */
+const LOST_KIN = {
+  mother: 'мать',
+  father: 'отца',
+  husband: 'мужа',
+  wife: 'жену',
+  son: 'сына',
+  daughter: 'дочь',
+} as const;
+
+/** The kin of one who remembers: its mother, father, spouse, children by ids. */
+export type KinIds = Pick<Villager, 'mother' | 'father' | 'spouse' | 'children'>;
+
+/** Who the dead `id` (of sex `sex`) was to one with kin `kin`; null — not kin. */
+function lostKin(kin: KinIds, id: number, sex: Sex): keyof typeof LOST_KIN | null {
+  if (kin.mother === id) return 'mother';
+  if (kin.father === id) return 'father';
+  if (kin.spouse === id) return sex === 'female' ? 'wife' : 'husband';
+  if (kin.children.includes(id)) return sex === 'female' ? 'daughter' : 'son';
+  return null;
+}
+
+/**
+ * What a villager remembers, in words (./profile.ts `Memory`), without the date. `kin` — its kin
+ * (step 2.8: the death of a relative — «Потерял отца — Зоран, старость»).
+ */
+export function memoryText(memory: Memory, sex: Sex, kin?: KinIds): string {
   switch (memory.kind) {
     case 'arrived':
       return memory.tick === 0
@@ -790,8 +868,12 @@ export function memoryText(memory: Memory, sex: Sex): string {
       return `${bySex(sex, 'Упал', 'Упала')} без сил — долго не ${bySex(sex, 'спал', 'спала')}`;
     case 'near_death':
       return `Чуть не ${bySex(sex, 'умер', 'умерла')} ${NEAR_DEATH_OF[memory.need]}`;
-    case 'loss':
-      return `${bySex(memory.sex, 'Умер', 'Умерла')} ${memory.name} — ${DIED_OF[memory.reason]}`;
+    case 'loss': {
+      const lost = kin ? lostKin(kin, memory.villager, memory.sex) : null;
+      return lost
+        ? `${bySex(sex, 'Потерял', 'Потеряла')} ${LOST_KIN[lost]} — ${memory.name}, ${DIED_OF[memory.reason]}`
+        : `${bySex(memory.sex, 'Умер', 'Умерла')} ${memory.name} — ${DIED_OF[memory.reason]}`;
+    }
     case 'union':
       return `${bySex(sex, 'Стал жить вместе с женой', 'Стала жить вместе с мужем')} — ${memory.name}`;
     case 'child':
@@ -861,6 +943,12 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
       return 'держится рядом со старшими';
     case 'feed':
       return 'ребёнок проголодался — несёт ему еду';
+    case 'bury':
+      return 'умер человек — тело надо предать земле';
+    case 'mourn':
+      return `умер близкий человек — ${bySex(sex, 'пришёл', 'пришла')} проводить`;
+    case 'visit':
+      return 'тоскует по ушедшему близкому — навещает могилу';
     case 'order':
       return 'так велел наблюдатель';
   }
@@ -906,6 +994,14 @@ function signed(value: number): string {
 }
 
 /** The words of the villager's card (step 2.1, GDD §11.4). */
+/** Where the body of one who died is (step 2.8), for its card. */
+const REST_TEXT = {
+  lying: 'Тело лежит, ещё не погребено',
+  carried: 'Тело несут к месту погребения',
+  burying: 'Тело предают земле',
+  buried: 'Покоится в могиле с камнем у стоянки',
+} as const;
+
 export const CARD = {
   /** «мужчина, 20 лет». */
   who: (sex: Sex, years: number) => `${WHO[sex]}, ${countOf(years, FORMS.year)}`,
@@ -919,6 +1015,17 @@ export const CARD = {
     `${bySex(sex, 'старик', 'пожилая женщина')}, ${countOf(years, FORMS.year)}`,
   /** A woman with child (step 2.3). */
   expecting: 'ждёт ребёнка',
+  /** One who died (step 2.8): «мужчина, прожил 58 лет — старость». */
+  deadWho: (sex: Sex, years: number, reason: DeathReason) =>
+    `${WHO[sex]}, ${years < 1 ? bySex(sex, 'не прожил и года', 'не прожила и года') : `${bySex(sex, 'прожил', 'прожила')} ${countOf(years, FORMS.year)}`} — ${DIED_OF[reason]}`,
+  /**
+   * The years of a life (step 2.8, what the grave keeps): «годы жизни: 3 — 61»; one who came from
+   * nowhere at the creation — «годы жизни: до сотворения мира — 38».
+   */
+  lifeYears: (born: number | null, died: number) =>
+    `годы жизни: ${born === null ? 'до сотворения мира' : born} — ${died}`,
+  /** Where its body is (step 2.8). */
+  rest: (kind: 'lying' | 'carried' | 'burying' | 'buried') => REST_TEXT[kind],
   /** Where it comes from: the first pair came at the creation; the born — their date of birth. */
   origin: (sex: Sex, came: boolean, born: string) =>
     came
@@ -1318,7 +1425,12 @@ export const DATA_SCENE = {
   heredityMeta:
     'Редкие приметы (по ним род узнаётся через поколения) и наследственные особенности (GDD §4.4, шаг 2.5): у пришедшего со стороны — с шансом «Шанс», ребёнку — от каждого родителя с шансом «Наследуется», а если не досталась — снова с шансом «Шанс».',
   heredityKinds: { mark: 'примета', feature: 'особенность' },
-  heredityEffects: { conception: 'зачатие', twins: 'близнецы', child_death: 'детская смертность' },
+  heredityEffects: {
+    conception: 'зачатие',
+    twins: 'близнецы',
+    child_death: 'детская смертность',
+    old_age: 'смерть от старости',
+  },
   heredityActs: 'действует',
   heredityHeads: ['Название · id', 'Вид', 'Шанс', 'Наследуется', 'Влияет', 'Ждёт'],
   skills: (file: string) => `Навыки — ${file}`,
@@ -1363,6 +1475,9 @@ export const DATA_SCENE = {
     play: 'игра',
     follow: 'ходить за старшими',
     feed: 'кормить детей',
+    bury: 'хоронить',
+    mourn: 'провожать',
+    visit: 'навещать могилы',
     roam_reach: 'даль прогулок',
     mood: 'настроение',
     learning: 'учёба',

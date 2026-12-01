@@ -1173,6 +1173,32 @@ function actionAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string
     shift,
   }));
 
+  // Mourning (step 2.8): stands still, the head bowed, both hands folded low in front; the eyes
+  // close now and then. Restrained — at a funeral and at a grave (GDD §15.1, «Тяжёлые темы»).
+  const mournMs = [2600, 900];
+  const foldE = (blink: boolean) =>
+    actionSide(parts, geo, {
+      lower: 0,
+      lean: 0,
+      legs: 'stand',
+      nod: 1,
+      blink,
+      near: js([8, shY + 1], [9, clampY(shY + 4)], [10, clampY(shY + 6)]),
+      far: js([7, shY + 1], [8, clampY(shY + 4)], [9, clampY(shY + 6)]),
+    });
+  const mournE = [foldE(false), foldE(true)];
+  const foldFront = (on: Arm['on']): Arm[] => [
+    { joints: js([lx, shY + 1], [lx, clampY(shY + 4)], [7, clampY(shY + 6)]), side: -1, on },
+    { joints: js([rx, shY + 1], [rx, clampY(shY + 4)], [8, clampY(shY + 6)]), side: 1, on },
+  ];
+  const mournS: ActionFront[] = [false, true].map((blink) => ({
+    ...stand,
+    nod: 1,
+    blink,
+    arms: foldFront('body'),
+  }));
+  const mournN: ActionFront[] = [0, 0].map(() => ({ ...stand, nod: 1, arms: foldFront('under') }));
+
   // Yawning: stands, stretches both arms up, the mouth wide open, the eyes shut; then stands.
   const yawnMs = [1300, 300, 900, 300, 1200];
   const stretchHighY = geo.sideRaisedTopY;
@@ -1387,6 +1413,8 @@ function actionAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string
     ...fronts('shiver', shiverS, shiverN, shiverMs),
     ...sides('yawn', yawnE, yawnMs),
     ...fronts('yawn', yawnS, yawnN, yawnMs),
+    ...sides('mourn', mournE, mournMs),
+    ...fronts('mourn', mournS, mournN, mournMs),
     ...fronts('sit', sitS, sitN, sitMs),
     ...sides('talk', talkE, talkMs),
     ...fronts('talk', talkS, talkN, talkMs),

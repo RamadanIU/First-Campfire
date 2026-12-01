@@ -28,6 +28,9 @@
  *     way (`sit_*`); standing cold — shivers, arms hugging the body (`shiver_*`); standing sleepy —
  *     yawns and stretches (`yawn_*`); hungry — trudges, a hand on the belly (`trudge_*`; the
  *     simulation slows it down too). Squatting, the load is not drawn overhead (it is at the hands).
+ *   - The dead (step 2.8): one taking up a body or laying it in the earth squats (`crouch_*`); one
+ *     carrying it holds it overhead like a load (`carry_*`, `hold_*` — the shroud, `shroudOf`); one at
+ *     a funeral or a grave stands with the head bowed, hands folded (`mourn_*`).
  *   - A woman with child (step 2.3): `woman_pregnant` once it shows (../sim/family.ts
  *     `showsPregnancy`). An infant in a sling (`slingOf`): the bundle `infant` over the carrier's
  *     chest, lower when it squats or sits, in front of the chest in profile; from the back — the
@@ -122,7 +125,7 @@ export function spriteOf(villager: Villager): 'man' | 'woman' {
 }
 
 /** The palette swap for the villager's skin and hair (none for the sprite's own colours). */
-export function swapOf(villager: Villager, tick?: number): PaletteSwap {
+export function swapOf(villager: Pick<Villager, 'genes' | 'born'>, tick?: number): PaletteSwap {
   const swap: Record<string, string> = {};
   const skin = lookOf(villager.genes, 'skin').ramp ?? SKIN_BASE;
   const hair = lookOf(villager.genes, 'hair').ramp ?? HAIR_BASE;
@@ -167,7 +170,19 @@ export const ACTION_ANIMATION = {
   sit: 'sit',
   play: 'play',
   feed: 'crouch',
+  lift: 'crouch',
+  bury: 'crouch',
+  mourn: 'mourn',
 } as const satisfies Partial<Record<VillagerAction['kind'], string>>;
+
+/**
+ * The shroud of one who died (step 2.8): a grown body — `shroud`; a child's (under 8 at its death) —
+ * `shroud_small`.
+ */
+export function shroudOf(dead: Pick<Villager, 'born'> & { died: number }): string {
+  const stage = stageOf(dead, dead.died);
+  return stage === 'infant' || stage === 'child' ? 'shroud_small' : 'shroud';
+}
 
 /** Poses low to the ground: the load is at the hands, not overhead; the head is lower. */
 const SQUATTING: ReadonlySet<string> = new Set(['crouch', 'munch', 'drink', 'kindle', 'stoke']);
@@ -223,12 +238,21 @@ export function animationOf(
  * The sprite of an awake villager: a woman whose pregnancy shows (step 2.3) — rounded.
  */
 export function bodyOf(villager: Villager, tick: number): VillagerSprite {
+  if (villager.sex === 'female' && showsPregnancy(villager, tick)) {
+    const stage = stageOf(villager, tick);
+    if (stage === 'adult') return 'woman_pregnant';
+  }
+  return standingOf(villager, tick);
+}
+
+/** The standing sprite by sex and life stage at `tick` (step 2.4; an infant has none — the adult's). */
+export function standingOf(villager: Pick<Villager, 'sex' | 'born'>, tick: number): VillagerSprite {
   const stage = stageOf(villager, tick);
-  if (stage === 'child') return villager.sex === 'male' ? 'boy' : 'girl';
-  if (stage === 'teen') return villager.sex === 'male' ? 'teen_boy' : 'teen_girl';
-  if (stage === 'elder') return villager.sex === 'male' ? 'elder_man' : 'elder_woman';
-  if (villager.sex === 'female' && showsPregnancy(villager, tick)) return 'woman_pregnant';
-  return spriteOf(villager);
+  const male = villager.sex === 'male';
+  if (stage === 'child') return male ? 'boy' : 'girl';
+  if (stage === 'teen') return male ? 'teen_boy' : 'teen_girl';
+  if (stage === 'elder') return male ? 'elder_man' : 'elder_woman';
+  return male ? 'man' : 'woman';
 }
 
 /** The sprite of a sleeping villager by life stage and sex. */

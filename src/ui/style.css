@@ -1163,6 +1163,11 @@ button.menu-card:focus-visible {
   display: none;
 }
 
+/* One who died (step 2.8): the portrait faded, like a memory. */
+.hud-card .hud-card-portrait-dead canvas {
+  filter: grayscale(0.85) brightness(0.9);
+}
+
 .hud-card-id {
   flex: 1;
   min-width: 0;

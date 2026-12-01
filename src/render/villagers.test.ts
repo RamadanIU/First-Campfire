@@ -71,6 +71,7 @@ function villager(fields: Partial<Villager> = {}): Villager {
     plan: { activity: 'rest', utility: 0.15, since: 0, steps: ['stroll'] },
     thought: 0,
     log: [],
+    bearing: null,
     ...fields,
   };
 }
