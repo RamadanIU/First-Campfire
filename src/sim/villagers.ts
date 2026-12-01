@@ -149,6 +149,7 @@ export type Facing = 'n' | 'e' | 's' | 'w';
 export type WalkPurpose =
   | 'wander'
   | 'order'
+  | 'come'
   | 'eat'
   | 'drink'
   | 'fetch'
@@ -318,6 +319,13 @@ export interface Villager {
   children: number[];
   /** The last significant events of its life, the oldest first (./profile.ts `Memory`). */
   memories: Memory[];
+  /**
+   * Its generation (step 2.9, ./kinship.ts): one who came from outside (the first pair, a wanderer)
+   * — 1; a child — one more than the elder of its parents. The ban on marrying kin counts from it.
+   */
+  generation: number;
+  /** The tick it came to the world from outside (the first pair — 0, a wanderer — step 2.9); null — born in it. */
+  came: number | null;
   /** A woman with child (step 2.3, ./family.ts); null — not pregnant. */
   pregnancy: Pregnancy | null;
   /**
@@ -523,16 +531,32 @@ function restTicks(world: World): number {
   return intRange(world.rng.villagers, min, max);
 }
 
-/** A new villager standing on `tile`, resting a moment before its first walk. */
-function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
+/**
+ * Who comes from outside, made beforehand (step 2.9: a wanderer, ./wanderers.ts — every draw of its
+ * own stream): its profile, genes, character, skills.
+ */
+export interface Newcomer {
+  profile: Profile;
+  genes: Genome;
+  character: Character;
+  skills: Skills;
+}
+
+/**
+ * A new villager standing on `tile`, resting a moment before its first walk: one of the first pair
+ * (drawn here), or a newcomer made beforehand (`made`, step 2.9).
+ */
+function addVillager(world: World, sex: Sex, tile: Tile, home: Tile, made?: Newcomer): Villager {
   const others = world.villagers.list.map((other) => other.genes);
-  const genes = firstGenome(world.rng.genetics, world.rng.villagers, others);
-  const character = firstCharacter(
-    world.rng.character,
-    world.villagers.list.map((other) => other.character),
-  );
-  const until = world.tick + restTicks(world);
-  const profile = firstComer(world, sex, tile, world.villagers.list);
+  const genes = made?.genes ?? firstGenome(world.rng.genetics, world.rng.villagers, others);
+  const character =
+    made?.character ??
+    firstCharacter(
+      world.rng.character,
+      world.villagers.list.map((other) => other.character),
+    );
+  const until = made ? world.tick : world.tick + restTicks(world);
+  const profile = made?.profile ?? firstComer(world, sex, tile, world.villagers.list);
   const villager: Villager = {
     id: world.villagers.nextId,
     name: profile.name,
@@ -544,12 +568,14 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile): Villager {
     spouse: profile.spouse,
     children: profile.children,
     memories: profile.memories,
+    generation: profile.generation,
+    came: profile.came,
     pregnancy: null,
     carrier: null,
     genes,
     character,
     brought: 0,
-    skills: firstSkills(world.rng.skills, genes),
+    skills: made?.skills ?? firstSkills(world.rng.skills, genes),
     home: { ...home },
     x: tile.x,
     y: tile.y,
@@ -633,6 +659,11 @@ export function addNewborn(
   world.villagers.nextId += 1;
   world.villagers.list.push(villager);
   return villager;
+}
+
+/** A newcomer made beforehand (step 2.9: a wanderer) stands on `tile`; its home — `home`. */
+export function addComer(world: World, sex: Sex, tile: Tile, home: Tile, made: Newcomer): Villager {
+  return addVillager(world, sex, tile, home, made);
 }
 
 /** Is the villager an infant carried in a sling (step 2.3)? It neither walks nor takes up a tile. */
@@ -733,6 +764,34 @@ export function orderWalk(world: World, villager: Villager, goal: Tile): PathRes
     };
   }
   return result;
+}
+
+/**
+ * A wanderer (step 2.9, ./wanderers.ts) sets off to the camp: a free tile near its middle no one
+ * else walks to. Returns false if there is no way (it stays and lives on, the camp its home).
+ */
+export function comeToCamp(world: World, villager: Villager): boolean {
+  const near = freeTileNear(world, world.camp.x, world.camp.y, villager);
+  let goal = near;
+  // The tiles next to it, ring by ring, till one no other walks to.
+  for (let r = 1; goal && isGoalOfAnother(world, goal, villager) && r < 6; r++) {
+    goal = freeTileNear(world, world.camp.x + r, world.camp.y + (r % 2), villager);
+  }
+  if (!goal) return false;
+  // A long way: not around the people — those at the camp will have moved by the time it comes
+  // (on the way it gives way and finds a way round, as every walker does).
+  const result = findPath(world.map, world.objects, { x: villager.toX, y: villager.toY }, goal);
+  if (!result.ok) return false;
+  adopt(world, villager, { activity: 'come', utility: 0, since: world.tick, steps: [] }, 'came');
+  villager.action = {
+    kind: 'walk',
+    purpose: 'come',
+    goal: { ...goal },
+    path: [...result.path],
+    waited: 0,
+    source: null,
+  };
+  return true;
 }
 
 /** Rest: stand for a while (or `ticks`) before the next step. */

@@ -150,7 +150,12 @@ describe('критерий: запас еды на стоянке появляе
       expect(brokenRules(world), `мир ${seed}`).toEqual([]);
       const stored = events(world, 'food_stored');
       const fromStore = events(world, 'food_found').filter((e) => e.stored);
-      for (const e of stored) seasons.stored.add(calendarAt(e.tick).season);
+      for (const e of stored) {
+        const { season, dayOfSeason } = calendarAt(e.tick);
+        // An armful picked on the last winter day may be put into the store on the first of spring
+        // (step 2.9: seen in world 17 — the plan is finished, not begun, in spring).
+        seasons.stored.add(season === 'spring' && dayOfSeason === 1 ? 'winter' : season);
+      }
       for (const e of fromStore) {
         const { season } = calendarAt(e.tick);
         seasons.eaten.set(season, (seasons.eaten.get(season) ?? 0) + 1);

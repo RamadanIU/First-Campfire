@@ -143,6 +143,7 @@ export function villagerName(sex: Sex | undefined, id: number): string {
 const WALKS_TO = {
   wander: 'гуляет у стоянки',
   order: 'идёт, куда послали',
+  come: 'идёт к стоянке',
   eat: 'идёт к малине',
   drink: 'идёт к воде',
   wood: 'идёт за дровами',
@@ -368,6 +369,7 @@ export const ACTIVITY_NAME: Record<Activity, string> = {
   bury: 'похоронить',
   mourn: 'проводить',
   visit: 'к могиле',
+  come: 'к стоянке',
   order: 'приказ',
 };
 
@@ -437,6 +439,7 @@ const WHY_TEXT: Record<Exclude<Why, 'chose'>, (from: string, plan: string) => st
   order: () => 'приказ наблюдателя',
   faint: () => 'упал без сил → сон',
   invited: (_from, plan) => `позвали → ${plan}`,
+  came: () => 'странник увидел стоянку → к стоянке',
 };
 
 export const MIND = {
@@ -540,6 +543,7 @@ const RULE_CAUSE: Record<Extract<Cause, { kind: 'rule' }>['rule'], string> = {
   weather: 'погода переменилась сама',
   rain: 'залило дождём',
   age: 'старость',
+  wanderers: 'стоянку увидели издалека',
 };
 
 /** An event of the journal in words, as the debug journal shows it. */
@@ -569,6 +573,8 @@ export function describeEvent(event: WorldEvent): string {
       return `${event.sex === 'male' ? 'умер' : 'умерла'} житель ${event.villager} ${event.name}: ${DIED_OF[event.reason]}, ${yearsText(event.age)}`;
     case 'villager_buried':
       return `${event.sex === 'male' ? 'погребён' : 'погребена'} житель ${event.villager} ${event.name} (хоронил житель ${event.by}${event.mourners.length > 0 ? `, провожали ${event.mourners.join(', ')}` : ''})`;
+    case 'wanderers_seen':
+      return `с края земли к стоянке идут странники: ${event.names.map((name, i) => `${name} (житель ${event.villagers[i]})`).join(', ')}`;
     case 'grave_visited':
       return `житель ${event.villager} пришёл к могиле жителя ${event.dead}`;
     case 'fire_lit':
@@ -651,7 +657,10 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
   const female = sex === 'female';
   switch (event.type) {
     case 'villager_arrived':
-      return `${female ? 'Пришла' : 'Пришёл'} ${name}`;
+      // Step 2.9: after the creation — a wanderer taken in at the camp.
+      return event.tick === 0
+        ? `${female ? 'Пришла' : 'Пришёл'} ${name}`
+        : `${female ? 'Странница' : 'Странник'} ${name} ${female ? 'пришла' : 'пришёл'} к костру`;
     case 'need_ran_out':
       return event.need === 'sleep' ? null : `${capitalize(name)} ${RAN_OUT[event.need]}`;
     case 'villager_nearly_died':
@@ -702,6 +711,19 @@ export function burialText(
         ? shown[0]!
         : `${shown.slice(0, -1).join(', ')} и ${shown.at(-1)!}`;
   return `${buried} — ${names.length === 1 ? bySex(mourners[0]?.sex ?? 'male', 'проводил', 'проводила') : 'проводили'} ${list}`;
+}
+
+/**
+ * Wanderers seen coming (step 2.9) for the feed: «К стоянке идёт странник Мирослав», «К стоянке идут
+ * странники: Мирослав и Добра».
+ */
+export function wanderersText(names: readonly string[], sexes: readonly Sex[]): string {
+  if (names.length === 1) {
+    return `К стоянке ${bySex(sexes[0] ?? 'male', 'идёт странник', 'идёт странница')} ${names[0]}`;
+  }
+  const women = sexes.every((sex) => sex === 'female');
+  const list = `${names.slice(0, -1).join(', ')} и ${names.at(-1)}`;
+  return `К стоянке идут ${women ? 'странницы' : 'странники'}: ${list}`;
 }
 
 /** «Зоран и Весана поссорились» — a quarrel for the feed (step 2.6). */
@@ -861,7 +883,7 @@ export function memoryText(memory: Memory, sex: Sex, kin?: KinIds): string {
     case 'arrived':
       return memory.tick === 0
         ? `${bySex(sex, 'Пришёл', 'Пришла')} к стоянке в день сотворения мира`
-        : `${bySex(sex, 'Пришёл', 'Пришла')} к стоянке`;
+        : `${bySex(sex, 'Пришёл к стоянке странником', 'Пришла к стоянке странницей')}`;
     case 'first_fire':
       return `${bySex(sex, 'Развёл', 'Развела')} первый костёр стоянки`;
     case 'fainted':
@@ -949,6 +971,8 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
       return `умер близкий человек — ${bySex(sex, 'пришёл', 'пришла')} проводить`;
     case 'visit':
       return 'тоскует по ушедшему близкому — навещает могилу';
+    case 'come':
+      return `${bySex(sex, 'странник', 'странница')} — ${bySex(sex, 'увидел', 'увидела')} дым стоянки и идёт к людям`;
     case 'order':
       return 'так велел наблюдатель';
   }
@@ -1026,11 +1050,16 @@ export const CARD = {
     `годы жизни: ${born === null ? 'до сотворения мира' : born} — ${died}`,
   /** Where its body is (step 2.8). */
   rest: (kind: 'lying' | 'carried' | 'burying' | 'buried') => REST_TEXT[kind],
-  /** Where it comes from: the first pair came at the creation; the born — their date of birth. */
-  origin: (sex: Sex, came: boolean, born: string) =>
-    came
+  /**
+   * Where it comes from: the first pair came at the creation; a wanderer (step 2.9) — when it came;
+   * the born — their date of birth and generation (step 2.9: «родилась: год 12, весна · 3-е поколение»).
+   */
+  origin: (sex: Sex, came: number | null, date: string, generation: number) =>
+    came === 0
       ? `${bySex(sex, 'пришёл', 'пришла')} при сотворении мира`
-      : `${bySex(sex, 'родился', 'родилась')}: ${born}`,
+      : came !== null
+        ? `${bySex(sex, 'пришёл странником', 'пришла странницей')}: ${date}`
+        : `${bySex(sex, 'родился', 'родилась')}: ${date} · ${generation}-е поколение`,
   now: 'Сейчас',
   why: 'Почему',
   needs: 'Нужды',
@@ -1048,7 +1077,9 @@ export const CARD = {
   /** Relations with acquaintances (step 2.2, GDD §4.7). */
   relations: 'Отношения',
   /** A relation in words and its number: «дружба, +45». */
-  relation: (value: number) => `${relationWord(value)}, ${signed(Math.round(value))}`,
+  /** A relation (step 2.2); with a newcomer not yet close (step 2.9, GDD §8.7) — «чужак». */
+  relation: (value: number, stranger = false) =>
+    `${stranger && value < 15 ? 'чужак' : relationWord(value)}, ${signed(Math.round(value))}`,
   relationsEmpty: (sex: Sex) => `Пока ни с кем не ${bySex(sex, 'знаком', 'знакома')}`,
   relationsMore: (n: number) => `…и ещё ${n}`,
   /** Genes (step 2.5, GDD §4.4). */

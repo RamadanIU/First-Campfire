@@ -41,6 +41,8 @@ function villager(fields: Partial<Villager> = {}): Villager {
     spouse: null,
     children: [],
     memories: [],
+    generation: 1,
+    came: 0,
     pregnancy: null,
     carrier: null,
     genes: genomeOf(),

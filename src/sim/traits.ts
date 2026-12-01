@@ -93,6 +93,20 @@ function countOf(rng: Rng): number {
   return intRange(rng, min, max);
 }
 
+/**
+ * The character of a stranger (step 2.9: a wanderer, GDD §8.7): every trait at random, as it comes —
+ * a wanderer may well be quarrelsome.
+ */
+export function strangerCharacter(rng: Rng): Character {
+  const traits: Trait[] = [];
+  const count = countOf(rng);
+  for (let i = 0; i < count; i++) {
+    const id = randomTrait(rng, traitIds({ traits, forming: 0 }));
+    if (id !== null) traits.push({ id, origin: 'birth', from: null });
+  }
+  return { traits, forming: 0 };
+}
+
 /** Tries to draw a first comer who gets on with the others; one is all but always enough. */
 const FIRST_TRIES = 20;
 
@@ -104,15 +118,7 @@ const FIRST_TRIES = 20;
  * (`harmonyOf` below zero).
  */
 export function firstCharacter(rng: Rng, others: readonly Character[] = []): Character {
-  const draw = (): Character => {
-    const traits: Trait[] = [];
-    const count = countOf(rng);
-    for (let i = 0; i < count; i++) {
-      const id = randomTrait(rng, traitIds({ traits, forming: 0 }));
-      if (id !== null) traits.push({ id, origin: 'birth', from: null });
-    }
-    return { traits, forming: 0 };
-  };
+  const draw = () => strangerCharacter(rng);
   const clashes = (character: Character) =>
     temperOf(character) < 0 ||
     others.some((other) => harmonyOf({ character }, { character: other }) < 0);

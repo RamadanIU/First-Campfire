@@ -23,9 +23,13 @@ export type Cause =
   /**
    * A law of the world itself: `genesis` (the world's creation), `calendar` (time passing), `fuel`
    * (step 1.9: the wood of a fire burnt out), `weather` (step 1.10: the weather changed by itself),
-   * `rain` (step 1.10: the rain soaked the fire out), `age` (step 2.8: one died of old age).
+   * `rain` (step 1.10: the rain soaked the fire out), `age` (step 2.8: one died of old age),
+   * `wanderers` (step 2.9: strangers came by the camp seen from afar, GDD §2.5).
    */
-  | { kind: 'rule'; rule: 'genesis' | 'calendar' | 'fuel' | 'weather' | 'rain' | 'age' }
+  | {
+      kind: 'rule';
+      rule: 'genesis' | 'calendar' | 'fuel' | 'weather' | 'rain' | 'age' | 'wanderers';
+    }
   /** Another event of the journal, by id. */
   | { kind: 'event'; event: number }
   /** A need of a villager (step 1.4): its scale fell to zero. */
@@ -61,8 +65,23 @@ export type EventBody =
   | { type: 'fireflies_gone'; count: number }
   /** The weather changed (step 1.10): its spell was over; the cause is the rule `weather`. */
   | { type: 'weather_changed'; from: WeatherKind; to: WeatherKind }
-  /** A villager came to the world: the first two at its creation (step 1.3). */
+  /**
+   * A villager came to the world: the first two at its creation (step 1.3); a wanderer (step 2.9)
+   * — when it came up to the camp and was taken in (the cause — the event of its group seen).
+   */
   | { type: 'villager_arrived'; villager: number; name: string; sex: Sex; x: number; y: number }
+  /**
+   * Wanderers came out at the edge of the land and go to the camp (step 2.9, GDD §2.5): who (ids,
+   * names and sexes, in order), where they came out. The cause is the rule `wanderers`.
+   */
+  | {
+      type: 'wanderers_seen';
+      villagers: number[];
+      names: string[];
+      sexes: Sex[];
+      x: number;
+      y: number;
+    }
   /**
    * A need of a villager fell to zero (step 1.4): hunger or thirst begins to harm health. The
    * cause is the need itself; the death it may lead to points here.
@@ -181,6 +200,9 @@ export type EventBody =
       x: number;
       y: number;
       relation: number;
+      /** Step 2.9: their coefficient of kinship (./kinship.ts; 0 — not kin) and the elder generation of the two. */
+      kinship: number;
+      generation: number;
     }
   /**
    * A woman conceived (step 2.3, GDD §4.8): the season's chance (`chance`, 0…1, with every factor)
@@ -210,6 +232,12 @@ export type EventBody =
       y: number;
       twin: boolean;
       gifted: Talent[];
+      /**
+       * Step 2.9: the kinship of the parents (./kinship.ts; 0 — not kin); `frail` — as a child of
+       * kin it was born frail (`kinship.frailFeature`, GDD §4.4).
+       */
+      kinship: number;
+      frail: boolean;
     }
   /**
    * A villager died (step 1.4). `reason` — of what; the cause is the event of the need that ran

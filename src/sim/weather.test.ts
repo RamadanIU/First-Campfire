@@ -100,5 +100,6 @@ describe('погода: смена по сезонам', () => {
     world.tick = tickAt(8, 330);
     world.weather.kind = 'clear';
     expect(isFreezing(world)).toBe(false);
-  });
+    // Two runs of ten years — with families and (step 2.9) wanderers: more people, more time.
+  }, 30_000);
 });

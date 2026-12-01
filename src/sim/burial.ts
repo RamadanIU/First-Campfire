@@ -68,6 +68,9 @@ export interface Deceased {
   spouse: number | null;
   children: number[];
   memories: Memory[];
+  /** Its generation and when it came from outside (step 2.9, as `Villager`). */
+  generation: number;
+  came: number | null;
   genes: Genome;
   character: Character;
   skills: Skills;
@@ -137,6 +140,8 @@ export function archive(world: World, villager: Villager, reason: DeathReason, e
     spouse: villager.spouse,
     children: [...villager.children],
     memories: villager.memories.map((memory) => ({ ...memory })),
+    generation: villager.generation,
+    came: villager.came,
     genes: structuredClone(villager.genes),
     character: structuredClone(villager.character),
     skills: structuredClone(villager.skills),

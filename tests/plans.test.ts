@@ -213,6 +213,7 @@ const STEPS_OF: Record<Activity, readonly string[]> = {
   bury: ['walk:body', 'lift', 'walk:bear', 'bury'],
   mourn: ['walk:mourn', 'mourn'],
   visit: ['walk:mourn', 'mourn'],
+  come: ['walk:come'],
   order: ['walk:order'],
 };
 

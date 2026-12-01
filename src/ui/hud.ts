@@ -32,10 +32,11 @@ import { hiddenOf, lookOf, TALENTS } from '../sim/genetics.ts';
 import type { Decision } from '../sim/minds.ts';
 import { moodOf } from '../sim/mood.ts';
 import type { Tile } from '../sim/path.ts';
-import { ageOf, cameFromOutside } from '../sim/profile.ts';
+import { ageOf } from '../sim/profile.ts';
 import { levelOf, skillOf } from '../sim/skills.ts';
 import { acquaintancesOf } from '../sim/social.ts';
 import { findVillager, type Villager } from '../sim/villagers.ts';
+import { isStranger } from '../sim/wanderers.ts';
 import { airTemperature, type WeatherKind } from '../sim/weather.ts';
 import type { World } from '../sim/world.ts';
 import { dateOf, shortDateOf } from './dates.ts';
@@ -120,6 +121,7 @@ const NEED_ICON = { food: 'bubble_food', water: 'bubble_water', warmth: 'bubble_
 function feedIcon(entry: FeedEntry, world: World): string {
   switch (entry.type) {
     case 'villager_arrived':
+    case 'wanderers_seen':
       return 'hud_people';
     case 'villager_died':
       return 'hud_death';
@@ -515,7 +517,17 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   const showRelations = (villager: Villager) => {
     const known = acquaintancesOf(world, villager.id);
     const shown = known.slice(0, RELATIONS_SHOWN);
-    const key = JSON.stringify([known.length, shown.map((r) => [r.id, Math.round(r.value)])]);
+    // Step 2.9: a newcomer and the people of the camp are strangers to each other at first.
+    const stranger = (id: number) => {
+      const other = findVillager(world, id);
+      return (
+        isStranger(villager, world.tick) || (other !== undefined && isStranger(other, world.tick))
+      );
+    };
+    const key = JSON.stringify([
+      known.length,
+      shown.map((r) => [r.id, Math.round(r.value), stranger(r.id)]),
+    ]);
     if (key === shownRelations) return;
     shownRelations = key;
     if (known.length === 0) {
@@ -526,7 +538,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     }
     const rows: HTMLElement[] = shown.flatMap((relation) => [
       h('dt', '', kinButton(relation.id)),
-      h('dd', '', CARD.relation(relation.value)),
+      h('dd', '', CARD.relation(relation.value, stranger(relation.id))),
     ]);
     if (known.length > shown.length) {
       rows.push(
@@ -737,7 +749,12 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     setText(cardWho, villager.pregnancy ? `${who} · ${CARD.expecting}` : who);
     setText(
       cardOrigin,
-      CARD.origin(villager.sex, cameFromOutside(villager), shortDateOf(Math.max(0, villager.born))),
+      CARD.origin(
+        villager.sex,
+        villager.came,
+        shortDateOf(villager.came ?? Math.max(0, villager.born)),
+        villager.generation,
+      ),
     );
     setText(cardDoing, `${CARD.now}: ${doingOf(villager, resourceName)}`);
     const decision: Decision | undefined = villager.log.at(-1);

@@ -130,8 +130,9 @@ describe('лента событий', () => {
       for (const object of world.objects.list) object.stock = 0;
       stepWorld(world);
     }
-    // Step 2.3: a son was born to them — left alone, his cries come after: a longer feed.
-    const feed = createFeed(20);
+    // Step 2.3: a son was born to them — left alone, his cries come after: a longer feed. Step 2.9:
+    // a wanderer came to the barren land too, and her lines come after theirs.
+    const feed = createFeed(40);
     feed.update(world);
     const deaths = feed.entries.filter(
       (entry) => entry.type === 'villager_died' && entry.villager <= 2,

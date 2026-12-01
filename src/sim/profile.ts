@@ -67,21 +67,27 @@ export interface Profile {
   spouse: number | null;
   children: number[];
   memories: Memory[];
+  /** Its generation (step 2.9, ./kinship.ts): one who came from outside — 1, a child — the elder parent's + 1. */
+  generation: number;
+  /** The tick it came to the world from outside (the first pair — 0, a wanderer — step 2.9); null — born in it. */
+  came: number | null;
 }
 
 /**
- * The profile of one of the first pair, who comes to the world at its creation on `tile`: a name
- * not worn by `living`, a young adult's age, no known parents. Draws from the stream `profiles`.
+ * The profile of one who comes to the world from outside on `tile`: a name not worn by `living`, a
+ * young adult's age (`ages`, years), no known parents, the first generation. The first pair (at the
+ * creation) draws from the stream `profiles`, a wanderer (step 2.9) — from `rng`.
  */
 export function firstComer(
   world: World,
   sex: Sex,
   tile: Tile,
   living: readonly Villager[],
+  rng = world.rng.profiles,
+  ages: { min: number; max: number } = DATA.balance.life.firstPairAge,
 ): Profile {
-  const rng = world.rng.profiles;
   const name = pickName(rng, sex, new Set(living.map((villager) => villager.name)));
-  const { min, max } = DATA.balance.life.firstPairAge;
+  const { min, max } = ages;
   const years = intRange(rng, min, max);
   // Its birthday — any tick of the year: at the creation it is `years` old exactly.
   const sinceBirthday = intRange(rng, 0, TICKS_PER_YEAR - 1);
@@ -94,6 +100,8 @@ export function firstComer(
     spouse: null,
     children: [],
     memories: [],
+    generation: 1,
+    came: world.tick,
   };
 }
 

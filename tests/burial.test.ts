@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buriedAt, findDeceased, yearsLived } from '../src/sim/burial.ts';
-import { TICKS_PER_YEAR, TIME } from '../src/sim/calendar.ts';
+import { TICKS_PER_SEASON, TICKS_PER_YEAR, TIME } from '../src/sim/calendar.ts';
 import { isAdult } from '../src/sim/family.ts';
 import { killVillager } from '../src/sim/life.ts';
 import { objectAt } from '../src/sim/objects.ts';
@@ -49,7 +49,8 @@ function bodyRules(world: World): string[] {
 function victimOf(world: World) {
   return world.villagers.list.find(
     (villager) =>
-      villager.mother === null &&
+      // Step 2.9: of the first pair (came at the creation), not a wanderer (no parents either).
+      villager.came === 0 &&
       world.villagers.list.filter((other) => other !== villager && isAdult(world, other)).length >=
         2,
   );
@@ -59,7 +60,9 @@ describe('старость, смерть, погребение, траур (ша
   it('появляется первая могила, близкие провожают и приходят к ней', () => {
     for (const seed of [1, 2, 3]) {
       const world = createWorld(seed);
-      runTicks(world, 20 * TICKS_PER_YEAR);
+      // At the start of summer of year 21: the people are fed (step 2.9: with wanderers the camp is
+      // bigger, and on the first dawn of spring its hungry go far for food — eating comes first).
+      runTicks(world, 20 * TICKS_PER_YEAR + TICKS_PER_SEASON);
       // Old age has not come yet: the first pair is under 45.
       expect(
         world.dead.list.every((dead) => dead.reason !== 'old_age'),
@@ -89,7 +92,10 @@ describe('старость, смерть, погребение, траур (ша
       const { x, y } = dead.rest;
       // The grave: a new object with a stone, outside the camp; it keeps who lies there.
       expect(objectAt(world.map, world.objects, x, y)?.def).toBe('grave');
-      expect(world.objects.list.filter((object) => object.def === 'grave').length).toBe(graves + 1);
+      // Step 2.9: with wanderers the camp is bigger — others who died lately may be buried meanwhile.
+      expect(
+        world.objects.list.filter((object) => object.def === 'grave').length,
+      ).toBeGreaterThanOrEqual(graves + 1);
       expect(Math.hypot(x - world.camp.x, y - world.camp.y)).toBeGreaterThan(4);
       expect(buriedAt(world, x, y)).toBe(dead);
       expect(yearsLived(dead)).toBeGreaterThanOrEqual(30);
