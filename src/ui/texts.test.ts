@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorldEvent } from '../sim/events.ts';
 import type { LoadError } from '../sim/save.ts';
 import {
+  CARD,
   capitalize,
   countOf,
   dateText,
@@ -11,10 +12,12 @@ import {
   feedText,
   loadErrorText,
   loadWarningText,
+  memoryText,
   plural,
   shortDateText,
   speedName,
   storedSize,
+  wanderersText,
   zoomName,
 } from './texts.ts';
 
@@ -102,6 +105,31 @@ describe('модуль текстов', () => {
     expect(loadWarningText({ code: 'data_changed' })).toMatch(/таблицах данных изменились/);
   });
 
+  it('странники (шаг 2.9): лента, память, карточка — «пришёл странником», «чужак»', () => {
+    expect(wanderersText(['Мирослав'], ['male'])).toBe('К стоянке идёт странник Мирослав');
+    expect(wanderersText(['Добра'], ['female'])).toBe('К стоянке идёт странница Добра');
+    expect(wanderersText(['Мирослав', 'Добра'], ['male', 'female'])).toBe(
+      'К стоянке идут странники: Мирослав и Добра',
+    );
+    expect(wanderersText(['Добра', 'Лада', 'Вита'], ['female', 'female', 'female'])).toBe(
+      'К стоянке идут странницы: Добра, Лада и Вита',
+    );
+    expect(memoryText({ kind: 'arrived', tick: 9000, event: 5 }, 'female')).toBe(
+      'Пришла к стоянке странницей',
+    );
+    expect(memoryText({ kind: 'arrived', tick: 0, event: 2 }, 'male')).toBe(
+      'Пришёл к стоянке в день сотворения мира',
+    );
+    expect(CARD.origin('male', 0, 'год 1, весна', 1)).toBe('пришёл при сотворении мира');
+    expect(CARD.origin('female', 9000, 'год 2, лето', 1)).toBe('пришла странницей: год 2, лето');
+    expect(CARD.origin('female', null, 'год 12, весна', 3)).toBe(
+      'родилась: год 12, весна · 3-е поколение',
+    );
+    expect(CARD.relation(-10, true)).toBe('чужак, −10');
+    expect(CARD.relation(-10)).toBe('знакомы, −10');
+    expect(CARD.relation(30, true)).toBe('симпатия, +30');
+  });
+
   it('размер сохранения — в КБ или МБ', () => {
     expect(storedSize(10)).toBe('1 КБ');
     expect(storedSize(1_800_000)).toBe('1,7 МБ');
@@ -112,6 +140,13 @@ describe('модуль текстов', () => {
     const rad = { sex: 'male', name: 'Радомир' } as const;
     expect(feedText(event({ type: 'villager_arrived', sex: 'female' }), lada)).toBe('Пришла Лада');
     expect(feedText(event({ type: 'villager_arrived', sex: 'male' }), rad)).toBe('Пришёл Радомир');
+    // Step 2.9: after the creation — a wanderer taken in at the camp.
+    expect(feedText(event({ type: 'villager_arrived', sex: 'female', tick: 9000 }), lada)).toBe(
+      'Странница Лада пришла к костру',
+    );
+    expect(feedText(event({ type: 'villager_arrived', sex: 'male', tick: 9000 }), rad)).toBe(
+      'Странник Радомир пришёл к костру',
+    );
     expect(
       feedText(event({ type: 'villager_died', sex: 'female', reason: 'hunger', age: 23 }), lada),
     ).toBe('Умерла Лада, 23 года — голод');

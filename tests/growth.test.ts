@@ -54,6 +54,8 @@ function addChildOfAge(world: World, ageYears: number, sex: 'male' | 'female' = 
       spouse: null,
       children: [],
       memories: [],
+      generation: 2,
+      came: null,
     },
   );
   mother.children.push(child.id);

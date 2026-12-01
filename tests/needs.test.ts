@@ -26,14 +26,19 @@ function events<T extends WorldEvent['type']>(world: World, type: T) {
   return world.events.list.filter((e): e is Extract<WorldEvent, { type: T }> => e.type === type);
 }
 
+/** Is one of the first pair (ids 1, 2) alive? */
+function pairAlive(world: World): boolean {
+  return world.villagers.list.some((v) => v.id <= 2);
+}
+
 /**
- * Run until everyone is dead or `ticks` pass; returns the ticks run. `warm` — in a mild climate
- * (`stepWarm`: maps without trees have no fire, and winter would kill first — step 1.10); `each` —
- * after every tick.
+ * Run until the first pair is dead (step 2.9: wanderers who came later live on) or `ticks` pass;
+ * returns the ticks run. `warm` — in a mild climate (`stepWarm`: maps without trees have no fire,
+ * and winter would kill first — step 1.10); `each` — after every tick.
  */
 function runUntilAllDead(world: World, ticks: number, warm = false, each?: () => void): number {
   let run = 0;
-  while (world.villagers.list.length > 0 && run < ticks) {
+  while (pairAlive(world) && run < ticks) {
     if (warm) stepWarm(world);
     else stepWorld(world);
     each?.();
@@ -116,15 +121,16 @@ describe('критерий: смерть от голода и от жажды �
       { x: 10, y: 4 },
     ]);
     runUntilAllDead(world, 80 * DAY, true);
-    expect(world.villagers.list).toEqual([]);
-    const ranOut = events(world, 'need_ran_out');
+    expect(pairAlive(world)).toBe(false);
+    // Step 2.9: of the first pair — a wanderer may have come to the barren meadow later.
+    const ranOut = events(world, 'need_ran_out').filter((e) => e.villager <= 2);
     expect(ranOut.map((e) => e.need)).toEqual(['food', 'food']);
     for (const e of ranOut) {
       expect(e.tick).toBeGreaterThanOrEqual(25 * DAY - 2);
       expect(e.tick).toBeLessThanOrEqual(25 * DAY + 2);
       expect(e.cause).toEqual({ kind: 'need', villager: e.villager, need: 'food' });
     }
-    const deaths = events(world, 'villager_died');
+    const deaths = events(world, 'villager_died').filter((e) => e.villager <= 2);
     expect(deaths).toHaveLength(2);
     for (const death of deaths) {
       expect(death).toMatchObject({ reason: 'hunger', foodReachable: false, waterReachable: true });
@@ -146,8 +152,8 @@ describe('критерий: смерть от голода и от жажды �
     ]);
     // Berries without end (step 1.11: a bush bears a handful a year) — hunger must not hasten death.
     runUntilAllDead(world, 50 * DAY, true, () => plenty(world));
-    expect(world.villagers.list).toEqual([]);
-    const deaths = events(world, 'villager_died');
+    expect(pairAlive(world)).toBe(false);
+    const deaths = events(world, 'villager_died').filter((e) => e.villager <= 2);
     expect(deaths).toHaveLength(2);
     for (const death of deaths) {
       // Berries are in reach — unless it is winter (step 1.10: no berries in winter).
@@ -161,7 +167,11 @@ describe('критерий: смерть от голода и от жажды �
       expect(death.tick - cause!.tick).toBeLessThanOrEqual(20 * DAY + 2);
     }
     // They ate meanwhile: hunger never ran out.
-    expect(events(world, 'need_ran_out').every((e) => e.need === 'water')).toBe(true);
+    expect(
+      events(world, 'need_ran_out')
+        .filter((e) => e.villager <= 2)
+        .every((e) => e.need === 'water'),
+    ).toBe(true);
   });
 });
 
@@ -195,7 +205,8 @@ describe('критерий: житель не умирает при доступ
       barren();
       // The barren rule acts as the crops ripen (right after the system `harvest`), not after the
       // whole tick: a death at the start of a day must not see a share that is never to be.
-      for (let run = 0; world.villagers.list.length > 0 && run < 150 * DAY; run++) {
+      // Step 2.9: till the first pair is dead (wanderers come to the barren land and live on).
+      for (let run = 0; pairAlive(world) && run < 150 * DAY; run++) {
         world.tick += 1;
         for (const system of SYSTEMS) {
           system.step(world);

@@ -161,13 +161,13 @@
       "autumn": 40,
       "winter": 120
     },
-    "nearTiles": 2,
+    "nearTiles": 3,
     "sleepWalkTiles": 6,
     "coldSleepWalkTiles": 60,
     "coldSleepBelow": 0,
     "heat": 35,
     "rainOutTicks": 150,
-    "heatRadius": 4,
+    "heatRadius": 5,
     "woodReserve": 20,
     "woodBoost": 0.2
   },
@@ -326,6 +326,26 @@
     "visitFloor": 0.5,
     "visitTicks": { "min": 60, "max": 120 },
     "freshDays": 12
+  },
+  "kinship": {
+    "depth": 4,
+    "banGeneration": 3,
+    "banAbove": 0.03125,
+    "frailFeature": "weak_lungs",
+    "frailFactor": 1
+  },
+  "wanderers": {
+    "years": { "min": 2, "max": 5 },
+    "spreadYears": 2.5,
+    "group": { "one": 70, "two": 25, "three": 5 },
+    "age": { "min": 16, "max": 32 },
+    "noFire": 0.5,
+    "perPerson": 0.05,
+    "mostVisible": 2,
+    "strangerRelation": -10,
+    "companions": 20,
+    "strangerYears": 2,
+    "welcomeTiles": 4
   },
   "mood": {
     "needs": { "food": 1, "water": 1, "sleep": 1, "warmth": 1, "social": 0.5, "leisure": 0.5 },

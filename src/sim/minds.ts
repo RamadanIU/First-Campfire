@@ -678,6 +678,7 @@ export type Activity =
   | 'bury'
   | 'mourn'
   | 'visit'
+  | 'come'
   | 'order';
 
 /**
@@ -692,8 +693,11 @@ export type ActivityId = 'eat' | 'drink';
 /** A trip that may be put off for another need first (precaution): to eat, to drink, to scout. */
 export type Ahead = ActivityId | 'scout';
 
-/** Activities the mind weighs (the observer's order is given, not chosen). */
-export type Option = Exclude<Activity, 'order'>;
+/**
+ * Activities the mind weighs (the observer's order is given, not chosen; so is a wanderer's way to
+ * the camp — step 2.9, ./wanderers.ts).
+ */
+export type Option = Exclude<Activity, 'order' | 'come'>;
 
 /**
  * A step of a plan (./villagers.ts carries them out): `stand` — rest standing a while; `stroll` —
@@ -927,6 +931,14 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
     utility: (world, villager) => visitWorth(world, villager),
     hold: 'firm',
     steps: ['go', 'mourn'],
+  },
+  /** A wanderer comes up to the camp it saw from afar (step 2.9, ./wanderers.ts): given, not chosen. */
+  come: {
+    id: 'come',
+    need: null,
+    utility: null,
+    hold: 'fixed',
+    steps: ['go'],
   },
   order: {
     id: 'order',
@@ -2440,7 +2452,7 @@ export function fillTicks(need: Meal, villager: Villager): number {
  * the observer sent the villager; `faint` — sleep ran out; `invited` — another one came to talk to
  * it (step 2.2).
  */
-export type Why = 'chose' | 'done' | 'failed' | 'order' | 'faint' | 'invited';
+export type Why = 'chose' | 'done' | 'failed' | 'order' | 'faint' | 'invited' | 'came';
 
 /** A decision of the villager's mind: what it set itself to do, when, why, and what else it weighed. */
 export interface Decision {

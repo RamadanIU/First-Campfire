@@ -61,7 +61,8 @@ describe('таблица черт (data/traits.json, GDD §4.5)', () => {
   });
 
   it('влиять можно на любое занятие разума — список занятий в таблице тот же, что в разуме', () => {
-    const options = Object.keys(ACTIVITY).filter((id) => id !== 'order');
+    // Given, not chosen: the observer's order, a wanderer's way to the camp (step 2.9).
+    const options = Object.keys(ACTIVITY).filter((id) => id !== 'order' && id !== 'come');
     expect([...MIND_ACTIVITIES].sort()).toEqual(options.sort());
     expect(TRAIT_TARGETS.filter((target) => !MIND_ACTIVITIES.includes(target as never))).toEqual([
       'roam_reach',

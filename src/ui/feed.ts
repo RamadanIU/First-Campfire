@@ -25,6 +25,7 @@ import {
   skillLevelText,
   traitFormedText,
   unionText,
+  wanderersText,
 } from './texts.ts';
 
 /** How many lines the feed keeps (the newest first). */
@@ -97,6 +98,12 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
       return placed(event, event.villager, feedText(event, people.get(event.villager)));
     case 'villager_conceived':
       return placed(event, event.villager, feedText(event, people.get(event.villager)));
+    // Step 2.9: wanderers came out at the edge of the land (the camera goes there).
+    case 'wanderers_seen':
+      event.villagers.forEach((id, i) => {
+        people.set(id, { sex: event.sexes[i] ?? 'male', name: event.names[i] ?? '' });
+      });
+      return placed(event, event.villagers[0] ?? 0, wanderersText(event.names, event.sexes));
     case 'villagers_united':
       return placed(
         event,

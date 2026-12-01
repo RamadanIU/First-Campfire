@@ -32,8 +32,9 @@ import { DATA } from '../data/index.ts';
 import { elderWork } from './aging.ts';
 import { calendarAt, DAYS_PER_YEAR, TICKS_PER_SEASON, TICKS_PER_YEAR } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
-import { heredityFactor, inheritGenome } from './genetics.ts';
+import { type Genome, hasHeredity, heredityFactor, inheritGenome } from './genetics.ts';
 import { inStore } from './items.ts';
+import { childGeneration, forbidden, frailChance, kinshipOf } from './kinship.ts';
 import { killVillager } from './life.ts';
 import type { Option } from './minds.ts';
 import { moodWork } from './mood.ts';
@@ -128,13 +129,17 @@ export function attractionOf(world: World, a: Villager, b: Villager): number | n
   return relation.value + DATA.balance.family.unionChemistry * relation.chemistry;
 }
 
-/** Could the two unite now (see the comment at the top)? */
+/**
+ * Could the two unite now (see the comment at the top)? Step 2.9: not kin closer than second
+ * cousins from the third generation (./kinship.ts `forbidden`, GDD §2.5, §4.4).
+ */
 export function canUnite(world: World, a: Villager, b: Villager): boolean {
   if (a.sex === b.sex || isCarried(a) || isCarried(b)) return false;
   if (!isAdult(world, a) || !isAdult(world, b)) return false;
   if (!isFree(world, a) || !isFree(world, b) || parentAndChild(a, b)) return false;
   const attraction = attractionOf(world, a, b);
-  return attraction !== null && attraction > DATA.balance.family.unionRelation;
+  if (attraction === null || attraction <= DATA.balance.family.unionRelation) return false;
+  return !forbidden(world, a, b);
 }
 
 /**
@@ -155,6 +160,8 @@ export function tryUnite(world: World, a: Villager, b: Villager, cause: number):
       x: a.x,
       y: a.y,
       relation: Math.round(relation.value * 10) / 10,
+      kinship: kinshipOf(world, a.id, b.id),
+      generation: Math.max(a.generation, b.generation),
     },
     { kind: 'event', event: cause },
   );
@@ -425,6 +432,8 @@ function newbornProfile(world: World, sex: Sex, mother: Villager, father: number
     spouse: null,
     children: [],
     memories: [],
+    generation: childGeneration(world, mother.id, father),
+    came: null,
   };
 }
 
@@ -476,6 +485,8 @@ function giveBirth(world: World, mother: Villager): void {
   const count = chance(rng, twinChance(mother)) ? 2 : 1;
   const father = findVillager(world, pregnancy.father);
   const older = carriedBy(world, mother);
+  // Step 2.9: a child of close kin may be born frail (./kinship.ts, GDD §4.4).
+  const kinship = kinshipOf(world, mother.id, pregnancy.father);
   let first: number | null = null;
   for (let i = 0; i < count; i++) {
     const sex: Sex = chance(rng, 0.5) ? 'male' : 'female';
@@ -492,6 +503,7 @@ function giveBirth(world: World, mother: Villager): void {
       traitIds(mother.character),
       pregnancy.fatherTraits,
     );
+    const frail = kinship > 0 && bornFrail(world, genome, kinship);
     const child = addNewborn(world, sex, mother, genome, character, profile);
     mother.children.push(child.id);
     father?.children.push(child.id);
@@ -508,6 +520,8 @@ function giveBirth(world: World, mother: Villager): void {
         y: mother.y,
         twin: count > 1,
         gifted,
+        kinship,
+        frail,
       },
       { kind: 'event', event: pregnancy.event },
     );
@@ -530,6 +544,31 @@ function giveBirth(world: World, mother: Villager): void {
   }
 }
 
+/**
+ * A child of kin (step 2.9, GDD §4.4): with the chance of `frailChance(kinship)` (a draw of the
+ * stream `kinship` — only for a child of kin, so the births of the unrelated keep their course) it
+ * gets the feature `kinship.frailFeature` it did not inherit. Returns whether it did.
+ */
+function bornFrail(world: World, genome: Genome, kinship: number): boolean {
+  const feature = DATA.balance.kinship.frailFeature;
+  if (hasHeredity(genome, feature) || !chance(world.rng.kinship, frailChance(kinship)))
+    return false;
+  // In the order of data/heredity.json, like every genome.
+  const order = DATA.heredity.records.map((record) => record.id);
+  genome.heredity = order.filter((id) => id === feature || genome.heredity.includes(id));
+  return true;
+}
+
+/**
+ * Does the charm of the first generations work now (GDD §2.5): fewer than `family.charmPopulation`
+ * live? It weakens the deadly chances (× `family.charm`): death in childbirth, the illness of early
+ * childhood; later — beasts, accidents, illness. Hunger, thirst, cold and old age are not chances
+ * (step 2.9, ADR-043): the charm does not touch them.
+ */
+export function isCharmed(world: World): boolean {
+  return world.villagers.list.length < DATA.balance.family.charmPopulation;
+}
+
 /** The chance of twins (0…1): `family.twins`, × the mother's inherited twinning (step 2.5). */
 export function twinChance(mother: Villager): number {
   return Math.min(1, (DATA.balance.family.twins / 100) * heredityFactor(mother.genes, 'twins'));
@@ -537,13 +576,11 @@ export function twinChance(mother: Villager): number {
 
 /**
  * The risk of the mother's death in childbirth (0…1): `family.birthDeath`, weakened by the charm of
- * the first generations (GDD §2.5: × `family.charm` while fewer than `family.charmPopulation` live;
- * ADR-038 — step 2.9 extends the charm to the other deadly chances).
+ * the first generations (GDD §2.5: × `family.charm` while it works — `isCharmed`).
  */
 export function birthDeathChance(world: World): number {
-  const { birthDeath, charm, charmPopulation } = DATA.balance.family;
-  const charmed = world.villagers.list.length < charmPopulation;
-  return (birthDeath / 100) * (charmed ? charm : 1);
+  const { birthDeath, charm } = DATA.balance.family;
+  return (birthDeath / 100) * (isCharmed(world) ? charm : 1);
 }
 
 /** An infant is where its carrier is (between the same two ticks, facing the same way). */
@@ -619,9 +656,9 @@ function powInt(base: number, exp: number): number {
  * Computed with Newton's method for `x^n = 1 - P` using exact arithmetic only (ADR-009).
  */
 export function childDeathSeasonChance(world: World): number {
-  const { childDeath, childDeathAge, charm, charmPopulation } = DATA.balance.family;
+  const { childDeath, childDeathAge, charm } = DATA.balance.family;
   if (childDeath <= 0 || childDeathAge <= 0) return 0;
-  const charmed = world.villagers.list.length < charmPopulation;
+  const charmed = isCharmed(world);
   const cumulative = Math.min(0.99, (childDeath / 100) * (charmed ? charm : 1));
   const seasons = childDeathAge * 4;
   const target = 1 - cumulative;

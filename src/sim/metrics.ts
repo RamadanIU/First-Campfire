@@ -12,6 +12,7 @@
  * The id becomes a CSV column: keep ids stable, never reuse one for a different meaning.
  * The order here is the order of columns and of the console table.
  */
+import { DATA } from '../data/index.ts';
 import { calendarAt, type Season, TIME } from './calendar.ts';
 import type { Cause } from './events.ts';
 import { stageOf } from './family.ts';
@@ -353,6 +354,47 @@ export const METRICS: readonly Metric[] = [
     'unburied',
     'Тел не погребено (на конец)',
     (world) => world.dead.list.filter((dead) => dead.rest.kind !== 'buried').length,
+  ),
+  // Step 2.9: wanderers, kinship and the ban on marrying kin (GDD §2.5, §4.4).
+  count('wanderer_groups', 'Странники: приходили, раз', 'wanderers_seen'),
+  sum('wanderers', 'Странники: пришло людей', 'wanderers_seen', (e) => e.villagers.length),
+  min('wanderers_year', 'Странники: впервые, год', 'wanderers_seen', (e) => yearOf(e.tick)),
+  count('wanderers_welcomed', 'Странников приняли у костра', 'villager_arrived', (e) => e.tick > 0),
+  gauge(
+    'wanderers_alive',
+    'Пришлых среди живых (на конец)',
+    (world) => world.villagers.list.filter((v) => v.came !== null && v.came > 0).length,
+  ),
+  gauge(
+    'wanderers_coming',
+    'Странники ещё в пути (на конец)',
+    (world) => world.wanderers.coming.length,
+  ),
+  count('unions_kin', 'Союзы родни (родство больше 0)', 'villagers_united', (e) => e.kinship > 0),
+  count(
+    'unions_banned',
+    'Союзы, нарушившие запрет (3-е поколение и позже, ближе троюродных) — должно быть 0',
+    'villagers_united',
+    (e) =>
+      e.generation >= DATA.balance.kinship.banGeneration &&
+      e.kinship > DATA.balance.kinship.banAbove,
+  ),
+  count(
+    'unions_late',
+    'Союзы с 3-го поколения',
+    'villagers_united',
+    (e) => e.generation >= DATA.balance.kinship.banGeneration,
+  ),
+  count(
+    'unions_late_kin',
+    'Из них с дальней роднёй (троюродные и дальше)',
+    'villagers_united',
+    (e) => e.generation >= DATA.balance.kinship.banGeneration && e.kinship > 0,
+  ),
+  count('births_kin', 'Детей у родни', 'villager_born', (e) => e.kinship > 0),
+  count('births_frail', 'Из них слабых здоровьем', 'villager_born', (e) => e.frail),
+  gauge('generation_max', 'Самое позднее поколение среди живых (на конец)', (world) =>
+    Math.max(0, ...world.villagers.list.map((v) => v.generation)),
   ),
 ];
 

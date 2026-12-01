@@ -34,6 +34,7 @@ import { calendarEventsSystem } from './systems/calendarEvents.ts';
 import { createFireflies, type Fireflies, firefliesSystem } from './systems/fireflies.ts';
 import { traitsSystem } from './traits.ts';
 import { createVillagers, settleFirstPair, type Villagers, villagersSystem } from './villagers.ts';
+import { createWanderers, type Wanderers, wanderersSystem } from './wanderers.ts';
 import { createWeather, type Weather, weatherSystem } from './weather.ts';
 
 /**
@@ -55,6 +56,8 @@ export const RNG_STREAMS = [
   'character',
   'skills',
   'aging',
+  'kinship',
+  'wanderers',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
@@ -85,6 +88,8 @@ export interface World {
   relations: Relation[];
   /** The dead: the archive of who died, where their bodies are, the burial ground (./burial.ts, step 2.8). */
   dead: Dead;
+  /** The wanderers (./wanderers.ts, step 2.9): when the last came, who is on the way to the camp. */
+  wanderers: Wanderers;
 }
 
 /** A system updates one aspect of the world once per tick. */
@@ -103,7 +108,8 @@ export interface System {
  * (./burial.ts — step 2.8) after the villagers have buried their dead;
  * the fire (./fire.ts — step 1.9) burns after they have fed it; litter (branches falling from trees,
  * ./items.ts — step 1.7) comes after them; social life (./social.ts — step 2.2: company and leisure come
- * back by what each one did, acquaintances, time together) follows; the family (./family.ts — step 2.3:
+ * back by what each one did, acquaintances, time together) follows; the wanderers (./wanderers.ts — step 2.9:
+the newcomers are taken in at the camp, new ones come out at the edge at the start of a day) after it; the family (./family.ts — step 2.3:
  * conceptions at the start of a season, births, infants kept with their carriers) after it; memories (./profile.ts — step 2.1) are last: villagers remember the
  * events of the tick once every system has had its say.
  */
@@ -120,6 +126,7 @@ export const SYSTEMS: readonly System[] = [
   fireSystem,
   litterSystem,
   socialSystem,
+  wanderersSystem,
   familySystem,
   traitsSystem,
   skillsSystem,
@@ -157,6 +164,7 @@ export function createWorld(seed: number, options: WorldOptions = {}): World {
     weather: createWeather(rng.weather),
     relations: [],
     dead: createDead(),
+    wanderers: createWanderers(),
   };
   setCrops(world);
   const created = emit(world, { type: 'world_created', seed }, { kind: 'rule', rule: 'genesis' });
