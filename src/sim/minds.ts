@@ -1005,7 +1005,9 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
     id: 'mourn',
     need: null,
     utility: (world, villager) =>
-      funeralFor(world, villager) ? DATA.balance.burial.mournUtility : 0,
+      funeralFor(world, villager) && !isShivering(villager.needs.warmth)
+        ? DATA.balance.burial.mournUtility
+        : 0,
     hold: 'firm',
     steps: ['go', 'mourn'],
   },
@@ -1168,6 +1170,8 @@ export function buryWorth(world: World, villager: Villager): number {
   if (hearthOf(world) ? isEveningOrNight(world.tick) : calendarAt(world.tick).phase === 'night') {
     return 0;
   }
+  // Step 2.11: one shivering goes to the fire first — two elders once froze digging a grave.
+  if (isShivering(villager.needs.warmth)) return 0;
   const { burial, family } = DATA.balance;
   return burial.buryUtility * (isCarrying(world, villager) ? family.carrierWork : 1);
 }
@@ -1476,6 +1480,9 @@ export function holdOf(
   switch (activity.hold) {
     case 'firm': {
       const now = activity.utility?.(world, villager) ?? 0;
+      // Step 2.11: a plan of no need (a burial, a funeral) worth nothing now to one shivering
+      // holds nothing — one goes to warm up.
+      if (now === 0 && activity.need === null && isShivering(villager.needs.warmth)) return 0;
       return Math.max(plan.utility, now) * (1 + DATA.balance.ai.keepMargin);
     }
     case 'fresh':

@@ -15,7 +15,7 @@
 import { DATA } from '../data/index.ts';
 import { calendarAt, type Season, TIME } from './calendar.ts';
 import type { Cause } from './events.ts';
-import { stageOf } from './family.ts';
+import { landYearsPerMouth, stageOf } from './family.ts';
 import { countAll, inPile, inStore } from './items.ts';
 import type { Activity } from './minds.ts';
 import { moodOf } from './mood.ts';
@@ -34,6 +34,29 @@ const SEASON_IN: Record<Exclude<Season, 'winter'>, string> = {
 
 /** «осенью», «зимой» — for the names of the metrics of the store by season. */
 const SEASON_IN_ALL: Record<'autumn' | 'winter', string> = { autumn: 'осенью', winter: 'зимой' };
+
+/** Bands of the age pyramid (step 2.11): id, name, from, to (years, inclusive). */
+export const AGE_BANDS: readonly (readonly [string, string, number, number])[] = [
+  ['age_0_4', '0–4', 0, 4],
+  ['age_5_14', '5–14', 5, 14],
+  ['age_15_29', '15–29', 15, 29],
+  ['age_30_49', '30–49', 30, 49],
+  ['age_50', '50+', 50, Number.POSITIVE_INFINITY],
+];
+
+/** The living villagers aged `from`…`to` (infants in arms too). */
+function inAgeBand(
+  world: { tick: number; villagers: { list: Villager[] } },
+  from: number,
+  to: number,
+): number {
+  let n = 0;
+  for (const villager of world.villagers.list) {
+    const age = ageOf(villager, world.tick);
+    if (age >= from && age <= to) n++;
+  }
+  return n;
+}
 
 export const METRICS: readonly Metric[] = [
   count('events', 'Событий', 'any'),
@@ -395,6 +418,17 @@ export const METRICS: readonly Metric[] = [
   count('births_frail', 'Из них слабых здоровьем', 'villager_born', (e) => e.frail),
   gauge('generation_max', 'Самое позднее поколение среди живых (на конец)', (world) =>
     Math.max(0, ...world.villagers.list.map((v) => v.generation)),
+  ),
+  // Step 2.11: the demography of a hundred years (GDD §15.2) — is the family alive, the pyramid of
+  // ages at the end (of a year, of the run; a dead world counts 0 for the rest of its years).
+  gauge('alive', 'Род жив (1 — да, 0 — вымер; среднее — доля живых родов)', (world) =>
+    world.villagers.list.length > 0 ? 1 : 0,
+  ),
+  ...AGE_BANDS.map(([id, name, from, to]) =>
+    gauge(id, `Возраст ${name} (на конец)`, (world) => inAgeBand(world, from, to)),
+  ),
+  gauge('land_years', 'Урожай земли на рот, лет (на конец; регулятор рождаемости 2.11)', (world) =>
+    tenths(Math.min(99, landYearsPerMouth(world))),
   ),
 ];
 

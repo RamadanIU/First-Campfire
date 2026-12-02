@@ -129,7 +129,7 @@ describe('мир из сохранения', () => {
 });
 
 describe('конец мира (шаг 1.10)', () => {
-  it('мир, где не осталось живых, останавливается: статус extinct, показатели на момент последней смерти', () => {
+  it('мир, где не осталось живых, останавливается: статус extinct, показатели на момент последней смерти, дальше — годы «никого»', () => {
     // Both die on tick 1 000 (removed by hand: a death of any cause ends the world all the same).
     const step = (world: World) => {
       stepWorld(world);
@@ -141,7 +141,16 @@ describe('конец мира (шаг 1.10)', () => {
     expect(run).toMatchObject({ status: 'extinct', ticks: 1000, years: 0, error: null });
     expect(run.hash).not.toBe('');
     expect(run.totals.pair_alive).toBe(0);
-    expect(run.yearRows).toHaveLength(1);
+    expect(run.totals.alive).toBe(0);
+    // Step 2.11: the year it died in (partial), then years of nobody up to the end of the run.
+    expect(run.yearRows.map((row) => [row.year, row.fromTick, row.toTick])).toEqual([
+      [1, 0, 1000],
+      [1, 1000, 4800],
+      [2, 4800, 9600],
+    ]);
+    const quiet = run.yearRows[2]!.values;
+    expect(quiet).toMatchObject({ population: 0, alive: 0, deaths: 0, births: 0 });
+    expect(quiet.time_sleep).toBeNull();
     // A world that lives on runs its years.
     expect(runWorld({ seed: 3, years: 1 }).status).toBe('ok');
   });

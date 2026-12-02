@@ -16,6 +16,7 @@
  * What is counted: src/sim/metrics.ts. How to add a metric and read the results:
  * docs/ARCHITECTURE.md, «Прогоны без графики».
  */
+
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -25,6 +26,7 @@ import { METRICS } from '../src/sim/metrics.ts';
 import { loadWorld } from '../src/sim/save.ts';
 import { FORMS, loadErrorText, loadWarningText, plural } from '../src/ui/texts.ts';
 import { ArgsError, parseSimArgs, type SimOptions, USAGE } from './sim/args.ts';
+import { htmlReport } from './sim/html.ts';
 import {
   formatNumber,
   formatReport,
@@ -261,6 +263,8 @@ const files = {
   'worlds.csv': worldsCsv(runs, METRICS),
   'years.csv': yearsCsv(runs, METRICS),
   'summary.json': `${JSON.stringify(summary, null, 2)}\n`,
+  // Step 2.11: the page with the curves — open it in a browser.
+  'report.html': htmlReport(summary, runs),
 };
 for (const [name, text] of Object.entries(files)) writeFileSync(join(options.out, name), text);
 
