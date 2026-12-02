@@ -588,8 +588,10 @@ function isSeat(
       ? Math.abs(dx) === 1 && dy === 0
       : Math.max(Math.abs(dx), Math.abs(dy)) <= ring &&
         (ring === 1 || dx * dx + dy * dy <= ring * ring);
+  // The crowd (step 2.11): no places left — anywhere warm, straight above and below too.
+  const crowd = ring > DATA.balance.fire.nearTiles;
   return (
-    dx !== 0 &&
+    (dx !== 0 || crowd) &&
     near &&
     tileSpeed(map, objects, x, y) > 0 &&
     objectAt(map, objects, x, y) === undefined &&
@@ -599,40 +601,120 @@ function isSeat(
 }
 
 /**
+ * The ground about the camp (step 2.11): `fire.nearTiles` (`fire.crowdTiles`) + 2 tiles round the fire, where people
+ * sit and sleep and the pile lies.
+ */
+function campWindow(world: World): { x0: number; y0: number; side: number } {
+  const { nearTiles, crowdTiles } = DATA.balance.fire;
+  const reach = Math.max(nearTiles, crowdTiles) + 2;
+  return { x0: world.camp.x - reach, y0: world.camp.y - reach, side: 2 * reach + 1 };
+}
+
+/**
+ * Would one sitting or lying on (x, y) keep the ways open (step 2.11)? In a tight clearing the
+ * people by the fire once sat on the only ways in: one coming back from the water went 60 tiles
+ * round the lake in a frost, the fire's sides and the pile were cut off. A place is taken only if
+ * every free tile about the camp that could be reached from the edge of that ground (four sides —
+ * as the paths go: no cutting corners) still can with it taken. `busy` — the tiles of the others.
+ */
+function passageKeeper(
+  world: World,
+  busy: (x: number, y: number) => boolean,
+): (x: number, y: number) => boolean {
+  const { map, objects, camp } = world;
+  const { x0, y0, side } = campWindow(world);
+  const free = new Uint8Array(side * side);
+  for (let j = 0; j < side; j++) {
+    for (let i = 0; i < side; i++) {
+      const x = x0 + i;
+      const y = y0 + j;
+      free[j * side + i] =
+        (x !== camp.x || y !== camp.y) && tileSpeed(map, objects, x, y) > 0 && !busy(x, y) ? 1 : 0;
+    }
+  }
+  const seen = new Uint8Array(side * side);
+  const queue: number[] = [];
+  /** How many free tiles are reached from the edge with `blocked` (an index, -1 — none) taken. */
+  const reach = (blocked: number): number => {
+    seen.fill(0);
+    queue.length = 0;
+    for (let k = 0; k < side; k++) {
+      for (const index of [k, (side - 1) * side + k, k * side, k * side + side - 1]) {
+        if (free[index] && index !== blocked && !seen[index]) {
+          seen[index] = 1;
+          queue.push(index);
+        }
+      }
+    }
+    for (let head = 0; head < queue.length; head++) {
+      const index = queue[head]!;
+      const i = index % side;
+      const j = (index - i) / side;
+      for (const [di, dj] of SIDES) {
+        const ni = i + di;
+        const nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= side || nj >= side) continue;
+        const next = nj * side + ni;
+        if (free[next] && next !== blocked && !seen[next]) {
+          seen[next] = 1;
+          queue.push(next);
+        }
+      }
+    }
+    return queue.length;
+  };
+  const open = reach(-1);
+  const before = seen.slice();
+  const verdict = new Map<number, boolean>();
+  return (x, y) => {
+    const i = x - x0;
+    const j = y - y0;
+    if (i < 0 || j < 0 || i >= side || j >= side) return true;
+    const index = j * side + i;
+    // Shut in already (or not free): taking it shuts nothing more.
+    if (!before[index]) return true;
+    let keeps = verdict.get(index);
+    if (keeps === undefined) {
+      keeps = reach(index) === open - 1;
+      verdict.set(index, keeps);
+    }
+    return keeps;
+  };
+}
+
+/**
  * A place by the fire for `villager` to sit or sleep (step 1.9): the nearest by path of the two
  * straight to its left and right (the two face each other across the fire), else of the tiles next
- * to it, else within `fire.nearTiles`. Null — none within `maxCost`.
+ * to it, else within `fire.nearTiles`, else (step 2.11: a crowd) anywhere within `fire.crowdTiles`;
+ * never one that would shut the ways about the camp
+ * (step 2.11, `passageKeeper`). Null — none within `maxCost`.
  */
 export function searchSeat(world: World, villager: Villager, maxCost?: number): Found | null {
   const from = { x: villager.x, y: villager.y };
-  const { nearTiles } = DATA.balance.fire;
+  const { nearTiles, crowdTiles } = DATA.balance.fire;
+  const widest = Math.max(nearTiles, crowdTiles);
   // No seat is nearer than the fire less its ring: too far — no search.
-  if (maxCost !== undefined && leastCost(from, world.camp) - nearTiles * DIAGONAL > maxCost) {
+  if (maxCost !== undefined && leastCost(from, world.camp) - widest * DIAGONAL > maxCost) {
     return null;
   }
   const occupied = occupancyFor(world, villager);
-  for (const ring of [0, 1, nearTiles]) {
+  const keeps = passageKeeper(world, occupied.busy);
+  const seat = (x: number, y: number, ring: number) =>
+    isSeat(world, occupied.busy, x, y, ring) && keeps(x, y);
+  for (const ring of [0, 1, nearTiles, crowdTiles]) {
     // The places of the ring (step 1.11b): the search heads for them instead of flooding the map.
     const seats: Tile[] = [];
     for (let y = world.camp.y - ring - 1; y <= world.camp.y + ring + 1; y++) {
       for (let x = world.camp.x - ring - 1; x <= world.camp.x + ring + 1; x++) {
-        if (inside(world.map, x, y) && isSeat(world, occupied.busy, x, y, ring)) {
-          seats.push({ x, y });
-        }
+        if (inside(world.map, x, y) && seat(x, y, ring)) seats.push({ x, y });
       }
     }
     if (seats.length === 0) continue;
-    const result = findNearest(
-      world.map,
-      world.objects,
-      from,
-      (x, y) => isSeat(world, occupied.busy, x, y, ring),
-      {
-        avoid: occupied.taken,
-        ...(maxCost === undefined ? {} : { maxCost }),
-        towards: seats,
-      },
-    );
+    const result = findNearest(world.map, world.objects, from, (x, y) => seat(x, y, ring), {
+      avoid: occupied.taken,
+      ...(maxCost === undefined ? {} : { maxCost }),
+      towards: seats,
+    });
     if (result.ok) {
       return {
         source: { kind: 'spot', x: result.tile.x, y: result.tile.y },
@@ -1161,7 +1243,8 @@ export function kindleWorth(world: World, villager: Villager): number {
 
 /**
  * Feed the fire (step 1.9): `fire.stokeUtility` × (1 − fuel / max)² — the less wood is left, the
- * more urgent; in the evening, if what is left will not last till the morning, at least
+ * more urgent; in the evening, if what is left will not last till the morning and
+ * `fire.nightReserve` armfuls more (step 2.11: not dying out at dawn, when all get up), at least
  * `fire.eveningStoke`. Only when it burns, takes an armful more, the pile has wood and nobody else
  * tends it; else 0.
  */
@@ -1172,7 +1255,8 @@ export function stokeWorth(world: World, villager: Villager): number {
   const { fuel } = world.fire;
   const empty = 1 - fuel / maxFuel;
   const worth = stokeUtility * empty * empty;
-  const short = isEvening(world.tick) && fuel < fuelTillMorning(world);
+  const short =
+    isEvening(world.tick) && fuel < fuelTillMorning(world) + DATA.balance.fire.nightReserve;
   return short ? Math.max(worth, eveningStoke) : worth;
 }
 

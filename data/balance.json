@@ -14,7 +14,9 @@
     "walkTicksPerTile": 4,
     "pathSearchTiles": 4096,
     "hungryPoints": 20,
-    "hungrySpeed": 0.85
+    "hungrySpeed": 0.85,
+    "detourFactor": 2,
+    "detourSlack": 6
   },
   "life": {
     "dayPercent": {
@@ -153,6 +155,8 @@
     "kindleUtility": 0.4,
     "stokeUtility": 0.6,
     "eveningStoke": 0.5,
+    "nightReserve": 1,
+    "tendReachTiles": 8,
     "eveningWork": 0.6,
     "sitUtility": 0.35,
     "eveningTicks": {
@@ -162,12 +166,14 @@
       "winter": 120
     },
     "nearTiles": 3,
+    "crowdTiles": 4,
     "sleepWalkTiles": 6,
     "coldSleepWalkTiles": 60,
     "coldSleepBelow": 0,
     "heat": 35,
     "rainOutTicks": 150,
-    "heatRadius": 5,
+    "heatRadius": 6,
+    "heatFullTiles": 3,
     "woodReserve": 20,
     "woodBoost": 0.2
   },
