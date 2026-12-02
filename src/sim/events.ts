@@ -8,7 +8,9 @@
  *
  * New event types are added to `EventBody` below; `type` is a snake_case id.
  */
-import type { DayPhase, Season } from './calendar.ts';
+
+import { DATA } from '../data/index.ts';
+import { type DayPhase, type Season, TICKS_PER_YEAR } from './calendar.ts';
 import type { Talent } from './genetics.ts';
 import type { Activity } from './minds.ts';
 import type { Deadly, Need } from './needs.ts';
@@ -16,7 +18,7 @@ import type { SkillLevel } from './skills.ts';
 import type { TraitOrigin, TraitSource } from './traits.ts';
 import type { Sex } from './villagers.ts';
 import type { WeatherKind } from './weather.ts';
-import type { World } from './world.ts';
+import type { System, World } from './world.ts';
 
 /** Why an event happened. Later steps add decisions… */
 export type Cause =
@@ -297,15 +299,104 @@ export type WorldEvent = EventBody & {
   cause: Cause;
 };
 
+/**
+ * Routine events (step 2.10, ADR-044): the rhythm of the world and of everyday life — the time of
+ * day, seasons, fireflies, the weather, meals, stores, talks without a quarrel, visits to graves.
+ * They are kept whole for `journal.keepYears` full years (the feed, the debug scenes, the systems of
+ * the tick read them fresh), then only their number per year stays — in `digest`. Everything else
+ * — the events of life (arrivals, unions, births, deaths, burials, quarrels, needs that ran out…) —
+ * is kept for ever: the chronicle, the family tree and the biographies are made of them.
+ */
+export const ROUTINE_EVENTS = [
+  'phase_started',
+  'season_started',
+  'fireflies_rose',
+  'fireflies_gone',
+  'weather_changed',
+  'food_found',
+  'food_stored',
+  'villagers_talked',
+  'grave_visited',
+] as const satisfies readonly EventType[];
+export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
+
+const ROUTINE_INDEX: ReadonlyMap<EventType, number> = new Map(
+  ROUTINE_EVENTS.map((type, index) => [type, index]),
+);
+
+/** Is the event routine — folded into the digest after a while? A quarrel is not (GDD §8.7). */
+export function isRoutine(event: WorldEvent): boolean {
+  if (event.type === 'villagers_talked') return !event.quarrel;
+  return ROUTINE_INDEX.has(event.type);
+}
+
+/** How many routine events of each type a year had (counts in the order of `ROUTINE_EVENTS`). */
+export interface YearDigest {
+  year: number;
+  counts: number[];
+}
+
 export interface EventJournal {
-  /** All events in order of occurrence. */
+  /** The events in order of occurrence: all of life, the routine ones of the last years. */
   list: WorldEvent[];
   nextId: number;
+  /** Step 2.10: the routine events folded away, counted by year (oldest first). */
+  digest: YearDigest[];
 }
 
 export function createJournal(): EventJournal {
-  return { list: [], nextId: 1 };
+  return { list: [], nextId: 1, digest: [] };
 }
+
+/**
+ * Fold the routine events of the years before `beforeYear` into the digest (step 2.10): they leave
+ * the list, their number per year stays. The ids of the rest do not change. Returns how many left.
+ */
+export function foldRoutine(journal: EventJournal, beforeYear: number): number {
+  const before = (beforeYear - 1) * TICKS_PER_YEAR;
+  const kept: WorldEvent[] = [];
+  let folded = 0;
+  for (const event of journal.list) {
+    if (event.tick >= before || !isRoutine(event)) {
+      kept.push(event);
+      continue;
+    }
+    const year = Math.floor(event.tick / TICKS_PER_YEAR) + 1;
+    let digest = journal.digest.at(-1);
+    if (digest === undefined || digest.year < year) {
+      digest = { year, counts: ROUTINE_EVENTS.map(() => 0) };
+      journal.digest.push(digest);
+    } else if (digest.year > year) {
+      digest = journal.digest.find((d) => d.year === year)!;
+    }
+    digest.counts[ROUTINE_INDEX.get(event.type)!]! += 1;
+    folded++;
+  }
+  if (folded > 0) journal.list = kept;
+  return folded;
+}
+
+/** How many routine events of `type` the journal had in all: folded and still listed. */
+export function routineCount(journal: EventJournal, type: RoutineEvent): number {
+  const index = ROUTINE_INDEX.get(type)!;
+  let count = 0;
+  for (const digest of journal.digest) count += digest.counts[index]!;
+  for (const event of journal.list) if (event.type === type) count++;
+  return count;
+}
+
+/**
+ * The system (step 2.10): at the start of every year the routine events older than
+ * `journal.keepYears` full years are folded into the digest — the save no longer grows with them.
+ */
+export const journalSystem: System = {
+  id: 'journal',
+  step(world) {
+    if (world.tick % TICKS_PER_YEAR !== 0) return;
+    const year = world.tick / TICKS_PER_YEAR + 1;
+    foldRoutine(world.events, year - DATA.balance.journal.keepYears);
+  },
+};
 
 /** Record an event at the current tick and return it. */
 export function emit(world: World, body: EventBody, cause: Cause): WorldEvent {
@@ -315,13 +406,27 @@ export function emit(world: World, body: EventBody, cause: Cause): WorldEvent {
   return event;
 }
 
-/** Event by id, or undefined. */
+/**
+ * The index in `list` of the first event whose id is `id` or greater (`list.length` — none). Ids
+ * grow along the list, but the routine ones of old years are folded away (step 2.10): a search
+ * by halves.
+ */
+export function indexOfEvent(list: readonly WorldEvent[], id: number): number {
+  let low = 0;
+  let high = list.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (list[middle]!.id < id) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Event by id, or undefined (also if it was routine and folded into the digest). */
 export function findEvent(world: World, id: number): WorldEvent | undefined {
   const list = world.events.list;
-  // Ids are sequential, so the id points straight at the slot; scan only if that ever changes.
-  const guess = list[id - 1];
-  if (guess?.id === id) return guess;
-  return list.find((event) => event.id === id);
+  const event = list[indexOfEvent(list, id)];
+  return event?.id === id ? event : undefined;
 }
 
 /** Events recorded at the current tick of type `type`, in order. */

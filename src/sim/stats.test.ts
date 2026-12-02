@@ -35,18 +35,29 @@ const TEST_METRICS: readonly Metric[] = [
   gauge('journal', 'Записей в журнале', (world) => world.events.list.length),
 ];
 
+/**
+ * Every event the world recorded (step 2.10: the journal folds old routine events into its digest,
+ * so the test keeps its own copy) and the length of the journal at the end of each tick.
+ */
+const seen = new WeakMap<World, { all: WorldEvent[]; journal: Map<number, number> }>();
+
 function record(world: World, ticks: number, metrics = TEST_METRICS): StatsReport {
   const stats = createStats(world, metrics);
+  const log = { all: [...world.events.list], journal: new Map<number, number>() };
+  seen.set(world, log);
   for (let i = 0; i < ticks; i++) {
+    const next = world.events.nextId;
     stepWorld(world);
     recordTick(stats, world);
+    log.all.push(...world.events.list.filter((e) => e.id >= next));
+    log.journal.set(world.tick, world.events.list.length);
   }
   return finishStats(stats, world);
 }
 
 /** Events of a closed period (fromTick, toTick]; the first period also has the creation. */
 function eventsIn(world: World, fromTick: number, toTick: number): WorldEvent[] {
-  return world.events.list.filter(
+  return (seen.get(world)?.all ?? world.events.list).filter(
     (e) => (e.tick > fromTick || (fromTick === 0 && e.tick === 0)) && e.tick <= toTick,
   );
 }
@@ -78,13 +89,14 @@ describe('статистика мира', () => {
         swarm_max: Math.max(...sizes),
         swarm_min: Math.min(...sizes),
         big_swarms: sizes.filter((n) => n >= 15).reduce((a, b) => a + b, 0),
-        journal: world.events.list.filter((e) => e.tick <= period.toTick).length,
+        journal: seen.get(world)!.journal.get(period.toTick),
       });
     }
 
-    const all = swarmSizes(world.events.list);
+    const everything = seen.get(world)!.all;
+    const all = swarmSizes(everything);
     expect(report.totals).toEqual({
-      events: world.events.list.length,
+      events: everything.length,
       phases: 2 * 12 * 4,
       nights: 24,
       seasons: 8,

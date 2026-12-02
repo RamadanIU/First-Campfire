@@ -15,7 +15,7 @@
  */
 
 import { DATA } from '../data/index.ts';
-import type { WorldEvent } from '../sim/events.ts';
+import { indexOfEvent, type WorldEvent } from '../sim/events.ts';
 import type { World } from '../sim/world.ts';
 import {
   burialText,
@@ -71,11 +71,9 @@ export function createFeed(size = FEED_SIZE): Feed {
     update(world) {
       const list = world.events.list;
       if (list.length === 0 || list[list.length - 1]!.id < next) return false;
-      // Ids are sequential from 1: the event with id `next` is at index next − 1.
-      let start = next - 1;
-      if (list[start]?.id !== next) start = list.findIndex((event) => event.id >= next);
+      // Ids grow along the journal (old routine events are folded away — step 2.10).
       const added: FeedEntry[] = [];
-      for (let i = Math.max(0, start); i < list.length; i++) {
+      for (let i = indexOfEvent(list, next); i < list.length; i++) {
         const event = list[i]!;
         const entry = toEntry(event, people);
         if (entry) added.push(entry);

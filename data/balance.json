@@ -347,6 +347,7 @@
     "strangerYears": 2,
     "welcomeTiles": 4
   },
+  "journal": { "keepYears": 1 },
   "mood": {
     "needs": { "food": 1, "water": 1, "sleep": 1, "warmth": 1, "social": 0.5, "leisure": 0.5 },
     "memories": {

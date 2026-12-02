@@ -27,6 +27,7 @@ import { DATA } from '../data/index.ts';
 import type { LookGene } from '../data/tables.ts';
 import { type Deceased, findDeceased, yearsLived } from '../sim/burial.ts';
 import { calendarAt, type DayPhase } from '../sim/calendar.ts';
+import { findEvent } from '../sim/events.ts';
 import { stageOf } from '../sim/family.ts';
 import { hiddenOf, lookOf, TALENTS } from '../sim/genetics.ts';
 import type { Decision } from '../sim/minds.ts';
@@ -128,7 +129,7 @@ function feedIcon(entry: FeedEntry, world: World): string {
     case 'villager_fainted':
       return 'bubble_sleep';
     case 'villager_nearly_died': {
-      const event = world.events.list[entry.id - 1];
+      const event = findEvent(world, entry.id);
       if (event?.type !== 'villager_nearly_died') return 'hud_death';
       return NEED_ICON[event.need];
     }
@@ -154,7 +155,7 @@ function feedIcon(entry: FeedEntry, world: World): string {
     case 'villager_buried':
       return 'grave';
     default: {
-      const event = world.events.list[entry.id - 1];
+      const event = findEvent(world, entry.id);
       if (event?.type !== 'need_ran_out') return 'bubble_food';
       return RAN_OUT_ICON[event.need];
     }

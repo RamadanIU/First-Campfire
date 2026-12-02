@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHASE_START, TICKS_PER_YEAR, tickAt } from './calendar.ts';
-import { findEvent, type WorldEvent } from './events.ts';
+import { findEvent, indexOfEvent, type WorldEvent } from './events.ts';
 import { groundAt } from './map.ts';
 import { defOf, objectAt } from './objects.ts';
 import { canFlyOver } from './systems/fireflies.ts';
@@ -132,8 +132,18 @@ describe('светлячки (проверочная система)', () => {
 
   it('величина роя меняется от ночи к ночи', () => {
     const world = createWorld(9);
-    runTicks(world, tickAt(30));
-    const sizes = world.events.list.flatMap((e) => (e.type === 'fireflies_rose' ? [e.count] : []));
+    // Step 2.10: the journal folds the routine events of old years — count them as they come.
+    const sizes: number[] = [];
+    let next = world.events.nextId;
+    for (let tick = 0; tick < tickAt(30); tick++) {
+      stepWorld(world);
+      const list = world.events.list;
+      for (let i = indexOfEvent(list, next); i < list.length; i++) {
+        const e = list[i]!;
+        if (e.type === 'fireflies_rose') sizes.push(e.count);
+      }
+      next = world.events.nextId;
+    }
     expect(sizes).toHaveLength(29);
     expect(new Set(sizes).size).toBeGreaterThan(3);
   });

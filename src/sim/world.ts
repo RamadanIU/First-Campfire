@@ -9,7 +9,7 @@
  */
 import { agingSystem } from './aging.ts';
 import { burialSystem, createDead, type Dead } from './burial.ts';
-import { createJournal, type EventJournal, emit } from './events.ts';
+import { createJournal, type EventJournal, emit, journalSystem } from './events.ts';
 import { familySystem } from './family.ts';
 import { createFire, type Fire, fireSystem } from './fire.ts';
 import { harvestSystem, setCrops } from './harvest.ts';
@@ -111,7 +111,8 @@ export interface System {
  * back by what each one did, acquaintances, time together) follows; the wanderers (./wanderers.ts — step 2.9:
 the newcomers are taken in at the camp, new ones come out at the edge at the start of a day) after it; the family (./family.ts — step 2.3:
  * conceptions at the start of a season, births, infants kept with their carriers) after it; memories (./profile.ts — step 2.1) are last: villagers remember the
- * events of the tick once every system has had its say.
+ * events of the tick once every system has had its say; then the journal folds the routine events of
+ * old years (./events.ts — step 2.10) at the start of a year.
  */
 export const SYSTEMS: readonly System[] = [
   calendarEventsSystem,
@@ -131,6 +132,7 @@ export const SYSTEMS: readonly System[] = [
   traitsSystem,
   skillsSystem,
   memoriesSystem,
+  journalSystem,
 ];
 
 export interface WorldOptions {
