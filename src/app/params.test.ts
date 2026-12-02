@@ -28,6 +28,9 @@ describe('parseParams', () => {
       select: null,
       menu: false,
       bubbles: null,
+      history: null,
+      level: 'notable',
+      lens: 'none',
       worldFromUrl: true,
     });
   });
@@ -47,6 +50,16 @@ describe('parseParams', () => {
     expect(parseParams('?bubbles=1').bubbles).toBe(true);
     expect(parseParams('?bubbles=x').bubbles).toBeNull();
     expect(parseParams('').bubbles).toBeNull();
+  });
+
+  it('reads history=, level=, lens= — the window of history (step 2.10)', () => {
+    expect(parseParams('?history=tree').history).toBe('tree');
+    expect(parseParams('?history=chronicle').history).toBe('chronicle');
+    expect(parseParams('?history=x').history).toBeNull();
+    expect(parseParams('?level=epochal').level).toBe('epochal');
+    expect(parseParams('?level=x').level).toBe('notable');
+    expect(parseParams('?lens=kin').lens).toBe('kin');
+    expect(parseParams('?lens=x').lens).toBe('none');
   });
 
   it('a world given by seed= or ticks= comes from the address, unless slot= prepares a save', () => {

@@ -209,7 +209,9 @@ export function layoutTree(people: readonly TreePerson[]): TreeLayout {
       const start = Number.isFinite(unit.want)
         ? Math.max(cursor, unit.want - (width - 1) / 2)
         : cursor;
-      unit.ids.forEach((id, i) => col.set(id, start + i));
+      unit.ids.forEach((id, i) => {
+        col.set(id, start + i);
+      });
       cursor = start + width + UNIT_GAP;
     }
     cols = Math.max(cols, cursor - UNIT_GAP);
@@ -262,7 +264,7 @@ export function inheritanceOf(
     for (const parent of [node.person.mother, node.person.father]) {
       if (parent === null || found.has(parent)) continue;
       const of = layout.byId.get(parent);
-      if (!of || !of.person.genes.looks[gene].includes(allele)) continue;
+      if (!of?.person.genes.looks[gene].includes(allele)) continue;
       found.set(parent, lookOf(of.person.genes, gene).id === allele ? 'shown' : 'hidden');
       visit(parent);
     }

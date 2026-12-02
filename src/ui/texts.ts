@@ -931,17 +931,20 @@ export const HISTORY = {
   },
   lensPick: 'Выберите человека щелчком — подсветка покажется от него',
   lensOf: (name: string) => `от: ${name}`,
-  /** Years of life under a portrait: «год 3 — год 61», «год 12 —», «до сотворения — год 40». */
+  /** Years of life under a portrait: «3 — 61», «12 —», «до мира — 40» (years of the world). */
   lifeYears: (born: number | null, died: number | null) =>
-    `${born === null ? 'до сотворения' : `год ${born}`} — ${died === null ? '' : `год ${died}`}`.trim(),
+    `${born === null ? 'до мира' : born} — ${died === null ? '' : died}`.trim(),
+  /** The same in words, for the hint: «родился в год 3, умер в год 61». */
+  lifeTitle: (sex: Sex, born: number | null, died: number | null) =>
+    `${bySex(sex, 'родился', 'родилась')} ${born === null ? 'до сотворения мира' : `в год ${born}`}${died === null ? '' : `, ${bySex(sex, 'умер', 'умерла')} в год ${died}`}`,
   generation: (n: number) => `${n}-е поколение`,
   came: (sex: Sex) => bySex(sex, 'пришлый', 'пришлая'),
-  founder: (sex: Sex) => bySex(sex, 'из первой пары', 'из первой пары'),
+  founder: 'из первой пары',
   frail: 'слабые лёгкие',
   /** What the lens says of a person. */
-  shows: (value: string) => `виден: ${value}`,
-  carries: (value: string) => `скрыт: ${value}`,
-  kinship: (percent: number) => `родство ${percent} %`,
+  shows: (value: string) => value,
+  carries: (value: string) => `скрыто: ${value}`,
+  kinship: (percent: number) => `родство ${percent.toLocaleString('ru-RU')} %`,
   forbidden: 'союз нельзя',
   self: 'выбран',
   stats: (people: number, alive: number, generations: number) =>

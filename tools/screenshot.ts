@@ -16,6 +16,8 @@
  *   --scale <n>      device pixel ratio (default 1; pixel art does not need more)
  *   --wait <ms>      extra wait after the page is ready (default 0)
  *   --no-build       reuse the existing dist/ instead of rebuilding
+ *   --timeout <s>    how long a page may take to get ready (default 60; a world of 60+ years
+ *                    given by `ticks=` takes minutes to count — step 2.10)
  *   --check-crisp <n>  every shot must be crisp pixel art at ×n: each n×n square of one colour
  *                    (use with `ui=0` — text is not pixel art); a blurred shot fails the command.
  *                    n counts pixels of the PNG: with --scale 2 a picture at zoom ×2 is ×4
@@ -55,6 +57,7 @@ const { values, positionals } = parseArgs({
     scale: { type: 'string', default: '1' },
     wait: { type: 'string', default: '0' },
     'no-build': { type: 'boolean', default: false },
+    timeout: { type: 'string', default: '60' },
     'check-crisp': { type: 'string' },
     'check-half': { type: 'string' },
     compare: { type: 'string' },
@@ -140,10 +143,10 @@ try {
     await page.goto(`${origin}/${shot.query}`);
     try {
       await page.waitForFunction('window.__fc && window.__fc.ready === true', null, {
-        timeout: 60_000,
+        timeout: Number(values.timeout) * 1000,
       });
     } catch {
-      errors.push('страница не сообщила о готовности за 60 с (window.__fc.ready)');
+      errors.push(`страница не сообщила о готовности за ${values.timeout} с (window.__fc.ready)`);
     }
     if (Number(values.wait) > 0) await page.waitForTimeout(Number(values.wait));
     const timing: string[] = [];

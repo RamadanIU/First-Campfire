@@ -1352,6 +1352,360 @@ button.menu-card:focus-visible {
 }
 
 /*
+ * The window of the kin's history (step 2.10, GDD §11.4): to the right of the feed and the card —
+ * they stay in view; the tree takes the whole width. Milestones in gold (GDD §11.5).
+ */
+.history {
+  position: absolute;
+  top: 48px;
+  right: 8px;
+  bottom: 8px;
+  left: 316px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px 8px 8px;
+  box-sizing: border-box;
+  background: #15131b;
+  border: 2px solid #6b4a33;
+  box-shadow: 0 0 0 1px #2b1d16;
+}
+
+.history[hidden],
+.history-pane[hidden],
+.history-tooltip[hidden],
+.tree-chip[hidden] {
+  display: none;
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.history-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: bold;
+  color: #f9aa3c;
+}
+
+.history-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+
+.observer .history-tab {
+  padding: 3px 12px;
+}
+
+.observer .history-tab.active,
+.observer .history-chip.active,
+.observer .hud-history-button.open {
+  color: #15131b;
+  background: #f9aa3c;
+  border-color: #f9aa3c;
+}
+
+.observer .history-close {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.hud-history-button {
+  height: 24px;
+  white-space: nowrap;
+  padding: 0 10px;
+}
+
+.history-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.history-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.history-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-bottom: 6px;
+}
+
+.history-label {
+  color: #b6b9c2;
+}
+
+.observer .history-chip {
+  padding: 2px 9px;
+}
+
+.history-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: #b6b9c2;
+}
+
+.history-note {
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: #b6b9c2;
+}
+
+/* The chronicle: entries by year, the oldest first. */
+.history-chronicle {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.history-year {
+  margin-top: 6px;
+  padding: 2px 4px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f9aa3c;
+  background: rgba(21, 19, 27, 0.98);
+  border-bottom: 1px solid rgba(240, 233, 214, 0.15);
+}
+
+.history-empty {
+  padding: 8px 4px;
+  color: #b6b9c2;
+}
+
+.observer .history-entry {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 10px;
+  margin: 1px 0;
+  padding: 2px 6px 2px 10px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+}
+
+.observer .history-entry:hover {
+  background: rgba(240, 233, 214, 0.06);
+}
+
+.history-entry-text {
+  flex: 1;
+}
+
+.history-entry-date {
+  font-size: 10px;
+  color: #8f8a9a;
+  white-space: nowrap;
+}
+
+.observer .history-daily {
+  color: #b6b9c2;
+}
+
+.observer .history-notable {
+  color: #f0e9d6;
+  border-left-color: rgba(240, 233, 214, 0.35);
+}
+
+.observer .history-epochal {
+  font-weight: bold;
+  color: #ffe48f;
+  border-left-color: #f9aa3c;
+}
+
+.observer .history-milestone {
+  margin: 3px 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  background: linear-gradient(90deg, rgba(249, 170, 60, 0.22), rgba(249, 170, 60, 0.03));
+}
+
+.history-milestone .history-entry-date {
+  color: #f9aa3c;
+}
+
+/* The family tree: a scrolled canvas of nodes over lines. */
+.tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #110f15;
+}
+
+.tree-canvas {
+  position: relative;
+}
+
+.tree-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+
+.tree-line {
+  fill: none;
+  stroke: #8a6a4d;
+  stroke-width: 2;
+}
+
+.tree-couple {
+  stroke-dasharray: 4 3;
+}
+
+.observer .tree-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100px;
+  height: 116px;
+  padding: 3px 2px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #221d26;
+  border: 2px solid #5a4636;
+}
+
+.observer .tree-female {
+  border-color: #6d4a5a;
+}
+
+.tree-portrait {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 44px;
+  overflow: hidden;
+}
+
+.observer .tree-portrait canvas {
+  height: 44px;
+  width: auto;
+  image-rendering: pixelated;
+}
+
+.tree-node-name {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-node-years,
+.tree-node-note {
+  max-width: 100%;
+  font-size: 10px;
+  line-height: 1.25;
+  color: #b6b9c2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-node-note {
+  white-space: normal;
+  text-align: center;
+  color: #ffe48f;
+}
+
+.tree-chip {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+}
+
+.observer .tree-dead {
+  background: #1a171d;
+  border-style: dashed;
+}
+
+.observer .tree-dead .tree-portrait canvas {
+  filter: grayscale(0.85) brightness(0.75);
+}
+
+.observer .tree-dead .tree-node-name {
+  color: #a9a3b4;
+}
+
+.observer .tree-node.chosen {
+  border-color: #f9aa3c;
+  border-style: solid;
+  box-shadow: 0 0 0 2px rgba(249, 170, 60, 0.5);
+}
+
+.observer .tree-node.lens-dim > * {
+  opacity: 0.35;
+}
+
+.observer .tree-node.lens-on {
+  border-color: #ffe48f;
+  border-style: solid;
+}
+
+.observer .tree-node.lens-hidden {
+  border-color: #c9a75d;
+  border-style: dotted;
+}
+
+.observer .tree-node.lens-ban .tree-node-note {
+  color: #ffb4a0;
+}
+
+/* The population. */
+.history-chart-title {
+  font-size: 13px;
+  color: #f0e9d6;
+}
+
+.history-chart-box {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+}
+
+.history-chart {
+  position: absolute;
+  inset: 0;
+}
+
+.history-tooltip {
+  position: absolute;
+  width: 180px;
+  padding: 4px 6px;
+  font-size: 11px;
+  pointer-events: none;
+  background: rgba(21, 19, 27, 0.95);
+  border: 1px solid #6b4a33;
+}
+
+/*
  * Phones (and narrow windows): the bar wraps into two rows — the date and the people above, the
  * speeds and the menu below; the feed keeps its newest lines; the card goes to the bottom.
  */
@@ -1404,5 +1758,10 @@ button.menu-card:focus-visible {
   .hud-debug {
     bottom: auto;
     top: 86px;
+  }
+
+  .history {
+    top: 86px;
+    left: 8px;
   }
 }
