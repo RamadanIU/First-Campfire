@@ -173,9 +173,11 @@ describe('критерий: запас еды на стоянке появляе
       true,
     );
     expect(seasons.stored.has('autumn')).toBe(true);
-    // Most worlds store (some have no hazel near enough), and eat from the store in winter.
+    // Most worlds store (some have no hazel near enough), and eat from the store in winter. Step
+    // 2.11 doubled the crop (ADR-045): more nuts stay on the hazel into the winter and are eaten
+    // there — a world fewer eats from the store (5 of 20 instead of 6).
     expect(storing).toBeGreaterThanOrEqual(8);
-    expect(eating).toBeGreaterThanOrEqual(6);
+    expect(eating).toBeGreaterThanOrEqual(5);
     // The store is for the winter: eaten from mostly then.
     const total = [...seasons.eaten.values()].reduce((a, b) => a + b, 0);
     expect(seasons.eaten.get('winter')! / total).toBeGreaterThan(0.8);

@@ -169,14 +169,28 @@ export function inheritCharacter(
  * traits put on it; 1 — none of them weighs it.
  */
 export function traitFactor(villager: Pick<Villager, 'character'>, target: TraitTarget): number {
+  const traits = villager.character.traits;
+  // Asked for every option of every thought (step 2.11): remembered per list of traits — traits
+  // are only ever added, so a longer list is a new one.
+  let memo = factors.get(traits);
+  if (memo === undefined || memo.count !== traits.length) {
+    memo = { count: traits.length, of: new Map() };
+    factors.set(traits, memo);
+  }
+  const known = memo.of.get(target);
+  if (known !== undefined) return known;
   let factor = 1;
-  for (const trait of villager.character.traits) {
+  for (const trait of traits) {
     for (const effect of DATA.traits.get(trait.id).effects) {
       if (effect.on === target) factor *= effect.factor;
     }
   }
+  memo.of.set(target, factor);
   return factor;
 }
+
+/** `traitFactor` remembered by the list of traits (not part of the world). */
+const factors = new WeakMap<readonly Trait[], { count: number; of: Map<TraitTarget, number> }>();
 
 /** What the villager's own traits add to the compatibility of its every talk: its temper. */
 export function temperOf(character: Character): number {
@@ -193,6 +207,29 @@ const COMPATIBLE_GROUPS: ReadonlySet<string> = new Set(['values', 'social']);
  * for each pair of opposites between them; held within ± `character.harmonyMax`.
  */
 export function harmonyOf(a: Pick<Villager, 'character'>, b: Pick<Villager, 'character'>): number {
+  // Asked for every pair together at every tick (step 2.11): remembered per pair of trait lists —
+  // traits are only ever added, so longer lists are new ones.
+  const ta = a.character.traits;
+  const tb = b.character.traits;
+  let row = harmonies.get(ta);
+  if (row === undefined) {
+    row = new WeakMap();
+    harmonies.set(ta, row);
+  }
+  const known = row.get(tb);
+  if (known !== undefined && known.a === ta.length && known.b === tb.length) return known.value;
+  const value = harmonyNow(a, b);
+  row.set(tb, { a: ta.length, b: tb.length, value });
+  return value;
+}
+
+/** `harmonyOf` remembered by the pair of trait lists (not part of the world). */
+const harmonies = new WeakMap<
+  readonly Trait[],
+  WeakMap<readonly Trait[], { a: number; b: number; value: number }>
+>();
+
+function harmonyNow(a: Pick<Villager, 'character'>, b: Pick<Villager, 'character'>): number {
   const { same, clash, harmonyMax } = DATA.balance.character;
   let sum = temperOf(a.character) + temperOf(b.character);
   for (const trait of a.character.traits) {

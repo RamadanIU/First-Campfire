@@ -197,7 +197,7 @@ describe('сцена data показывает таблицы как есть', 
       walkable: 'нет',
       states: 'ripe → empty',
       place: 'опушка · вес 1',
-      harvest: 'Ягоды · 0,375 рациона за год → empty · весна, лето, осень · зреет весной',
+      harvest: 'Ягоды · 0,75 рациона за год → empty · весна, лето, осень · зреет весной',
       litter: '—',
     });
     expect(rows.find((r) => r.id === 'oak')!.harvest).toBe('—');
