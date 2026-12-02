@@ -11,6 +11,7 @@
  *   data/heredity.json   rare marks and heritable features (step 2.5, GDD §4.4)
  *   data/traits.json     traits of character (step 2.6, GDD §4.5)
  *   data/skills.json     skills (step 2.7, GDD §4.6)
+ *   data/chronicle.json  kinds of entries of the chronicle: level, template (step 2.10, GDD §11.4)
  *
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
@@ -2309,6 +2310,71 @@ const skillsSchema = table(
 
 export type SkillDef = Infer<typeof skillsSchema>[number];
 
+// ── chronicle.json ─────────────────────────────────────────────────────────────────────────
+
+/** Levels of importance of the chronicle (GDD §11.4): everyday life, notable, epochal. */
+export const CHRONICLE_LEVELS = ['daily', 'notable', 'epochal'] as const;
+export type ChronicleLevel = (typeof CHRONICLE_LEVELS)[number];
+
+/**
+ * Words a template of the chronicle may hold (src/ui/chronicle.ts fills them): `{name}` — who it is
+ * about, `{other}` — the second one, `{names}` — a list, `{parents}`, `{age}`, `{reason}`, `{need}`,
+ * `{note}` (twins, a gift, frail), `{mourners}`, `{level}`, `{skill}`, `{count}`. `{a|b}` — the word
+ * by the sex of `{name}`: the first for a man, the second for a woman.
+ */
+export const CHRONICLE_WORDS = [
+  'name',
+  'other',
+  'names',
+  'parents',
+  'age',
+  'reason',
+  'need',
+  'note',
+  'mourners',
+  'level',
+  'skill',
+  'count',
+] as const;
+
+/** A wrong `{…}` in a template, or null. */
+function templateProblem(template: string): string | null {
+  const open = (template.match(/\{/g) ?? []).length;
+  const close = (template.match(/\}/g) ?? []).length;
+  if (open !== close) return 'скобки { } не парные';
+  for (const [, inner] of template.matchAll(/\{([^{}]*)\}/g)) {
+    if (inner!.includes('|')) {
+      if (inner!.split('|').length !== 2)
+        return `«{${inner}}»: нужно ровно два варианта — «{муж|жен}»`;
+      continue;
+    }
+    if (!(CHRONICLE_WORDS as readonly string[]).includes(inner!)) {
+      return `неизвестное слово «{${inner}}»; можно: ${CHRONICLE_WORDS.map((w) => `{${w}}`).join(', ')}`;
+    }
+  }
+  return null;
+}
+
+const chronicleSchema = table(
+  {
+    id: id({ doc: 'Вид записи летописи (src/ui/chronicle.ts решает, какое событие какого вида)' }),
+    level: oneOf(CHRONICLE_LEVELS, {
+      names: { daily: 'быт', notable: 'значимое', epochal: 'эпохальное' },
+      doc: 'Уровень важности (GDD §11.4): фильтр летописи',
+    }),
+    milestone: bool({ doc: 'Веха (GDD §11.5): запись выделена золотом' }),
+    text: text({
+      maxLength: 120,
+      doc: 'Шаблон: {name}, {other}, {names}, {parents}, {age}, {reason}, {need}, {note}, {mourners}, {level}, {skill}, {count}; {муж|жен} — слово по полу {name}',
+    }),
+  },
+  {
+    check: ({ text: template }) => templateProblem(template),
+  },
+);
+
+export type ChronicleKind = Infer<typeof chronicleSchema>[number];
+
 // ── All tables ─────────────────────────────────────────────────────────────────────────────
 
 /** Every table: its file and schema. The scene `data` documents the tables from here. */
@@ -2322,6 +2388,7 @@ export const TABLES = {
   heredity: { file: 'data/heredity.json', schema: hereditySchema },
   traits: { file: 'data/traits.json', schema: traitsSchema },
   skills: { file: 'data/skills.json', schema: skillsSchema },
+  chronicle: { file: 'data/chronicle.json', schema: chronicleSchema },
 } as const satisfies Record<string, TableSchema<unknown>>;
 
 export type TableName = keyof typeof TABLES;
@@ -2368,6 +2435,8 @@ export interface GameData {
   readonly traits: Table<TraitDef>;
   /** Skills (step 2.7, GDD §4.6). */
   readonly skills: Table<SkillDef>;
+  /** Kinds of entries of the chronicle: level and template (step 2.10, GDD §11.4). */
+  readonly chronicle: Table<ChronicleKind>;
   /**
    * References to sprites and looks of the ground. src/data cannot check them (it does not
    * import src/art): tests/data.test.ts and the scene `data` do, with `checkExternalRefs`.
@@ -2393,6 +2462,7 @@ export function loadTables(raw: RawTables): GameData {
     heredity: makeTable(values.heredity, TABLES.heredity.file),
     traits: makeTable(values.traits, TABLES.traits.file),
     skills: makeTable(values.skills, TABLES.skills.file),
+    chronicle: makeTable(values.chronicle, TABLES.chronicle.file),
     external: refs,
   });
 }

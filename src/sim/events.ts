@@ -301,7 +301,8 @@ export type WorldEvent = EventBody & {
 
 /**
  * Routine events (step 2.10, ADR-044): the rhythm of the world and of everyday life — the time of
- * day, seasons, fireflies, the weather, meals, stores, talks without a quarrel, visits to graves.
+ * day, seasons, fireflies, the weather, meals, stores, talks without a quarrel, visits to graves,
+ * longing for company and leisure and want of sleep (a faint stays: it is an event of its own).
  * They are kept whole for `journal.keepYears` full years (the feed, the debug scenes, the systems of
  * the tick read them fresh), then only their number per year stays — in `digest`. Everything else
  * — the events of life (arrivals, unions, births, deaths, burials, quarrels, needs that ran out…) —
@@ -317,6 +318,7 @@ export const ROUTINE_EVENTS = [
   'food_stored',
   'villagers_talked',
   'grave_visited',
+  'need_ran_out',
 ] as const satisfies readonly EventType[];
 export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
 
@@ -324,9 +326,16 @@ const ROUTINE_INDEX: ReadonlyMap<EventType, number> = new Map(
   ROUTINE_EVENTS.map((type, index) => [type, index]),
 );
 
-/** Is the event routine — folded into the digest after a while? A quarrel is not (GDD §8.7). */
+/**
+ * Is the event routine — folded into the digest after a while? A quarrel is not (GDD §8.7); a need
+ * that ran out is, unless it can kill (hunger, thirst, cold).
+ */
 export function isRoutine(event: WorldEvent): boolean {
   if (event.type === 'villagers_talked') return !event.quarrel;
+  // Hunger, thirst and cold that ran out may lead to death (its cause): kept.
+  if (event.type === 'need_ran_out') {
+    return event.need === 'social' || event.need === 'leisure' || event.need === 'sleep';
+  }
   return ROUTINE_INDEX.has(event.type);
 }
 

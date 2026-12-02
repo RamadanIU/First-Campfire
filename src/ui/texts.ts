@@ -47,6 +47,8 @@ export const FORMS = {
   villager: ['житель', 'жителя', 'жителей'],
   armful: ['охапка', 'охапки', 'охапок'],
   branch: ['ветка', 'ветки', 'веток'],
+  person: ['человек', 'человека', 'человек'],
+  entry: ['запись', 'записи', 'записей'],
 } as const satisfies Record<string, Forms>;
 
 /**
@@ -844,6 +846,116 @@ export function traitFormedText(
 export function unionText(a: FeedWho | undefined, b: FeedWho | undefined): string {
   return `${a?.name ?? 'житель'} и ${b?.name ?? 'жительница'} стали жить вместе`;
 }
+
+// ── The chronicle, the family tree, the population (step 2.10, GDD §11.4) ───────────────────
+
+/** A list of names: «Весана», «Весана и Зоран», «Весана, Зоран и Турена». */
+export function namesList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} и ${names.at(-1)!}`;
+}
+
+/**
+ * The words of the chronicle's templates (data/chronicle.json) that are made here: who the parents
+ * are, what is special about a newborn, who saw the dead off.
+ */
+export const CHRONICLE_WORDS = {
+  /** «мать — Весана, отец — Зоран». */
+  parents: (mother: string | null, father: string | null) =>
+    [mother === null ? null : `мать — ${mother}`, father === null ? null : `отец — ${father}`]
+      .filter((part) => part !== null)
+      .join(', '),
+  /** «, двойня, на редкость сильная, слабые лёгкие» — or ''. */
+  note: (sex: Sex, twin: boolean, gifted: readonly Talent[], frail: boolean) => {
+    const parts: string[] = [];
+    if (twin) parts.push('двойня');
+    const gift = giftedText(sex, gifted);
+    if (gift !== '') parts.push(gift);
+    if (frail) parts.push('слабые лёгкие — дитя родни');
+    return parts.length === 0 ? '' : ` (${parts.join(', ')})`;
+  },
+  /** « — проводили Весана, Турена и ещё 3» — or ''. */
+  mourners: (who: readonly FeedWho[]) => {
+    if (who.length === 0) return '';
+    const names = who.map((one) => one.name);
+    const shown = names.length > 3 ? names.slice(0, 2) : names;
+    const rest = names.length - shown.length;
+    const list = rest > 0 ? `${shown.join(', ')} и ещё ${rest}` : namesList(shown);
+    const saw = who.length === 1 ? bySex(who[0]!.sex, 'проводил', 'проводила') : 'проводили';
+    return ` — ${saw} ${list}`;
+  },
+  age: (years: number) => yearsText(years),
+  reason: (reason: DeathReason) => DIED_OF[reason],
+  /** A need that ran out: «голодает»; nearly died of: «от голода». */
+  need: (need: Need) => RAN_OUT[need],
+  nearDeath: (need: Deadly) => NEAR_DEATH_OF[need],
+  /** «стал умельцем в собирательстве»: the level in the instrumental. */
+  level: (level: SkillLevel, sex: Sex) =>
+    sex === 'female' ? SKILL_LEVEL[level].femaleAs : SKILL_LEVEL[level].maleAs,
+  count: (people: number) => countOf(people, FORMS.person),
+  /** One not known by name (a test's journal). */
+  someone: (sex: Sex | undefined) => (sex ? WHO[sex] : 'житель'),
+} as const;
+
+/** The window of history: the chronicle, the family tree, the population (step 2.10). */
+export const HISTORY = {
+  button: 'Летопись',
+  buttonTitle: 'Летопись, родословное древо и население по годам (клавиша L)',
+  title: 'История рода',
+  tabs: { chronicle: 'Летопись', tree: 'Древо', population: 'Население' },
+  close: 'Закрыть',
+  /** The filter of the chronicle by importance (GDD §11.4). */
+  filterLabel: 'Показывать',
+  filter: { daily: 'всё', notable: 'значимое', epochal: 'эпохальное' },
+  filterTitle: {
+    daily: 'Все записи: быт, значимое и эпохальное',
+    notable: 'Значимое и эпохальное: союзы, рождения, смерти, странники',
+    epochal: 'Только вехи рода',
+  },
+  levelName: { daily: 'быт', notable: 'значимое', epochal: 'эпохальное' },
+  year: (year: number) => `Год ${year}`,
+  entries: (n: number) => countOf(n, FORMS.entry),
+  entryHint: 'Щелчок — камера летит к месту, открывается карточка',
+  empty: 'Пока летописать нечего',
+  milestone: 'Веха',
+  /** The family tree. */
+  treeHint:
+    'Щелчок по человеку — его карточка. Сверху — первая пара и пришлые, ниже — их дети и внуки. Бледные — умершие',
+  lensLabel: 'Подсветить',
+  lens: { none: 'ничего', hair: 'цвет волос', eyes: 'цвет глаз', kin: 'родню' },
+  lensTitle: {
+    none: 'Без подсветки',
+    hair: 'Откуда у выбранного цвет волос: у кого из предков он виден или скрыт',
+    eyes: 'Откуда у выбранного цвет глаз: у кого из предков он виден или скрыт',
+    kin: 'Кто родня выбранному и насколько близкая; с кем ему нельзя в союз',
+  },
+  lensPick: 'Выберите человека щелчком — подсветка покажется от него',
+  lensOf: (name: string) => `от: ${name}`,
+  /** Years of life under a portrait: «год 3 — год 61», «год 12 —», «до сотворения — год 40». */
+  lifeYears: (born: number | null, died: number | null) =>
+    `${born === null ? 'до сотворения' : `год ${born}`} — ${died === null ? '' : `год ${died}`}`.trim(),
+  generation: (n: number) => `${n}-е поколение`,
+  came: (sex: Sex) => bySex(sex, 'пришлый', 'пришлая'),
+  founder: (sex: Sex) => bySex(sex, 'из первой пары', 'из первой пары'),
+  frail: 'слабые лёгкие',
+  /** What the lens says of a person. */
+  shows: (value: string) => `виден: ${value}`,
+  carries: (value: string) => `скрыт: ${value}`,
+  kinship: (percent: number) => `родство ${percent} %`,
+  forbidden: 'союз нельзя',
+  self: 'выбран',
+  stats: (people: number, alive: number, generations: number) =>
+    `${countOf(people, FORMS.person)} в древе · живы ${formatCount(alive)} · поколений ${formatCount(generations)}`,
+  /** The population chart. */
+  chartTitle: 'Жителей на конец года',
+  chartPeople: 'жителей',
+  chartBorn: 'рождения',
+  chartDied: 'смерти',
+  chartCame: 'пришли',
+  chartYear: 'год',
+  chartSummary: (now: number, most: number, mostYear: number, born: number, died: number) =>
+    `Сейчас ${countOf(now, FORMS.person)} · больше всего — ${formatCount(most)} (год ${mostYear}) · родились ${formatCount(born)} · умерли ${formatCount(died)}`,
+} as const;
 
 // ── The villager's card (step 2.1) ───────────────────────────────────────────────────────────
 

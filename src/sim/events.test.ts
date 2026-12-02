@@ -49,13 +49,16 @@ describe('журнал событий: будни — сводкой (шаг 2.1
       [5, { type: 'phase_started', phase: 'day', day: 1 }],
       [6, talk(false)],
       [7, talk(true)],
+      [8, { type: 'need_ran_out', villager: 1, need: 'food' }],
+      [9, { type: 'need_ran_out', villager: 1, need: 'social' }],
       [year + 5, { type: 'phase_started', phase: 'day', day: 13 }],
       [year + 6, { type: 'year_started', year: 2 }],
       [2 * year + 1, { type: 'phase_started', phase: 'night', day: 25 }],
     );
     // Before year 3: years 1 and 2 are folded.
-    expect(foldRoutine(journal, 3)).toBe(3);
-    expect(journal.list.map((e) => e.id)).toEqual([1, 4, 6, 7]);
+    expect(foldRoutine(journal, 3)).toBe(4);
+    // Hunger may kill — kept; longing for company — routine.
+    expect(journal.list.map((e) => e.id)).toEqual([1, 4, 5, 8, 9]);
     const phase = ROUTINE_EVENTS.indexOf('phase_started');
     const talked = ROUTINE_EVENTS.indexOf('villagers_talked');
     expect(journal.digest.map((d) => d.year)).toEqual([1, 2]);
