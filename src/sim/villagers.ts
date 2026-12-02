@@ -494,6 +494,66 @@ export function isTaken(world: World, x: number, y: number, self?: Villager): bo
 }
 
 /**
+ * Marks of the tiles other villagers stand on, step onto (`taken`) or walk to (`goal`), shared by
+ * every snapshot (not part of the world, step 2.11). A snapshot remembers its stamp; once a newer
+ * one is taken, the old one falls back to asking every villager.
+ */
+let occupancy: { size: number; stamp: number; taken: Uint32Array; goal: Uint32Array } | null = null;
+
+/** One snapshot of where the other villagers are (`occupancyFor`). */
+export interface Occupancy {
+  /** `isTaken(world, x, y, self)`. */
+  taken: (x: number, y: number) => boolean;
+  /** `isTaken(world, x, y, self) || isGoalOfAnother(world, { x, y }, self)`. */
+  busy: (x: number, y: number) => boolean;
+}
+
+/**
+ * A fast `isTaken` and `isGoalOfAnother` for one search (step 2.11): they are asked of every tile
+ * the search looks at, and nobody moves while it runs. The villagers are marked once — the
+ * answers are the same as asking each of them every time, at the cost of one pass over them
+ * instead of one per tile.
+ */
+export function occupancyFor(world: World, self?: Villager): Occupancy {
+  const { width, height } = world.map;
+  const size = width * height;
+  if (occupancy === null || occupancy.size !== size || occupancy.stamp >= 0xfffffff0) {
+    occupancy = { size, stamp: 0, taken: new Uint32Array(size), goal: new Uint32Array(size) };
+  }
+  occupancy.stamp += 1;
+  const marks = occupancy;
+  const { stamp, taken, goal } = marks;
+  const mark = (at: Uint32Array, x: number, y: number) => {
+    if (x >= 0 && y >= 0 && x < width && y < height) at[y * width + x] = stamp;
+  };
+  for (const other of world.villagers.list) {
+    if (other === self) continue;
+    if (other.action.kind !== 'carried') {
+      mark(taken, other.x, other.y);
+      mark(taken, other.toX, other.toY);
+    }
+    if (other.action.kind === 'walk') mark(goal, other.action.goal.x, other.action.goal.y);
+  }
+  const fresh = (x: number, y: number) =>
+    occupancy === marks && marks.stamp === stamp && x >= 0 && y >= 0 && x < width && y < height;
+  const isTakenNow = (x: number, y: number) =>
+    fresh(x, y) ? taken[y * width + x] === stamp : isTaken(world, x, y, self);
+  return {
+    taken: isTakenNow,
+    busy: (x, y) => {
+      if (!fresh(x, y)) {
+        return (
+          isTaken(world, x, y, self) ||
+          (self !== undefined && isGoalOfAnother(world, { x, y }, self))
+        );
+      }
+      const index = y * width + x;
+      return taken[index] === stamp || (self !== undefined && goal[index] === stamp);
+    },
+  };
+}
+
+/**
  * A tile to stand on: passable, bare (no flowers or bushes underfoot), nobody there, not the middle
  * of the camp (the place of the fire, step 1.9).
  */
@@ -734,7 +794,7 @@ function planPath(
 ): PathResult {
   return findPath(world.map, world.objects, from, goal, {
     ...(limit === undefined ? {} : { limit }),
-    avoid: (x, y) => isTaken(world, x, y, villager),
+    avoid: occupancyFor(world, villager).taken,
   });
 }
 
@@ -1332,7 +1392,7 @@ function foodOf(world: World, id: number): string {
 
 /** Tiles another villager than `self` stands on or walks to. */
 function busyFor(world: World, self: Villager): (x: number, y: number) => boolean {
-  return (x, y) => isTaken(world, x, y, self) || isGoalOfAnother(world, { x, y }, self);
+  return occupancyFor(world, self).busy;
 }
 
 /**

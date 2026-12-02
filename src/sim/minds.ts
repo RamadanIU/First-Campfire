@@ -121,6 +121,7 @@ import {
   isGoalOfAnother,
   isStepping,
   isTaken,
+  occupancyFor,
   paceOf,
   type Source,
   type Villager,
@@ -278,19 +279,14 @@ export function searchSource(
   const beside = besideTest(world, need, bushes);
   // A few bushes known (step 1.11b): head for them rather than flood the map.
   const towards = need === 'food' && bushes.length <= TOWARDS_MOST ? sidesOf(world, bushes) : null;
+  const occupied = others ? occupancyFor(world, villager) : null;
   const result = findNearest(
     world.map,
     world.objects,
     from,
-    (x, y) => {
-      if (!beside(x, y)) return false;
-      return !(
-        others &&
-        (isTaken(world, x, y, villager) || isGoalOfAnother(world, { x, y }, villager))
-      );
-    },
+    (x, y) => beside(x, y) && !occupied?.busy(x, y),
     {
-      ...(others ? { avoid: (x: number, y: number) => isTaken(world, x, y, villager) } : {}),
+      ...(occupied ? { avoid: occupied.taken } : {}),
       ...(maxCost === undefined ? {} : { maxCost }),
       ...(towards === null ? {} : { towards }),
     },
@@ -349,7 +345,7 @@ export function searchStore(
     { x: villager.x, y: villager.y },
     (x, y) => stacks.has(y * width + x),
     {
-      avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+      avoid: occupancyFor(world, villager).taken,
       ...(maxCost === undefined ? {} : { maxCost }),
       towards: [...stacks.values()],
     },
@@ -475,16 +471,14 @@ export function searchLoose(
     any = true;
   }
   if (!any) return null;
+  const occupied = occupancyFor(world, villager);
   const result = findNearest(
     world.map,
     world.objects,
     { x: villager.x, y: villager.y },
-    (x, y) =>
-      at[y * map.width + x] === stamp &&
-      !isTaken(world, x, y, villager) &&
-      !isGoalOfAnother(world, { x, y }, villager),
+    (x, y) => at[y * map.width + x] === stamp && !occupied.busy(x, y),
     {
-      avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+      avoid: occupied.taken,
       ...(maxCost === undefined ? {} : { maxCost }),
     },
   );
@@ -525,7 +519,7 @@ export function searchWood(world: World, villager: Villager, maxCost?: number): 
   const from = { x: villager.x, y: villager.y };
   if (maxCost !== undefined && leastCost(from, item) > maxCost) return null;
   const result = findPath(world.map, world.objects, from, item, {
-    avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+    avoid: occupancyFor(world, villager).taken,
   });
   if (!result.ok || (maxCost !== undefined && result.cost > maxCost)) return null;
   return {
@@ -548,6 +542,7 @@ export function searchWood(world: World, villager: Villager, maxCost?: number): 
  */
 export function searchFireSide(world: World, villager: Villager, maxCost?: number): Found | null {
   const { camp } = world;
+  const occupied = occupancyFor(world, villager);
   const result = findNearest(
     world.map,
     world.objects,
@@ -555,10 +550,9 @@ export function searchFireSide(world: World, villager: Villager, maxCost?: numbe
     (x, y) =>
       Math.abs(x - camp.x) + Math.abs(y - camp.y) === 1 &&
       objectAt(world.map, world.objects, x, y) === undefined &&
-      !isTaken(world, x, y, villager) &&
-      !isGoalOfAnother(world, { x, y }, villager),
+      !occupied.busy(x, y),
     {
-      avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+      avoid: occupied.taken,
       ...(maxCost === undefined ? {} : { maxCost }),
       towards: SIDES.map(([dx, dy]) => ({ x: camp.x + dx, y: camp.y + dy })),
     },
@@ -577,7 +571,13 @@ export function searchFireSide(world: World, villager: Villager, maxCost?: numbe
  * to its left and right, the best places): to its side (not straight above or below it — one sits
  * facing the fire sideways), bare, not the pile, nobody there or walking there.
  */
-function isSeat(world: World, villager: Villager, x: number, y: number, ring: number): boolean {
+function isSeat(
+  world: World,
+  busy: (x: number, y: number) => boolean,
+  x: number,
+  y: number,
+  ring: number,
+): boolean {
   const { camp, map, objects } = world;
   const dx = x - camp.x;
   const dy = y - camp.y;
@@ -594,8 +594,7 @@ function isSeat(world: World, villager: Villager, x: number, y: number, ring: nu
     tileSpeed(map, objects, x, y) > 0 &&
     objectAt(map, objects, x, y) === undefined &&
     !isPileTile(world, x, y) &&
-    !isTaken(world, x, y, villager) &&
-    !isGoalOfAnother(world, { x, y }, villager)
+    !busy(x, y)
   );
 }
 
@@ -611,12 +610,15 @@ export function searchSeat(world: World, villager: Villager, maxCost?: number): 
   if (maxCost !== undefined && leastCost(from, world.camp) - nearTiles * DIAGONAL > maxCost) {
     return null;
   }
+  const occupied = occupancyFor(world, villager);
   for (const ring of [0, 1, nearTiles]) {
     // The places of the ring (step 1.11b): the search heads for them instead of flooding the map.
     const seats: Tile[] = [];
     for (let y = world.camp.y - ring - 1; y <= world.camp.y + ring + 1; y++) {
       for (let x = world.camp.x - ring - 1; x <= world.camp.x + ring + 1; x++) {
-        if (inside(world.map, x, y) && isSeat(world, villager, x, y, ring)) seats.push({ x, y });
+        if (inside(world.map, x, y) && isSeat(world, occupied.busy, x, y, ring)) {
+          seats.push({ x, y });
+        }
       }
     }
     if (seats.length === 0) continue;
@@ -624,9 +626,9 @@ export function searchSeat(world: World, villager: Villager, maxCost?: number): 
       world.map,
       world.objects,
       from,
-      (x, y) => isSeat(world, villager, x, y, ring),
+      (x, y) => isSeat(world, occupied.busy, x, y, ring),
       {
-        avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+        avoid: occupied.taken,
         ...(maxCost === undefined ? {} : { maxCost }),
         towards: seats,
       },
@@ -1662,7 +1664,7 @@ function buryOption(
       { x: villager.x, y: villager.y },
       (x, y) => at(x, y) !== undefined,
       {
-        avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+        avoid: occupancyFor(world, villager).taken,
         // In the cold no farther than one's warmth lasts there and back (as for work).
         maxCost: Math.min(reachFor(ceiling, beat), coldReach(world, villager)),
         towards: bodies.map((body) => ({ x: body.rest.x, y: body.rest.y })),
@@ -1808,7 +1810,7 @@ function childPlay(
     return null;
   }
   const result = findPath(map, objects, { x: villager.x, y: villager.y }, target, {
-    avoid: (x, y) => isTaken(world, x, y, villager),
+    avoid: occupancyFor(world, villager).taken,
   });
   if (!result.ok) {
     note({ kind: 'play', utility: 0, searched: true, nowhere: true });
@@ -2005,7 +2007,7 @@ export function searchBeside(
       { x: villager.x, y: villager.y },
       (x, y) => tiles.some((tile) => tile.x === x && tile.y === y),
       {
-        avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+        avoid: occupancyFor(world, villager).taken,
         ...(maxCost === undefined ? {} : { maxCost }),
         towards: tiles,
       },
@@ -2096,7 +2098,7 @@ export function roamGoal(world: World, villager: Villager, maxCost: number): Fou
   places.sort((a, b) => b.beauty - a.beauty);
   for (const place of places) {
     const result = findPath(map, objects, { x: villager.x, y: villager.y }, place.tile, {
-      avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+      avoid: occupancyFor(world, villager).taken,
     });
     if (!result.ok || result.cost > maxCost) continue;
     return {
@@ -2274,7 +2276,7 @@ function stock(
 
 /** Tiles another villager than `self` stands on or walks to. */
 function busyFor(world: World, self: Villager): (x: number, y: number) => boolean {
-  return (x, y) => isTaken(world, x, y, self) || isGoalOfAnother(world, { x, y }, self);
+  return occupancyFor(world, self).busy;
 }
 
 /** Activities at the fire, in the order of their jitter draws (after all the others; `warm` — 1.10). */
