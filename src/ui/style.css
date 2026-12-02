@@ -1760,8 +1760,9 @@ button.menu-card:focus-visible {
     top: 86px;
   }
 
+  /* Over the bar too (it wraps to two or three rows): the window has its own «×». */
   .history {
-    top: 86px;
+    top: 8px;
     left: 8px;
   }
 }
