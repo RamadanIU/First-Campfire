@@ -214,6 +214,10 @@
     "plenty": 1.4,
     "scarceSeasons": 1,
     "scarce": 0.4,
+    "landTightYears": 1.6,
+    "landTight": 0.4,
+    "landFamineYears": 1.2,
+    "landFamine": 0.1,
     "hunger": 0.05,
     "room": 1.2,
     "age": {
