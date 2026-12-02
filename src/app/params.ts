@@ -1,4 +1,6 @@
+import type { ChronicleLevel } from '../data/tables.ts';
 import { isZoom, type Zoom } from '../render/camera.ts';
+import { HISTORY_TABS, type HistoryTab, TREE_LENSES, type TreeLens } from '../ui/historyTabs.ts';
 import { isSpeed, type Speed } from './loop.ts';
 
 /**
@@ -99,6 +101,15 @@ export interface LaunchParams {
    */
   bubbles: boolean | null;
   /**
+   * The window of the kin's history open at the start (step 2.10): `history=chronicle`, `tree`,
+   * `population`; null — closed.
+   */
+  history: HistoryTab | null;
+  /** The chronicle's filter (step 2.10): `level=daily` (all), `notable` (the default), `epochal`. */
+  level: ChronicleLevel;
+  /** The tree's lens (step 2.10): `lens=hair`, `eyes`, `kin`; none by default. */
+  lens: TreeLens;
+  /**
    * The world is given by the address (`seed=` or `ticks=`, without `slot=`): the world scene
    * shows exactly that world and neither reads nor writes the autosave.
    */
@@ -126,6 +137,9 @@ export const DEFAULT_PARAMS: LaunchParams = {
   select: null,
   menu: false,
   bubbles: null,
+  history: null,
+  level: 'notable',
+  lens: 'none',
   worldFromUrl: false,
 };
 
@@ -186,6 +200,12 @@ function parseDebug(raw: string | null): string[] {
     .filter((word) => word !== '' && word !== '0');
 }
 
+/** One of `options`, or null. */
+function parseWord<const T extends string>(raw: string | null, options: readonly T[]): T | null {
+  const value = raw?.trim() ?? '';
+  return (options as readonly string[]).includes(value) ? (value as T) : null;
+}
+
 function parseSlot(raw: string | null): SlotPreset | null {
   const value = raw?.trim() ?? '';
   return (SLOT_PRESETS as readonly string[]).includes(value) ? (value as SlotPreset) : null;
@@ -219,6 +239,9 @@ export function parseParams(search: string): LaunchParams {
     select: parseInteger(query.get('select'), 1),
     menu: query.get('menu') === '1',
     bubbles: query.get('bubbles') === '0' ? false : query.get('bubbles') === '1' ? true : null,
+    history: parseWord(query.get('history'), HISTORY_TABS),
+    level: parseWord(query.get('level'), ['daily', 'notable', 'epochal'] as const) ?? 'notable',
+    lens: parseWord(query.get('lens'), TREE_LENSES) ?? 'none',
     worldFromUrl: (seed !== null || ticks !== null) && slot === null,
   };
 }

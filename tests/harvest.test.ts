@@ -13,12 +13,15 @@ import { type Considered, choose, reconsider } from '../src/sim/minds.ts';
 import { findObject } from '../src/sim/objects.ts';
 import type { Villager } from '../src/sim/villagers.ts';
 import { createWorld, runTicks, type World } from '../src/sim/world.ts';
-import { knowAll, runWarm, worldOn } from './scenario.ts';
+import { knowAll, runCollecting, runWarm, worldOn } from './scenario.ts';
 
 const BERRIES = DATA.objects.get('berry_bush').harvest!;
 
-function foodFound(world: World): Extract<WorldEvent, { type: 'food_found' }>[] {
-  return world.events.list.filter(
+function foodFound(
+  world: World,
+  events: readonly WorldEvent[] = world.events.list,
+): Extract<WorldEvent, { type: 'food_found' }>[] {
+  return events.filter(
     (e): e is Extract<WorldEvent, { type: 'food_found' }> => e.type === 'food_found',
   );
 }
@@ -59,9 +62,10 @@ describe('критерий: ближние кусты пустеют — за я
     const bySeason: Record<string, number[]> = { spring: [], summer: [], autumn: [] };
     for (let seed = 1; seed <= 40; seed++) {
       const world = createWorld(seed);
-      runTicks(world, 5 * TICKS_PER_YEAR);
+      // Step 2.10: meals of old years are folded into the journal's digest — collect them as they come.
+      const events = runCollecting(world, 5 * TICKS_PER_YEAR);
       const perYear = new Map<number, number[]>();
-      for (const e of foodFound(world)) {
+      for (const e of foodFound(world, events)) {
         if (e.food !== 'berries') continue;
         const { year, season } = calendarAt(e.tick);
         bySeason[season]!.push(e.distance);

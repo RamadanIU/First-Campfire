@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { DATA } from '../src/data/index.ts';
 import { DAYS_PER_YEAR, TICKS_PER_YEAR, TIME } from '../src/sim/calendar.ts';
-import type { WorldEvent } from '../src/sim/events.ts';
+import { indexOfEvent, type WorldEvent } from '../src/sim/events.ts';
 import { relationOf } from '../src/sim/social.ts';
 import { findVillager } from '../src/sim/villagers.ts';
 import { comeChance, visibilityOf, wanderersCome } from '../src/sim/wanderers.ts';
@@ -53,12 +53,15 @@ describe('критерий: приход странников виден и за
       const world = createWorld(seed);
       const seen: Seen[] = [];
       const welcomed = new Map<number, number>();
-      let checked = 0;
+      let checked = 1;
       for (let tick = 0; tick < 11 * TICKS_PER_YEAR; tick++) {
         stepWorld(world);
+        const from = checked;
+        checked = world.events.nextId;
         const list = world.events.list;
-        for (; checked < list.length; checked++) {
-          const event = list[checked]!;
+        // Step 2.10: old routine events leave the list — read the new ones by id.
+        for (let i = indexOfEvent(list, from); i < list.length; i++) {
+          const event = list[i]!;
           if (event.type === 'wanderers_seen') {
             seen.push(event);
             // They came out at the edge of the land (or a tile or three in — from the forest).

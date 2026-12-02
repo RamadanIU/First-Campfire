@@ -27,6 +27,7 @@ import { DATA } from '../data/index.ts';
 import type { LookGene } from '../data/tables.ts';
 import { type Deceased, findDeceased, yearsLived } from '../sim/burial.ts';
 import { calendarAt, type DayPhase } from '../sim/calendar.ts';
+import { findEvent } from '../sim/events.ts';
 import { stageOf } from '../sim/family.ts';
 import { hiddenOf, lookOf, TALENTS } from '../sim/genetics.ts';
 import type { Decision } from '../sim/minds.ts';
@@ -41,11 +42,13 @@ import { airTemperature, type WeatherKind } from '../sim/weather.ts';
 import type { World } from '../sim/world.ts';
 import { dateOf, shortDateOf } from './dates.ts';
 import { createFeed, type FeedEntry } from './feed.ts';
+import { createHistory, type HistorySource, personById } from './history.ts';
 import {
   CARD,
   capitalize,
   doingOf,
   GENE_NAME,
+  HISTORY,
   HUD,
   memoryText,
   SCALE_NAME,
@@ -128,7 +131,7 @@ function feedIcon(entry: FeedEntry, world: World): string {
     case 'villager_fainted':
       return 'bubble_sleep';
     case 'villager_nearly_died': {
-      const event = world.events.list[entry.id - 1];
+      const event = findEvent(world, entry.id);
       if (event?.type !== 'villager_nearly_died') return 'hud_death';
       return NEED_ICON[event.need];
     }
@@ -154,7 +157,7 @@ function feedIcon(entry: FeedEntry, world: World): string {
     case 'villager_buried':
       return 'grave';
     default: {
-      const event = world.events.list[entry.id - 1];
+      const event = findEvent(world, entry.id);
       if (event?.type !== 'need_ran_out') return 'bubble_food';
       return RAN_OUT_ICON[event.need];
     }
@@ -186,6 +189,10 @@ export interface HudSource {
   portrait(person: Villager | Deceased): HTMLCanvasElement;
   /** The menu «Мир» is open at the start (`menu=1`). */
   menuOpen: boolean;
+  /** The CSS colour of a palette ramp (hair chips of the family tree, step 2.10). */
+  rampColor(ramp: string): string | null;
+  /** The window of history at the start (step 2.10): tab, the chronicle's filter, the tree's lens. */
+  history: Pick<HistorySource, 'tab' | 'level' | 'lens'>;
 }
 
 export interface Hud {
@@ -253,9 +260,11 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   lagging.title = HUD.laggingTitle;
   lagging.hidden = true;
 
+  // Step 2.10: the window of the kin's history — the chronicle, the tree, the population.
+  const historyButton = button('hud-history-button', HISTORY.buttonTitle, HISTORY.button);
   const menuButton = button('hud-menu-button', HUD.menuTitle, HUD.menu);
   menuButton.setAttribute('aria-haspopup', 'true');
-  const controls = h('div', 'hud-controls', speeds, lagging, menuButton);
+  const controls = h('div', 'hud-controls', speeds, lagging, historyButton, menuButton);
   const bar = h('div', 'hud-bar', when, people, controls);
 
   const menu = h('div', 'hud-menu world-panel');
@@ -427,7 +436,30 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   const debug = h('div', 'hud-debug world-panel');
   debug.hidden = true;
 
-  const root = h('div', 'observer', bar, menu, feedBox, card, debug);
+  const history = createHistory({
+    world,
+    selected: source.selected,
+    select: source.select,
+    flyToTile: source.flyToTile,
+    portrait: (id) => {
+      const person = personById(world, id);
+      return person ? source.portrait(person) : null;
+    },
+    rampColor: source.rampColor,
+    ...source.history,
+  });
+  const syncHistory = () => {
+    historyButton.classList.toggle('open', history.open);
+    historyButton.setAttribute('aria-expanded', String(history.open));
+  };
+  historyButton.addEventListener('click', () => {
+    history.show(history.open ? null : 'chronicle');
+    syncHistory();
+  });
+  history.element.querySelector('.history-close')?.addEventListener('click', syncHistory);
+  syncHistory();
+
+  const root = h('div', 'observer', bar, menu, feedBox, card, history.element, debug);
   // A button clicked with the mouse or a finger does not keep the focus: Space must stay the
   // pause key (src/app/controls.ts), not «press the last button again».
   root.addEventListener('click', (event) => {
@@ -863,6 +895,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       }
       lagging.hidden = !(loop.lagging && loop.speed !== 0);
       updateCard();
+      history.update();
     },
   };
 }

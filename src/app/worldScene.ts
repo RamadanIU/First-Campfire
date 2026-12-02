@@ -14,7 +14,7 @@
  * the reason and the offer of a new world.
  */
 
-import { PALETTE } from '../art/palette.ts';
+import { PALETTE, toHex } from '../art/palette.ts';
 import { SPRITES } from '../art/registry.ts';
 import { createSpriteSheet, type SpriteSheet } from '../render/spriteSheet.ts';
 import { bodyOf, standingOf, swapOf } from '../render/villagers.ts';
@@ -76,6 +76,11 @@ export function createWorldScene(context: SceneContext): Scene {
       portrait: (person) =>
         'died' in person ? deadPortrait(sheet, person) : portraitCanvas(sheet, person, world.tick),
       menuOpen: params.menu,
+      rampColor: (ramp) => {
+        const shades = PALETTE.ramps.get(ramp);
+        return shades ? toHex(shades[Math.floor(shades.length / 2)]!) : null;
+      },
+      history: { tab: params.history, level: params.level, lens: params.lens },
     });
     panel = createWorldPanel(hud, world, view, autosave, origin, warnings);
   }

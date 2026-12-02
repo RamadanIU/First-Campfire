@@ -47,7 +47,27 @@ describe('таблицы игры', () => {
       'heredity',
       'traits',
       'skills',
+      'chronicle',
     ]);
+  });
+
+  it('шаблоны летописи: только известные слова и пары {муж|жен} (шаг 2.10)', () => {
+    const broken = (text: string) => {
+      const raw = {
+        ...RAW_TABLES,
+        chronicle: [{ id: 'x', level: 'daily', milestone: false, text }],
+      };
+      try {
+        loadTables(raw);
+        return null;
+      } catch (error) {
+        return String(error);
+      }
+    };
+    expect(broken('{name} развел{|а} костёр')).toBeNull();
+    expect(broken('{имя} развёл')).toContain('неизвестное слово');
+    expect(broken('{name} развел{|а|о}')).toContain('ровно два');
+    expect(broken('{name развёл')).toContain('не парные');
   });
 
   it('время — из GDD §2.1 и §13.1', () => {

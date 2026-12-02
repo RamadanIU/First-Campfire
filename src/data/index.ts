@@ -7,6 +7,7 @@
  * file, record and field (main.ts shows it on the page).
  */
 import balance from '../../data/balance.json' with { type: 'json' };
+import chronicle from '../../data/chronicle.json' with { type: 'json' };
 import heredity from '../../data/heredity.json' with { type: 'json' };
 import looks from '../../data/looks.json' with { type: 'json' };
 import names from '../../data/names.json' with { type: 'json' };
@@ -28,6 +29,7 @@ export const RAW_TABLES: RawTables = {
   heredity,
   traits,
   skills,
+  chronicle,
 };
 
 export const DATA: GameData = loadTables(RAW_TABLES);

@@ -14,6 +14,7 @@
 
 import { DATA } from '../src/data/index.ts';
 import { calendarAt } from '../src/sim/calendar.ts';
+import { indexOfEvent, type WorldEvent } from '../src/sim/events.ts';
 import { mouthsOf } from '../src/sim/family.ts';
 import {
   canHold,
@@ -234,4 +235,20 @@ export function brokenRules(world: World): string[] {
     }
   }
   return broken;
+}
+
+/**
+ * Run `ticks` ticks and return every event recorded meanwhile, in order (step 2.10: the journal
+ * folds the routine events of old years into its digest — a long scenario collects them as they come).
+ */
+export function runCollecting(world: World, ticks: number): WorldEvent[] {
+  const events: WorldEvent[] = [];
+  let next = world.events.nextId;
+  for (let i = 0; i < ticks; i++) {
+    stepWorld(world);
+    const list = world.events.list;
+    for (let j = indexOfEvent(list, next); j < list.length; j++) events.push(list[j]!);
+    next = world.events.nextId;
+  }
+  return events;
 }

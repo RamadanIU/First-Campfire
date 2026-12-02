@@ -344,6 +344,11 @@ const CURRENT_SHAPE: string[] = [
   'dead.ground: null',
   'dead.list: array',
   'dead: object',
+  'events.digest: array',
+  'events.digest[].counts: array',
+  'events.digest[].counts[]: number',
+  'events.digest[].year: number',
+  'events.digest[]: object',
   'events.list: array',
   'events.list[].burned: number',
   'events.list[].cause.activity: string',
@@ -889,6 +894,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   18: '7a1d22050f5f7e80', // step 2.7: skills (value, last practice, teacher), the skills stream
   19: '9c6d60977bc91413', // step 2.8: the dead (archive, bodies, burial ground), bearing, the aging stream
   20: 'cdd87d6bb92c6428', // step 2.9: wanderers (state, event, the wanderers stream), generation and coming of villagers, kinship in unions and births; the kinship stream
+  21: '5f1ead2f30b37e6f', // step 2.10: the journal's digest of routine events folded by year
 };
 
 describe('форма мира и версия формата сохранения', () => {
