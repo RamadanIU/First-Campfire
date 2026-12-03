@@ -10,6 +10,11 @@
  *   - The visibility of the camp (GDD §2.5: «the smoke, the number of fires, people»): 1 when the fire
  *     burns (else `wanderers.noFire`), + `wanderers.perPerson` for every one living over the first
  *     two, at most `wanderers.mostVisible`.
+ *   - The appeal of the camp (step 2.12, GDD §4.9: «a thriving settlement draws wanderers»): one where
+ *     somebody starved to death in the last `wanderers.hungerYears` years draws them
+ *     `wanderers.famineAppeal` times as often, one whose land feeds its mouths poorly (./family.ts
+ *     `landYearsPerMouth` under `family.landTightYears`) — `wanderers.tightAppeal` times; and the
+ *     «surely by `years.max`» does not hold for them: nobody comes to share a hunger.
  *   - They come 1–3 (`wanderers.group` — weights) out of the forest at the edge of the land, on a tile
  *     from which the camp can be reached, as young adults (`wanderers.age`) of no known parents —
  *     the first generation (./kinship.ts), with genes, traits and skills of their own (GDD §4.4:
@@ -27,6 +32,7 @@
 import { DATA } from '../data/index.ts';
 import { DAYS_PER_YEAR, PHASE_START, TICKS_PER_YEAR, TIME } from './calendar.ts';
 import { emit } from './events.ts';
+import { landYearsPerMouth } from './family.ts';
 import { isBurning } from './fire.ts';
 import { firstGenome } from './genetics.ts';
 import { inside } from './map.ts';
@@ -76,16 +82,35 @@ export function visibilityOf(world: World): number {
   return Math.min(mostVisible, fire * people);
 }
 
+/** Did anybody of the camp starve to death in the last `wanderers.hungerYears` years? */
+export function starvedLately(world: World): boolean {
+  const since = world.tick - DATA.balance.wanderers.hungerYears * TICKS_PER_YEAR;
+  const dead = world.dead.list;
+  // In the order of death: the latest are at the end.
+  for (let i = dead.length - 1; i >= 0 && dead[i]!.died >= since; i--) {
+    if (dead[i]!.reason === 'hunger') return true;
+  }
+  return false;
+}
+
+/** How much the camp draws wanderers (see the comment at the top): 1 — as usual. */
+export function appealOf(world: World): number {
+  const { tightAppeal, famineAppeal } = DATA.balance.wanderers;
+  if (starvedLately(world)) return famineAppeal;
+  if (landYearsPerMouth(world) < DATA.balance.family.landTightYears) return tightAppeal;
+  return 1;
+}
+
 /**
  * The chance (0…1) that wanderers come today, `since` ticks after the last ones (or the creation),
- * at the camp's visibility `visibility`.
+ * at the camp's visibility `visibility` and appeal `appeal`.
  */
-export function comeChance(since: number, visibility: number): number {
+export function comeChance(since: number, visibility: number, appeal = 1): number {
   const { years, spreadYears } = DATA.balance.wanderers;
   const sinceYears = since / TICKS_PER_YEAR;
   if (sinceYears < years.min) return 0;
-  if (sinceYears >= years.max) return 1;
-  return Math.min(1, visibility / (spreadYears * DAYS_PER_YEAR));
+  if (sinceYears >= years.max && appeal >= 1) return 1;
+  return Math.min(1, (visibility * appeal) / (spreadYears * DAYS_PER_YEAR));
 }
 
 /** How many come: 1–3 by the weights `wanderers.group`. */
@@ -181,6 +206,20 @@ export function wanderersCome(world: World): number | null {
   return seen.id;
 }
 
+/**
+ * Debug and measurements (step 2.12): `count` more people come at once — groups of wanderers called
+ * one after another until that many came (or the edge of the land has no way in). Returns how many
+ * came. Not a rule of the world: only the address parameter `crowd=` and the speed checks use it.
+ */
+export function crowdIn(world: World, count: number): number {
+  const before = world.villagers.list.length;
+  for (let tries = 0; tries < 3 * count; tries++) {
+    if (world.villagers.list.length - before >= count) break;
+    wanderersCome(world);
+  }
+  return world.villagers.list.length - before;
+}
+
 /** Is the villager near enough to the middle of the camp to be taken in? */
 function atCamp(world: World, villager: Villager): boolean {
   const near = DATA.balance.wanderers.welcomeTiles;
@@ -243,7 +282,7 @@ export const wanderersSystem: System = {
     if (world.tick % TIME.ticksPerDay !== PHASE_START.day) return;
     // No one left to see the camp's smoke and come to: a dead world draws no one.
     if (world.villagers.list.length === 0) return;
-    const p = comeChance(world.tick - wanderers.last, visibilityOf(world));
+    const p = comeChance(world.tick - wanderers.last, visibilityOf(world), appealOf(world));
     if (p > 0 && chance(world.rng.wanderers, p)) wanderersCome(world);
   },
 };

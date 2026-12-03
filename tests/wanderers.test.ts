@@ -8,9 +8,16 @@ import { describe, expect, it } from 'vitest';
 import { DATA } from '../src/data/index.ts';
 import { DAYS_PER_YEAR, TICKS_PER_YEAR, TIME } from '../src/sim/calendar.ts';
 import { indexOfEvent, type WorldEvent } from '../src/sim/events.ts';
+import { landYearsPerMouth } from '../src/sim/family.ts';
 import { relationOf } from '../src/sim/social.ts';
 import { findVillager } from '../src/sim/villagers.ts';
-import { comeChance, visibilityOf, wanderersCome } from '../src/sim/wanderers.ts';
+import {
+  appealOf,
+  comeChance,
+  crowdIn,
+  visibilityOf,
+  wanderersCome,
+} from '../src/sim/wanderers.ts';
 import { createWorld, stepWorld } from '../src/sim/world.ts';
 import { brokenRules } from './scenario.ts';
 
@@ -27,6 +34,44 @@ describe('шансы прихода (GDD §2.5: раз в 2–5 лет, шанс
     );
     expect(comeChance(3 * TICKS_PER_YEAR, 1.5)).toBeCloseTo(1.5 / (spreadYears * DAYS_PER_YEAR));
     expect(comeChance(years.max * TICKS_PER_YEAR, 0.1)).toBe(1);
+  });
+
+  it('голодная стоянка не притягивает (шаг 2.12, GDD §4.9): реже и без «непременно через 5 лет»', () => {
+    const { tightAppeal, famineAppeal } = DATA.balance.wanderers;
+    expect(comeChance(years.max * TICKS_PER_YEAR, 1, tightAppeal)).toBeCloseTo(
+      tightAppeal / (spreadYears * DAYS_PER_YEAR),
+    );
+    expect(comeChance(3 * TICKS_PER_YEAR, 1, famineAppeal)).toBeCloseTo(
+      famineAppeal / (spreadYears * DAYS_PER_YEAR),
+    );
+    expect(comeChance(years.min * TICKS_PER_YEAR - 1, 2, famineAppeal)).toBe(0);
+    // A new world feeds its two well; take the bushes' crop away and the land is tight.
+    const world = createWorld(1);
+    expect(appealOf(world)).toBe(1);
+    for (const object of world.objects.list) {
+      if (object.def !== 'campfire') object.def = 'boulder';
+    }
+    expect(landYearsPerMouth(world)).toBeLessThan(DATA.balance.family.landTightYears);
+    expect(appealOf(world)).toBe(tightAppeal);
+    // One starved to death: a hungry camp for `hungerYears` years.
+    const hungry = createWorld(2);
+    const villager = hungry.villagers.list[0]!;
+    villager.needs.food = 0;
+    villager.health = 0.001;
+    for (let i = 0; i < 50 && hungry.dead.list.length === 0; i++) stepWorld(hungry);
+    expect(hungry.dead.list[0]?.reason).toBe('hunger');
+    expect(appealOf(hungry)).toBe(famineAppeal);
+    hungry.tick += DATA.balance.wanderers.hungerYears * TICKS_PER_YEAR + 1;
+    expect(appealOf(hungry)).toBe(1);
+  });
+
+  it('отладка `crowd=` (шаг 2.12): разом приходит не меньше заказанного, все идут к стоянке', () => {
+    const world = createWorld(3);
+    const came = crowdIn(world, 20);
+    expect(came).toBeGreaterThanOrEqual(20);
+    expect(came).toBeLessThanOrEqual(22);
+    expect(world.villagers.list.length).toBe(2 + came);
+    expect(world.wanderers.coming.length).toBe(came);
   });
 
   it('заметность: горит костёр — больше, чем без огня; чем больше людей, тем больше', () => {

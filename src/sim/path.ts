@@ -165,6 +165,62 @@ function speedGrid(map: WorldMap, objects: MapObjects): Float64Array {
   return grid;
 }
 
+/**
+ * The tiles one can walk to from `from` (1 — reachable), by the rules of `findPath` (a diagonal
+ * step needs both tiles beside it, so four sides are enough to tell): step 2.12 — the land beyond a
+ * river (no fords yet) gives the camp nothing. Rebuilt only when the map's layers change
+ * (`touchMap`) or the starting tile is another; kept outside the world.
+ */
+const regions = new WeakMap<
+  WorldMap,
+  { version: number; objects: MapObjects; start: number; region: Uint8Array }
+>();
+
+export function reachableFrom(map: WorldMap, objects: MapObjects, from: Tile): Uint8Array {
+  const { width, height } = map;
+  const start = from.y * width + from.x;
+  const version = mapVersion(map);
+  const kept = regions.get(map);
+  if (kept && kept.version === version && kept.objects === objects && kept.start === start) {
+    return kept.region;
+  }
+  const grid = speedGrid(map, objects);
+  const region = new Uint8Array(width * height);
+  const stack = [start];
+  region[start] = 1;
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    const x = node % width;
+    const y = (node - x) / width;
+    for (let side = 0; side < 4; side++) {
+      const [dx, dy] = STEPS[side]!;
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const next = ny * width + nx;
+      if (region[next] === 1 || grid[next] === 0) continue;
+      region[next] = 1;
+      stack.push(next);
+    }
+  }
+  regions.set(map, { version, objects, start, region });
+  return region;
+}
+
+/** Can one stand beside tile (x, y) on a tile of `region` (a bush is gathered from its side)? */
+export function besideRegion(map: WorldMap, region: Uint8Array, x: number, y: number): boolean {
+  const { width, height } = map;
+  for (let side = 0; side < 4; side++) {
+    const [dx, dy] = STEPS[side]!;
+    const nx = x + dx;
+    const ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < width && ny < height && region[ny * width + nx] === 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // --- Scratch memory -------------------------------------------------------------------------
 
 /** Arrays of one size of map, reused by every search; a stamp marks what the current search set. */

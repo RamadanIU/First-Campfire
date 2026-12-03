@@ -91,6 +91,12 @@ export interface LaunchParams {
    * (a dead fire at night, lighting it again in the morning).
    */
   douse: number | null;
+  /**
+   * Debug (step 2.12): `crowd=30@96000` — at that tick of a world given by the address, 30 more
+   * people come as wanderers at once (./sim/wanderers.ts `crowdIn`): a family of 40–60 to measure
+   * the speed of the tick and the frame and to see a crowded camp.
+   */
+  crowd: { value: number; tick: number } | null;
   /** The villager chosen at the start (step 1.6: its frame and card); null — none. */
   select: number | null;
   /** The menu «Мир» of the observer's panel is open at the start (step 1.6). */
@@ -134,6 +140,7 @@ export const DEFAULT_PARAMS: LaunchParams = {
   food: null,
   warmth: null,
   douse: null,
+  crowd: null,
   select: null,
   menu: false,
   bubbles: null,
@@ -236,6 +243,7 @@ export function parseParams(search: string): LaunchParams {
     food: parseFood(query.get('food')),
     warmth: parseFood(query.get('warmth')),
     douse: parseInteger(query.get('douse'), 0),
+    crowd: parseFood(query.get('crowd')),
     select: parseInteger(query.get('select'), 1),
     menu: query.get('menu') === '1',
     bubbles: query.get('bubbles') === '0' ? false : query.get('bubbles') === '1' ? true : null,

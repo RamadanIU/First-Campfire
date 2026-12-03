@@ -20,6 +20,7 @@ import {
   saveWorld,
 } from '../sim/save.ts';
 import { findVillager, orderWalk } from '../sim/villagers.ts';
+import { crowdIn } from '../sim/wanderers.ts';
 import { createWorld, runTicks, type World } from '../sim/world.ts';
 import { SAVE_TEXT } from '../ui/texts.ts';
 import type { LaunchParams, SlotPreset } from './params.ts';
@@ -38,7 +39,8 @@ export function randomSeed(random: () => number = Math.random): number {
  * villager is sent to that tile at the very start — the walk is reproducible by URL; with
  * `food=value@tick` (debug, step 1.8) its satiety becomes `value` at that tick on the way; with
  * `douse=tick` (debug, step 1.9) the campfire loses its wood at that tick and goes out; with
- * `warmth=value@tick` (debug, step 1.12) its warmth becomes `value` at that tick.
+ * `warmth=value@tick` (debug, step 1.12) its warmth becomes `value` at that tick; with
+ * `crowd=count@tick` (debug, step 2.12) `count` wanderers come at once at that tick.
  */
 export function worldFromParams(params: LaunchParams): World {
   const world = createWorld(params.seed);
@@ -46,7 +48,10 @@ export function worldFromParams(params: LaunchParams): World {
   if (params.go && first) orderWalk(world, first, params.go);
   // Debug changes on the way to `ticks=`, in the order of their ticks.
   const changes: { tick: number; apply: () => void }[] = [];
-  const { food, douse, warmth } = params;
+  const { food, douse, warmth, crowd } = params;
+  if (crowd) {
+    changes.push({ tick: crowd.tick, apply: () => crowdIn(world, crowd.value) });
+  }
   if (warmth) {
     changes.push({
       tick: warmth.tick,
