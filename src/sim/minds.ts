@@ -1471,6 +1471,9 @@ export function reconsider(
  * yet wakes when a need presses; the wish fades towards morning, and one gets up); `loose` — 0 (anything that wins the
  * choice); `fixed` — nothing breaks it.
  */
+/** Plans one shivering drops at once when they are worth nothing now (step 2.11). */
+const SHIVER_DROPS: ReadonlySet<Activity> = new Set<Activity>(['bury', 'mourn']);
+
 export function holdOf(
   world: World,
   villager: Villager,
@@ -1480,9 +1483,12 @@ export function holdOf(
   switch (activity.hold) {
     case 'firm': {
       const now = activity.utility?.(world, villager) ?? 0;
-      // Step 2.11: a plan of no need (a burial, a funeral) worth nothing now to one shivering
-      // holds nothing — one goes to warm up.
-      if (now === 0 && activity.need === null && isShivering(villager.needs.warmth)) return 0;
+      // Step 2.11: a burial or a funeral worth nothing now to one shivering holds nothing — one
+      // goes to warm up. Only these: kindling the fire is the very way to get warm (seed 86 froze
+      // dropping it again and again).
+      if (now === 0 && SHIVER_DROPS.has(plan.activity) && isShivering(villager.needs.warmth)) {
+        return 0;
+      }
       return Math.max(plan.utility, now) * (1 + DATA.balance.ai.keepMargin);
     }
     case 'fresh':
