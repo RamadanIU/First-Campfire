@@ -86,6 +86,24 @@ export function groundAt(map: WorldMap, x: number, y: number): string {
 
 export function setGround(map: WorldMap, x: number, y: number, id: string): void {
   map.ground[tileIndex(map, x, y)] = groundCode(map, id);
+  touchMap(map);
+}
+
+/**
+ * Changes of the ground and object layers, per map (step 2.12): whatever is derived from the layers
+ * and kept between ticks (./path.ts, the speed of each tile) is rebuilt when this changes. Kept
+ * outside the map: it is not part of the world's state.
+ */
+const versions = new WeakMap<WorldMap, number>();
+
+/** The layers of `map` changed (a tile's ground, an object placed or removed). */
+export function touchMap(map: WorldMap): void {
+  versions.set(map, (versions.get(map) ?? 0) + 1);
+}
+
+/** How many times the layers of `map` changed since it was made (see `touchMap`). */
+export function mapVersion(map: WorldMap): number {
+  return versions.get(map) ?? 0;
 }
 
 /** The type of ground at (x, y) from data/terrain.json. */

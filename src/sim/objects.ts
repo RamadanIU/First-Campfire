@@ -10,7 +10,7 @@
  */
 import { DATA } from '../data/index.ts';
 import type { MapObjectDef } from '../data/tables.ts';
-import { inside, tileIndex, type WorldMap } from './map.ts';
+import { inside, tileIndex, touchMap, type WorldMap } from './map.ts';
 
 export interface MapObject {
   id: number;
@@ -71,6 +71,7 @@ export function placeObject(
   objects.nextId += 1;
   objects.list.push(object);
   map.object[at] = object.id;
+  touchMap(map);
   return object;
 }
 
@@ -106,6 +107,7 @@ export function removeObject(map: WorldMap, objects: MapObjects, id: number): vo
   const object = objects.list[index]!;
   objects.list.splice(index, 1);
   map.object[tileIndex(map, object.x, object.y)] = 0;
+  touchMap(map);
 }
 
 function indexOf(objects: MapObjects, id: number): number {

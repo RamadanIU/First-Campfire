@@ -24,7 +24,7 @@
  */
 import { DATA } from '../data/index.ts';
 import type { MapObjectDef, ObjectPlace } from '../data/tables.ts';
-import { createMap, groundCode, tileIndex, type WorldMap } from './map.ts';
+import { createMap, groundCode, tileIndex, touchMap, type WorldMap } from './map.ts';
 import { clamp } from './math.ts';
 import { createObjects, defOf, findObject, type MapObjects, placeObject } from './objects.ts';
 import { chance, floatRange, intRange, nextFloat, type Rng, weightedIndex } from './rng.ts';
@@ -626,6 +626,7 @@ export function generateMap(rng: Rng, params: MapParams = DATA.balance.map): Gen
   // The ground is final: write it into the map.
   const codes = GROUND_IDS.map((id) => groundCode(map, id));
   for (let i = 0; i < size; i++) map.ground[i] = codes[layer[i]!]!;
+  touchMap(map);
 
   const free = (i: number) => map.object[i] === 0 && reserved[i] === 0;
   const place = (def: string, i: number) => {

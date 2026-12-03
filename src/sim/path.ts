@@ -17,7 +17,7 @@
  * between searches (they are not part of the world) and reset by stamps, not by clearing.
  */
 import { DATA } from '../data/index.ts';
-import { inside, tileIndex, type WorldMap } from './map.ts';
+import { inside, mapVersion, tileIndex, type WorldMap } from './map.ts';
 import { defOf, findObject, type MapObjects } from './objects.ts';
 
 export interface Tile {
@@ -134,6 +134,37 @@ export function canStep(
   return tileSpeed(map, objects, x + dx, y) > 0 && tileSpeed(map, objects, x, y + dy) > 0;
 }
 
+/**
+ * The speed of entering each tile of a map (0 — blocked: water, a tree…), rebuilt only when its
+ * layers change (`touchMap`, ./map.ts) — step 2.12: a search no longer works it out tile by tile.
+ * Kept outside the world, like the scratch arrays.
+ */
+const speedGrids = new WeakMap<
+  WorldMap,
+  { version: number; objects: MapObjects; speeds: Float64Array }
+>();
+
+function speedGrid(map: WorldMap, objects: MapObjects): Float64Array {
+  const version = mapVersion(map);
+  const kept = speedGrids.get(map);
+  if (kept && kept.version === version && kept.objects === objects) return kept.speeds;
+  const speeds = groundSpeeds(map);
+  const grid = new Float64Array(map.width * map.height);
+  for (let index = 0; index < grid.length; index++) {
+    let speed = speeds[map.ground[index]!]!;
+    if (speed > 0) {
+      const id = map.object[index]!;
+      if (id !== 0) {
+        const object = findObject(objects, id);
+        if (object && !defOf(object).walkable) speed = 0;
+      }
+    }
+    grid[index] = speed;
+  }
+  speedGrids.set(map, { version, objects, speeds: grid });
+  return grid;
+}
+
 // --- Scratch memory -------------------------------------------------------------------------
 
 /** Arrays of one size of map, reused by every search; a stamp marks what the current search set. */
@@ -145,9 +176,9 @@ interface Scratch {
   closed: Uint32Array;
   g: Float64Array;
   parent: Int32Array;
-  /** Speed of the tile for the search of `speedStamp` (computed once per search). */
-  speedStamp: Uint32Array;
-  speed: Float64Array;
+  /** The heuristic of the tile for the search of `hStamp` (computed once per search, step 2.12). */
+  hStamp: Uint32Array;
+  h: Float64Array;
 }
 
 let scratch: Scratch | null = null;
@@ -161,8 +192,8 @@ function scratchFor(size: number): Scratch {
       closed: new Uint32Array(size),
       g: new Float64Array(size),
       parent: new Int32Array(size),
-      speedStamp: new Uint32Array(size),
-      speed: new Float64Array(size),
+      hStamp: new Uint32Array(size),
+      h: new Float64Array(size),
     };
   }
   scratch.search += 1;
@@ -171,42 +202,63 @@ function scratchFor(size: number): Scratch {
 
 /**
  * The open list: a binary heap of entries ordered by f, then h (closer to the target first),
- * then age — a total order, so ties never depend on the heap's inner workings.
+ * then age — a total order, so ties never depend on the heap's inner workings. Entries live in
+ * typed arrays that grow as needed and are kept between searches (step 2.12: speed).
  */
 class OpenList {
   /** Entry ids in heap order. An entry id is its age: entries are numbered as they come. */
-  private heap: number[] = [];
-  private node: number[] = [];
-  private f: number[] = [];
-  private h: number[] = [];
-
-  get size(): number {
-    return this.heap.length;
-  }
+  private heap = new Int32Array(1024);
+  private node = new Int32Array(1024);
+  private f = new Float64Array(1024);
+  private h = new Float64Array(1024);
+  /** Entries in the heap. */
+  size = 0;
+  /** Entries pushed since `clear` (the next entry id). */
+  private count = 0;
 
   clear(): void {
-    this.heap.length = 0;
-    this.node.length = 0;
-    this.f.length = 0;
-    this.h.length = 0;
+    this.size = 0;
+    this.count = 0;
+  }
+
+  private grow(): void {
+    const capacity = this.node.length * 2;
+    const heap = new Int32Array(capacity);
+    heap.set(this.heap);
+    this.heap = heap;
+    const node = new Int32Array(capacity);
+    node.set(this.node);
+    this.node = node;
+    const f = new Float64Array(capacity);
+    f.set(this.f);
+    this.f = f;
+    const h = new Float64Array(capacity);
+    h.set(this.h);
+    this.h = h;
   }
 
   private before(a: number, b: number): boolean {
     const f = this.f;
-    if (f[a] !== f[b]) return f[a]! < f[b]!;
+    const fa = f[a]!;
+    const fb = f[b]!;
+    if (fa !== fb) return fa < fb;
     const h = this.h;
-    if (h[a] !== h[b]) return h[a]! < h[b]!;
+    const ha = h[a]!;
+    const hb = h[b]!;
+    if (ha !== hb) return ha < hb;
     return a < b;
   }
 
   push(node: number, f: number, h: number): void {
-    const entry = this.node.length;
-    this.node.push(node);
-    this.f.push(f);
-    this.h.push(h);
+    if (this.count >= this.node.length) this.grow();
+    const entry = this.count;
+    this.count += 1;
+    this.node[entry] = node;
+    this.f[entry] = f;
+    this.h[entry] = h;
     const heap = this.heap;
-    let i = heap.length;
-    heap.push(entry);
+    let i = this.size;
+    this.size += 1;
     while (i > 0) {
       const up = (i - 1) >> 1;
       if (!this.before(entry, heap[up]!)) break;
@@ -219,8 +271,9 @@ class OpenList {
   pop(): number {
     const heap = this.heap;
     const top = heap[0]!;
-    const last = heap.pop()!;
-    const size = heap.length;
+    this.size -= 1;
+    const size = this.size;
+    const last = heap[size]!;
     if (size > 0) {
       let i = 0;
       for (;;) {
@@ -265,32 +318,28 @@ function search(
   const { width } = map;
   const s = scratchFor(map.width * map.height);
   const stamp = s.search;
-  const speeds = groundSpeeds(map);
+  const grid = speedGrid(map, objects);
+  const height = map.height;
+  /** Speed of entering a tile (0 — blocked or outside the map). */
+  const speedAt = (x: number, y: number): number =>
+    x < 0 || y < 0 || x >= width || y >= height ? 0 : grid[y * width + x]!;
 
-  /** Speed of entering a tile (0 — blocked), computed once per search. */
-  const speedAt = (x: number, y: number): number => {
-    if (x < 0 || y < 0 || x >= width || y >= map.height) return 0;
-    const index = y * width + x;
-    if (s.speedStamp[index] === stamp) return s.speed[index]!;
-    let speed = speeds[map.ground[index]!]!;
-    if (speed > 0) {
-      const id = map.object[index]!;
-      if (id !== 0) {
-        const object = findObject(objects, id);
-        if (object && !defOf(object).walkable) speed = 0;
-      }
-    }
-    s.speedStamp[index] = stamp;
-    s.speed[index] = speed;
-    return speed;
+  /** The heuristic of a tile, computed once per search: it is the same every time it is asked. */
+  const hOf = (node: number, x: number, y: number): number => {
+    if (s.hStamp[node] === stamp) return s.h[node]!;
+    const h = heuristic(x, y);
+    s.hStamp[node] = stamp;
+    s.h[node] = h;
+    return h;
   };
+  const bounded = maxCost < Number.POSITIVE_INFINITY;
 
   const start = from.y * width + from.x;
   open.clear();
   s.seen[start] = stamp;
   s.g[start] = 0;
   s.parent[start] = -1;
-  const startH = heuristic(from.x, from.y);
+  const startH = hOf(start, from.x, from.y);
   open.push(start, startH, startH);
   let explored = 0;
 
@@ -302,7 +351,7 @@ function search(
     const y = (node - x) / width;
     // Tiles come out in order of the least possible cost of a way through them (the heuristic
     // never overestimates): everything left is farther still.
-    if (s.g[node]! + (maxCost < Number.POSITIVE_INFINITY ? heuristic(x, y) : 0) > maxCost) {
+    if (bounded && s.g[node]! + hOf(node, x, y) > maxCost) {
       return { ok: false, reason: 'too_far', explored };
     }
     if (isGoal(node, x, y)) {
@@ -333,7 +382,7 @@ function search(
       s.seen[next] = stamp;
       s.g[next] = cost;
       s.parent[next] = node;
-      const h = heuristic(nx, ny);
+      const h = hOf(next, nx, ny);
       open.push(next, cost + h, h);
     }
   }
