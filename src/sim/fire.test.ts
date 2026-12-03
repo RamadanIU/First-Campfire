@@ -94,8 +94,11 @@ describe('костёр: огонь и дрова', () => {
     lightFire(world, world.villagers.list[0]!);
     expect(warmthAt(world, camp.x + 1, camp.y)).toBe(1);
     expect(warmthAt(world, camp.x + 1, camp.y + 1)).toBeGreaterThan(0.5);
-    expect(warmthAt(world, camp.x + 2, camp.y)).toBeGreaterThan(0);
-    expect(warmthAt(world, camp.x + 2, camp.y)).toBeLessThan(1);
+    // Full within fire.heatFullTiles (step 2.11), then fading.
+    const { heatFullTiles } = DATA.balance.fire;
+    expect(warmthAt(world, camp.x + heatFullTiles, camp.y)).toBe(1);
+    expect(warmthAt(world, camp.x + heatFullTiles + 1, camp.y)).toBeGreaterThan(0);
+    expect(warmthAt(world, camp.x + heatFullTiles + 1, camp.y)).toBeLessThan(1);
     expect(warmthAt(world, camp.x + heatRadius, camp.y)).toBe(0);
   });
 

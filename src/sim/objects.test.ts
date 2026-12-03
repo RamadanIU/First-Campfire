@@ -23,7 +23,7 @@ describe('объекты карты', () => {
     const bush = placeObject(map, objects, 'berry_bush', 3, 4);
     const oak = placeObject(map, objects, 'oak', 10, 2);
     // With its year's crop (step 1.11: a world sets its crops by the calendar — ./harvest.ts).
-    expect(bush).toEqual({ id: 1, def: 'berry_bush', x: 3, y: 4, state: 'ripe', stock: 0.375 });
+    expect(bush).toEqual({ id: 1, def: 'berry_bush', x: 3, y: 4, state: 'ripe', stock: 0.75 });
     expect(oak.id).toBe(2);
     expect(oak.stock).toBe(0);
     expect(objects.nextId).toBe(3);

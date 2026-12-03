@@ -36,7 +36,8 @@ describe('критерий: ближние кусты пустеют — за я
       ],
     );
     world.tick = tickAt(4, 60); // summer: the year's crop is on every bush
-    for (const object of world.objects.list) Object.assign(object, { stock: BERRIES.rations });
+    // Half the year's crop (step 2.11 doubled it, ADR-045): a handful — one fills him only a little.
+    for (const object of world.objects.list) Object.assign(object, { stock: BERRIES.rations / 2 });
     const [man, woman] = world.villagers.list as [Villager, Villager];
     woman.action = { kind: 'idle', until: Number.MAX_SAFE_INTEGER };
     man.needs.food = 10;

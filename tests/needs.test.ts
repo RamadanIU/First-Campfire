@@ -254,7 +254,9 @@ describe('критерий: житель не умирает при доступ
     }
     // The two live (step 2.3: and so do the children born to them, in arms).
     expect(world.villagers.list.filter((v) => v.id <= 2)).toHaveLength(2);
-    expect(events(world, 'villager_died')).toEqual([]);
+    // Step 2.11: with twice the berries a wanderer's family comes to stay, and a birth may take a
+    // mother (GDD §4.8, a chance of the rules) — not a need run out.
+    expect(events(world, 'villager_died').filter((e) => e.reason !== 'childbirth')).toEqual([]);
     expect(events(world, 'need_ran_out')).toEqual([]);
     for (const v of world.villagers.list) expect(v.health).toBe(FULL);
   });

@@ -358,3 +358,22 @@ export function finishStats(stats: Stats, world: World): StatsReport {
     years: stats.years,
   };
 }
+
+/**
+ * The years after a world stopped — nobody left alive (step 2.11): rows from the end of the
+ * recording up to `untilTick`, one per calendar year, in which nothing happens: counts and sums 0,
+ * means and shares none, gauges as the world stands (a dead family: population 0, «alive» 0). So a
+ * run of many worlds averages the dead ones in instead of dropping them out of the late years.
+ */
+export function quietYears(stats: Stats, world: World, untilTick: number): PeriodStats[] {
+  const rows: PeriodStats[] = [];
+  const values = results(stats, createAccumulator(stats.metrics), world);
+  let from = world.tick;
+  while (from < untilTick) {
+    const year = calendarAt(from).year;
+    const to = Math.min(untilTick, year * TICKS_PER_YEAR);
+    if (to > from) rows.push({ year, fromTick: from, toTick: to, values: { ...values } });
+    from = to;
+  }
+  return rows;
+}

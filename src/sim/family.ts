@@ -40,7 +40,7 @@ import type { Option } from './minds.ts';
 import { moodWork } from './mood.ts';
 import { pickName } from './names.ts';
 import { FULL, isSated } from './needs.ts';
-import { hasFood } from './objects.ts';
+import { defOf, hasFood } from './objects.ts';
 import { ageOf, isKin, type Profile } from './profile.ts';
 import { chance } from './rng.ts';
 import { skillSpeed } from './skills.ts';
@@ -189,6 +189,32 @@ export function foodPerMouth(world: World): number {
   return mouths > 0 ? food / mouths : 0;
 }
 
+/**
+ * Years of food the land gives a mouth (step 2.11, GDD §4.9 «истощение округи»): the yearly crop
+ * of every bush, hazel and patch of roots on the map (`harvest.rations`) over the mouths × an
+ * adult's rations of a year. Unlike `foodPerMouth` (what is ripe now — it swings with the seasons)
+ * it says whether the land can feed so many at all.
+ */
+export function landYearsPerMouth(world: World): number {
+  let crop = 0;
+  for (const object of world.objects.list) crop += defOf(object).harvest?.rations ?? 0;
+  const mouths = mouthsOf(world);
+  return mouths > 0 ? crop / (mouths * rationsFor(DAYS_PER_YEAR)) : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * The brake of a land picked bare (step 2.11, GDD §4.9): `family.landTight` when the land's yearly
+ * crop feeds a mouth less than `family.landTightYears`, `family.landFamine` below
+ * `family.landFamineYears`; else 1.
+ */
+export function landFactor(world: World): number {
+  const { landTightYears, landTight, landFamineYears, landFamine } = DATA.balance.family;
+  const years = landYearsPerMouth(world);
+  if (years < landFamineYears) return landFamine;
+  if (years < landTightYears) return landTight;
+  return 1;
+}
+
 /** Mouths to feed by age rations (GDD §13.2, step 2.4). */
 export function mouthsOf(world: World): number {
   let mouths = 0;
@@ -226,6 +252,8 @@ export function chanceOf(world: World, woman: Villager): number {
   else if (food < rationsFor(family.scarceSeasons * DATA.balance.time.daysPerSeason)) {
     factor *= family.scarce;
   }
+  // Step 2.11: the land itself — how many mouths its yearly crop can feed (GDD §4.9).
+  factor *= landFactor(world);
   if (isTrudging(woman)) factor *= family.hunger;
   const living = woman.children.filter((id) => findVillager(world, id) !== undefined).length;
   if (living >= family.manyChildren) factor *= family.manyChildrenFactor;

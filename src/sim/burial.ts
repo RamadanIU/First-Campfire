@@ -41,6 +41,7 @@ import {
   isCarried,
   isGoalOfAnother,
   isTaken,
+  occupancyFor,
   type Sex,
   type Villager,
 } from './villagers.ts';
@@ -428,7 +429,7 @@ function wayToPlot(
     isSide(villager.x, villager.y) && villager.toX === villager.x && villager.toY === villager.y
       ? { ok: true as const, tile: { x: villager.x, y: villager.y }, path: [], cost: 0 }
       : findNearest(map, objects, { x: villager.x, y: villager.y }, isSide, {
-          avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+          avoid: occupancyFor(world, villager).taken,
           towards: sides,
         });
   if (!result.ok) return null;
@@ -544,7 +545,7 @@ export function spotNear(
       { x: villager.x, y: villager.y },
       (x, y) => tiles.some((tile) => tile.x === x && tile.y === y),
       {
-        avoid: (x: number, y: number) => isTaken(world, x, y, villager),
+        avoid: occupancyFor(world, villager).taken,
         ...(maxCost === undefined ? {} : { maxCost }),
         towards: tiles,
       },

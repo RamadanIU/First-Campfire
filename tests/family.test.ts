@@ -22,6 +22,8 @@ import {
   foodPerMouth,
   handsOf,
   isNearTerm,
+  landFactor,
+  landYearsPerMouth,
   mouthsOf,
   showsPregnancy,
   tryUnite,
@@ -152,7 +154,9 @@ describe('зачатие (GDD §4.8): шанс в сезон × множител
   it('базовые 25 % × место в доме × еда; голод, возраст, много детей — меньше', () => {
     const { world, woman } = pair();
     const { conception, room, plenty, scarce, hunger, age } = DATA.balance.family;
-    const base = (conception / 100) * room;
+    // Four bushes for two — the land is tight (step 2.11): its brake is in every number below.
+    expect(landFactor(world)).toBe(DATA.balance.family.landTight);
+    const base = (conception / 100) * room * landFactor(world);
     // The bushes bare, the store empty — scarce.
     for (const object of world.objects.list) object.stock = 0;
     expect(foodPerMouth(world)).toBe(0);
@@ -191,6 +195,32 @@ describe('зачатие (GDD §4.8): шанс в сезон × множител
       expect(ageOf(woman, world.tick)).toBe(years);
       expect(chanceOf(world, woman), `${years} лет`).toBeCloseTo(base * factor);
     }
+  });
+
+  it('земля (шаг 2.11, GDD §4.9): годовой урожай округи на рот; мало — тесно, совсем мало — голод', () => {
+    const { world } = pair();
+    const { landTightYears, landTight, landFamineYears, landFamine } = DATA.balance.family;
+    const bushes = [...world.objects.list];
+    const withBushes = (count: number) => {
+      world.objects.list = Array.from({ length: count }, (_, i) => bushes[i % bushes.length]!);
+      return landYearsPerMouth(world);
+    };
+    const one = withBushes(1);
+    expect(one).toBeGreaterThan(0);
+    const seen = new Set<number>();
+    for (let count = 0; count <= 12; count++) {
+      const years = withBushes(count);
+      // The crop of the year, not what is ripe now: the same with the bushes bare.
+      for (const object of world.objects.list) object.stock = 0;
+      expect(landYearsPerMouth(world)).toBeCloseTo(count * one);
+      const factor = years < landFamineYears ? landFamine : years < landTightYears ? landTight : 1;
+      expect(landFactor(world), `${count} кустов`).toBe(factor);
+      seen.add(factor);
+    }
+    expect([...seen].sort()).toEqual([landFamine, landTight, 1].sort());
+    // Nobody to feed — no brake.
+    world.villagers.list = [];
+    expect(landFactor(world)).toBe(1);
   });
 
   it('в начале сезона у жены — одна попытка; удача — беременность с причиной «союз»', () => {

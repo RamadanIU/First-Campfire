@@ -125,7 +125,15 @@ import {
   satietyPerRation,
 } from './needs.ts';
 import { findObject, hasFood, objectAt, takeFood } from './objects.ts';
-import { canStep, DIAGONAL, findPath, type PathResult, type Tile, tileSpeed } from './path.ts';
+import {
+  canStep,
+  DIAGONAL,
+  findPath,
+  leastCost,
+  type PathResult,
+  type Tile,
+  tileSpeed,
+} from './path.ts';
 import { firstComer, type Memory, type Profile } from './profile.ts';
 import { chance, intRange } from './rng.ts';
 import { firstSkills, gatherReach, noSkills, type Skills, skillSpeed } from './skills.ts';
@@ -494,6 +502,66 @@ export function isTaken(world: World, x: number, y: number, self?: Villager): bo
 }
 
 /**
+ * Marks of the tiles other villagers stand on, step onto (`taken`) or walk to (`goal`), shared by
+ * every snapshot (not part of the world, step 2.11). A snapshot remembers its stamp; once a newer
+ * one is taken, the old one falls back to asking every villager.
+ */
+let occupancy: { size: number; stamp: number; taken: Uint32Array; goal: Uint32Array } | null = null;
+
+/** One snapshot of where the other villagers are (`occupancyFor`). */
+export interface Occupancy {
+  /** `isTaken(world, x, y, self)`. */
+  taken: (x: number, y: number) => boolean;
+  /** `isTaken(world, x, y, self) || isGoalOfAnother(world, { x, y }, self)`. */
+  busy: (x: number, y: number) => boolean;
+}
+
+/**
+ * A fast `isTaken` and `isGoalOfAnother` for one search (step 2.11): they are asked of every tile
+ * the search looks at, and nobody moves while it runs. The villagers are marked once — the
+ * answers are the same as asking each of them every time, at the cost of one pass over them
+ * instead of one per tile.
+ */
+export function occupancyFor(world: World, self?: Villager): Occupancy {
+  const { width, height } = world.map;
+  const size = width * height;
+  if (occupancy === null || occupancy.size !== size || occupancy.stamp >= 0xfffffff0) {
+    occupancy = { size, stamp: 0, taken: new Uint32Array(size), goal: new Uint32Array(size) };
+  }
+  occupancy.stamp += 1;
+  const marks = occupancy;
+  const { stamp, taken, goal } = marks;
+  const mark = (at: Uint32Array, x: number, y: number) => {
+    if (x >= 0 && y >= 0 && x < width && y < height) at[y * width + x] = stamp;
+  };
+  for (const other of world.villagers.list) {
+    if (other === self) continue;
+    if (other.action.kind !== 'carried') {
+      mark(taken, other.x, other.y);
+      mark(taken, other.toX, other.toY);
+    }
+    if (other.action.kind === 'walk') mark(goal, other.action.goal.x, other.action.goal.y);
+  }
+  const fresh = (x: number, y: number) =>
+    occupancy === marks && marks.stamp === stamp && x >= 0 && y >= 0 && x < width && y < height;
+  const isTakenNow = (x: number, y: number) =>
+    fresh(x, y) ? taken[y * width + x] === stamp : isTaken(world, x, y, self);
+  return {
+    taken: isTakenNow,
+    busy: (x, y) => {
+      if (!fresh(x, y)) {
+        return (
+          isTaken(world, x, y, self) ||
+          (self !== undefined && isGoalOfAnother(world, { x, y }, self))
+        );
+      }
+      const index = y * width + x;
+      return taken[index] === stamp || (self !== undefined && goal[index] === stamp);
+    },
+  };
+}
+
+/**
  * A tile to stand on: passable, bare (no flowers or bushes underfoot), nobody there, not the middle
  * of the camp (the place of the fire, step 1.9).
  */
@@ -724,6 +792,65 @@ function restPlan(world: World): Plan {
   };
 }
 
+/**
+ * Is a way of `cost` from `from` to `goal` a detour rather than a way (step 2.11): longer than the
+ * straight way × `movement.detourFactor` + `movement.detourSlack`? A crowd at the camp (all up at
+ * dawn) once sent one fetching wood 60 tiles round the lake while the fire went out.
+ */
+function isDetour(cost: number, from: Tile, goal: Tile): boolean {
+  const { detourFactor, detourSlack } = DATA.balance.movement;
+  return cost > leastCost(from, goal) * detourFactor + detourSlack;
+}
+
+/**
+ * A path for `villager` from where it stands to `goal` past the people standing, sitting or lying
+ * there, straight through the walkers (they will clear the way: it waits for them, ./`stepOn`).
+ */
+function pathPastStanders(world: World, villager: Villager, goal: Tile): PathResult {
+  const taken = occupancyFor(world, villager).taken;
+  const walking = new Set<number>();
+  const { width } = world.map;
+  for (const other of world.villagers.list) {
+    if (other === villager || other.action.kind !== 'walk') continue;
+    walking.add(other.y * width + other.x);
+    walking.add(other.toY * width + other.toX);
+  }
+  // A tile both a walker's and a stander's (one steps onto it) stays taken.
+  const standing = (x: number, y: number) => {
+    if (!taken(x, y)) return false;
+    if (!walking.has(y * width + x)) return true;
+    return world.villagers.list.some(
+      (other) =>
+        other !== villager &&
+        other.action.kind !== 'walk' &&
+        other.action.kind !== 'carried' &&
+        ((other.x === x && other.y === y) || (other.toX === x && other.toY === y)),
+    );
+  };
+  return findPath(world.map, world.objects, villager, goal, { avoid: standing });
+}
+
+/**
+ * The way to take for a walk of `path` and `cost` to `goal` (step 2.11): itself — or, if it is a
+ * detour round the people, the way past the standers (through the walkers) if that is no detour;
+ * else the way as if nobody were there, if shorter: the crowd at a narrow place (the pile, the
+ * water's edge) will move on, one waits for it (`stepOn`) rather than go round a lake.
+ */
+function straighten(
+  world: World,
+  villager: Villager,
+  goal: Tile,
+  path: Tile[],
+  cost: number,
+): Tile[] {
+  if (!isDetour(cost, villager, goal)) return path;
+  const past = pathPastStanders(world, villager, goal);
+  if (past.ok && past.path.length > 0 && !isDetour(past.cost, villager, goal)) return past.path;
+  const free = findPath(world.map, world.objects, villager, goal);
+  if (free.ok && free.path.length > 0 && free.cost < cost) return free.path;
+  return past.ok && past.path.length > 0 && past.cost < cost ? past.path : path;
+}
+
 /** A path for `villager` from tile `from` to `goal` around the other villagers. */
 function planPath(
   world: World,
@@ -734,7 +861,7 @@ function planPath(
 ): PathResult {
   return findPath(world.map, world.objects, from, goal, {
     ...(limit === undefined ? {} : { limit }),
-    avoid: (x, y) => isTaken(world, x, y, villager),
+    avoid: occupancyFor(world, villager).taken,
   });
 }
 
@@ -1061,7 +1188,7 @@ function walkFor(world: World, villager: Villager, purpose: WalkPurpose, found: 
     kind: 'walk',
     purpose,
     goal: found.goal,
-    path: found.path,
+    path: straighten(world, villager, found.goal, found.path, found.cost),
     waited: 0,
     source: found.source,
   };
@@ -1332,7 +1459,7 @@ function foodOf(world: World, id: number): string {
 
 /** Tiles another villager than `self` stands on or walks to. */
 function busyFor(world: World, self: Villager): (x: number, y: number) => boolean {
-  return (x, y) => isTaken(world, x, y, self) || isGoalOfAnother(world, { x, y }, self);
+  return occupancyFor(world, self).busy;
 }
 
 /**
@@ -2236,16 +2363,31 @@ function stepOn(world: World, villager: Villager): boolean {
  */
 function patience(world: World, villager: Villager, next: Tile): number {
   const giveWay = DATA.balance.villagers.giveWayTicks;
-  const other = world.villagers.list.find(
+  const other = blockerOf(world, villager, next);
+  if (other?.action.kind !== 'walk') return giveWay;
+  return isHeadOn(world, villager, next) ? giveWay : WALKER_PATIENCE * giveWay;
+}
+
+/** Who stands on tile `next` of `villager`'s way or steps onto it. */
+function blockerOf(world: World, villager: Villager, next: Tile): Villager | undefined {
+  return world.villagers.list.find(
     (v) =>
       v !== villager &&
       v.action.kind !== 'carried' &&
       ((v.x === next.x && v.y === next.y) || (v.toX === next.x && v.toY === next.y)),
   );
-  if (other?.action.kind !== 'walk') return giveWay;
+}
+
+/**
+ * Does `villager` meet a walker head-on at tile `next` (each wants the other's tile) and is it the
+ * one to give way (the larger id)?
+ */
+function isHeadOn(world: World, villager: Villager, next: Tile): boolean {
+  const other = blockerOf(world, villager, next);
+  if (other?.action.kind !== 'walk') return false;
   const wants = [{ x: other.toX, y: other.toY }, ...other.action.path.slice(0, 1)];
   const headOn = wants.some((tile) => tile.x === villager.x && tile.y === villager.y);
-  return headOn && villager.id > other.id ? giveWay : WALKER_PATIENCE * giveWay;
+  return headOn && villager.id > other.id;
 }
 
 /** At the end of a walk: the next step of the plan, at what the walk led to. */
@@ -2260,8 +2402,14 @@ function replan(
   walk: Extract<VillagerAction, { kind: 'walk' }>,
 ): boolean {
   const result = planPath(world, villager, villager, walk.goal);
+  // Met head-on in a passage: the one who gives way goes round, however long (step 1.3).
+  const next = walk.path[0];
+  const giving = next !== undefined && isHeadOn(world, villager, next);
   if (result.ok && result.path.length > 0) {
-    villager.action = { ...walk, path: result.path, waited: 0 };
+    const path = giving
+      ? result.path
+      : straighten(world, villager, walk.goal, result.path, result.cost);
+    villager.action = { ...walk, path, waited: 0 };
   } else if (result.ok) {
     arrive(world, villager, walk);
   } else {

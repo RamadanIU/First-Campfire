@@ -16,7 +16,7 @@
  *     one a day in summer, three in winter); at most `fire.maxFuel` lie in it. With no fuel left it
  *     goes out — an event caused by the rule `fuel`; lighting is an event caused by the villager's
  *     decision.
- *   - Warmth (`warmthAt`): full beside a burning fire, fading to nothing at `fire.heatRadius` tiles;
+ *   - Warmth (`warmthAt`): full near a burning fire (`fire.heatFullTiles`), fading to nothing at `fire.heatRadius` tiles;
  *     step 1.10 — it warms by `fire.heat` degrees (./weather.ts `feltAt`).
  *   - Rain (step 1.10): a fire without a roof gets soaked — `wet` counts the ticks of rain on it, and
  *     at `fire.rainOutTicks` it goes out by the rule `rain`, whatever wood is in it; the wet wood
@@ -78,11 +78,19 @@ export function fireRoom(world: World): number {
   return Math.max(0, DATA.balance.fire.maxFuel - world.fire.fuel);
 }
 
-/** Is another villager than `self` lighting or feeding the fire (one at a time is enough)? */
+/**
+ * Is another villager than `self` lighting or feeding the fire (one at a time is enough)? Only one
+ * within `fire.tendReachTiles` of it counts (step 2.11): one gone a long way round to the pile
+ * does not keep the others from the fire.
+ */
 export function tendedByOther(world: World, self: Villager): boolean {
+  const reach = DATA.balance.fire.tendReachTiles;
+  const { camp } = world;
   return world.villagers.list.some(
     (other) =>
-      other !== self && (other.plan.activity === 'kindle' || other.plan.activity === 'stoke'),
+      other !== self &&
+      (other.plan.activity === 'kindle' || other.plan.activity === 'stoke') &&
+      Math.max(Math.abs(other.x - camp.x), Math.abs(other.y - camp.y)) <= reach,
   );
 }
 
@@ -123,8 +131,10 @@ export function fuelTillMorning(world: World): number {
 }
 
 /**
- * Warmth of the campfire at tile (x, y), 0…1: 1 within a tile of a burning fire, fading evenly to
- * 0 at `fire.heatRadius` tiles; 0 — no fire burning (the heat it gives — ./weather.ts `feltAt`).
+ * Warmth of the campfire at tile (x, y), 0…1: 1 within `fire.heatFullTiles` of a burning fire
+ * (step 2.11: the whole circle of a big family by the fire, not the nearest places only), fading
+ * evenly to 0 at `fire.heatRadius` tiles; 0 — no fire burning (the heat it gives — ./weather.ts
+ * `feltAt`).
  */
 export function warmthAt(world: World, x: number, y: number): number {
   if (!isBurning(world)) return 0;
@@ -132,10 +142,10 @@ export function warmthAt(world: World, x: number, y: number): number {
   const dx = x - camp.x;
   const dy = y - camp.y;
   const distance = Math.sqrt(dx * dx + dy * dy);
-  const radius = DATA.balance.fire.heatRadius;
-  if (distance <= 1) return 1;
+  const { heatRadius: radius, heatFullTiles: full } = DATA.balance.fire;
+  if (distance <= full) return 1;
   if (distance >= radius) return 0;
-  return (radius - distance) / (radius - 1);
+  return (radius - distance) / (radius - full);
 }
 
 /**

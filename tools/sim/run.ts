@@ -8,7 +8,7 @@
  *
  * A world where nobody is left alive (step 1.10) stops there: `status: 'extinct'`, its metrics are
  * read at the moment of the last death (its last yearly row is partial) — nothing more can happen
- * in it that matters.
+ * in it that matters; step 2.11: the rest of its years follow as rows of nobody (`quietYears`).
  *
  * A loaded world may stand in the middle of a year: it runs N × 4 800 ticks all the same, so
  * its first and last yearly rows are partial (from_tick / to_tick show it).
@@ -22,6 +22,7 @@ import {
   type Metric,
   type MetricValue,
   type PeriodStats,
+  quietYears,
   recordTick,
 } from '../../src/sim/stats.ts';
 import { createWorld, stepWorld, type World } from '../../src/sim/world.ts';
@@ -161,6 +162,13 @@ export function runWorld(options: RunOptions): WorldRun {
       tickMeanUs: yearTicks > 0 ? yearTotal / yearTicks : 0,
       tickMaxUs: yearMax,
     });
+  }
+  // A dead family (step 2.11): the rest of the run — years of nobody, so the late years of many
+  // worlds average the dead ones in («how many families live at 100?»).
+  if (extinct) {
+    for (const period of quietYears(stats, world, fromTick + totalTicks)) {
+      yearRows.push({ ...period, tickMeanUs: 0, tickMaxUs: 0 });
+    }
   }
   return {
     seed,
