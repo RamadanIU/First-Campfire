@@ -40,7 +40,8 @@ import type { Option } from './minds.ts';
 import { moodWork } from './mood.ts';
 import { pickName } from './names.ts';
 import { FULL, isSated } from './needs.ts';
-import { defOf, hasFood } from './objects.ts';
+import { defOf, hasFood, type MapObject } from './objects.ts';
+import { besideRegion, reachableFrom } from './path.ts';
 import { ageOf, isKin, type Profile } from './profile.ts';
 import { chance } from './rng.ts';
 import { skillSpeed } from './skills.ts';
@@ -176,28 +177,47 @@ function rationsFor(days: number): number {
 
 /**
  * Food the people have, rations per mouth (an infant — `family.nursingRations` of one): ripe on
- * the bushes of the land now and in the store at the camp. Gatherers keep little: the land is
+ * the bushes of the land now (step 2.12: those that can be reached from the camp) and in the store
+ * at the camp. Gatherers keep little: the land is
  * their store (ADR-038).
  */
 export function foodPerMouth(world: World): number {
   const { season } = calendarAt(world.tick);
   let food = inStore(world) * DATA.balance.eating.biteRations;
+  const region = campRegion(world);
   for (const object of world.objects.list) {
-    if (object.stock > 0 && hasFood(object, season)) food += object.stock;
+    if (object.stock > 0 && hasFood(object, season) && withinReach(world, region, object)) {
+      food += object.stock;
+    }
   }
   const mouths = mouthsOf(world);
   return mouths > 0 ? food / mouths : 0;
+}
+
+/** The tiles one can walk to from the middle of the camp (./path.ts `reachableFrom`). */
+function campRegion(world: World): Uint8Array {
+  return reachableFrom(world.map, world.objects, world.camp);
+}
+
+/** Can the object be gathered from a tile of `region` (step 2.12: not beyond the river)? */
+function withinReach(world: World, region: Uint8Array, object: MapObject): boolean {
+  return besideRegion(world.map, region, object.x, object.y);
 }
 
 /**
  * Years of food the land gives a mouth (step 2.11, GDD §4.9 «истощение округи»): the yearly crop
  * of every bush, hazel and patch of roots on the map (`harvest.rations`) over the mouths × an
  * adult's rations of a year. Unlike `foodPerMouth` (what is ripe now — it swings with the seasons)
- * it says whether the land can feed so many at all.
+ * it says whether the land can feed so many at all. Step 2.12: only what can be reached from the camp
+ * (`withinReach`) — crops beyond a river feed nobody.
  */
 export function landYearsPerMouth(world: World): number {
   let crop = 0;
-  for (const object of world.objects.list) crop += defOf(object).harvest?.rations ?? 0;
+  const region = campRegion(world);
+  for (const object of world.objects.list) {
+    const rations = defOf(object).harvest?.rations ?? 0;
+    if (rations > 0 && withinReach(world, region, object)) crop += rations;
+  }
   const mouths = mouthsOf(world);
   return mouths > 0 ? crop / (mouths * rationsFor(DAYS_PER_YEAR)) : Number.POSITIVE_INFINITY;
 }

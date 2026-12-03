@@ -31,6 +31,7 @@ import {
   workTicks,
 } from '../src/sim/family.ts';
 import { type Genome, lookOf, variantsOf } from '../src/sim/genetics.ts';
+import { setGround } from '../src/sim/map.ts';
 import { moodWork } from '../src/sim/mood.ts';
 import { FULL, fallPerTick } from '../src/sim/needs.ts';
 import { ageOf } from '../src/sim/profile.ts';
@@ -221,6 +222,14 @@ describe('зачатие (GDD §4.8): шанс в сезон × множител
     // Nobody to feed — no brake.
     world.villagers.list = [];
     expect(landFactor(world)).toBe(1);
+  });
+
+  it('земля за рекой не кормит (шаг 2.12): урожай на рот — только с кустов, до которых можно дойти', () => {
+    const { world } = pair();
+    const before = landYearsPerMouth(world);
+    // A river across the land, cutting the bushes on the right (x = 18) off from the camp.
+    for (let y = 0; y < world.map.height; y++) setGround(world.map, 15, y, 'deep_water');
+    expect(landYearsPerMouth(world)).toBeCloseTo(before / 2);
   });
 
   it('в начале сезона у жены — одна попытка; удача — беременность с причиной «союз»', () => {

@@ -25,6 +25,7 @@ describe('parseParams', () => {
       food: null,
       warmth: null,
       douse: null,
+      crowd: null,
       select: null,
       menu: false,
       bubbles: null,
@@ -147,6 +148,7 @@ describe('parseParams', () => {
     expect(parseParams('').food).toBeNull();
     expect(parseParams('?warmth=10@3600').warmth).toEqual({ value: 10, tick: 3600 });
     expect(parseParams('?warmth=x@1').warmth).toBeNull();
+    expect(parseParams('?crowd=30@96000').crowd).toEqual({ value: 30, tick: 96000 });
   });
 
   it('reads the gallery sprite name', () => {

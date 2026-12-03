@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { mapFromRows } from '../../tests/scenario.ts';
 import { isWater } from './map.ts';
 import {
+  besideRegion,
   canStep,
   DIAGONAL,
   findNearest,
   findPath,
   type PathResult,
+  reachableFrom,
   type Tile,
   tileSpeed,
 } from './path.ts';
@@ -212,5 +214,23 @@ describe('ближайшее место (поиск по кольцам цены
     for (let i = 0; i < 5; i++) {
       expect(findNearest(map, objects, { x: 3, y: 2 }, corners)).toEqual(first);
     }
+  });
+});
+
+describe('куда можно дойти (шаг 2.12)', () => {
+  it('за рекой — недостижимо; куст у берега своей стороны собирают, за рекой — нет', () => {
+    const { map, objects } = mapFromRows(['..B.~~.B..', '....~~....', '....~~....', '.T..~~..T.']);
+    const region = reachableFrom(map, objects, { x: 0, y: 1 });
+    expect(region[1 * 10 + 3]).toBe(1);
+    expect(region[1 * 10 + 6]).toBe(0);
+    // Water and trees are not stood on.
+    expect(region[1 * 10 + 4]).toBe(0);
+    expect(region[3 * 10 + 1]).toBe(0);
+    expect(besideRegion(map, region, 2, 0)).toBe(true);
+    expect(besideRegion(map, region, 7, 0)).toBe(false);
+    // From the other bank — the other way round.
+    const there = reachableFrom(map, objects, { x: 9, y: 2 });
+    expect(besideRegion(map, there, 2, 0)).toBe(false);
+    expect(besideRegion(map, there, 7, 0)).toBe(true);
   });
 });
