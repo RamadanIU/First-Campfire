@@ -33,6 +33,7 @@ const COLORS = {
   grid: '#e6e6e6',
   series1: '#257de0',
   series2: '#f47230',
+  series3: '#00b894',
   world: '#b6c3d1',
   goal: '#e8f5ec',
   goalLine: '#008a17',
@@ -162,7 +163,7 @@ function bars(
   label: string,
 ): string {
   const width = 640;
-  const left = 120;
+  const left = 150;
   const right = 70;
   const barH = 18;
   const gap = 8;
@@ -283,7 +284,8 @@ export function htmlReport(summary: Summary, runs: readonly WorldRun[]): string 
   // Births and deaths per world by year.
   const births = perYear('births');
   const died = perYear('deaths');
-  const flowTop = niceTop(Math.max(...births, ...died, 0.1));
+  const came = perYear('wanderers');
+  const flowTop = niceTop(Math.max(...births, ...died, ...came, 0.1));
   const flowChart = svg(
     FRAME,
     axes(FRAME, years, flowTop) +
@@ -303,11 +305,19 @@ export function htmlReport(summary: Summary, runs: readonly WorldRun[]): string 
         COLORS.series2,
         2,
       ) +
+      line(
+        FRAME,
+        years,
+        flowTop,
+        came.map((v, i) => [i + 1, v] as const),
+        COLORS.series3,
+        2,
+      ) +
       hoverColumns(
         FRAME,
         years,
         (year) =>
-          `год ${year}: родилось ${num(births[year - 1]!)}, умерло ${num(died[year - 1]!)} на мир`,
+          `год ${year}: родилось ${num(births[year - 1]!)}, умерло ${num(died[year - 1]!)}, пришло ${num(came[year - 1]!)} на мир`,
       ),
     'Рождения и смерти по годам',
   );
@@ -399,7 +409,7 @@ export function htmlReport(summary: Summary, runs: readonly WorldRun[]): string 
   h1 { font-size: 22px; margin: 0 0 4px; }
   h2 { font-size: 15px; margin: 0 0 8px; }
   .sub { color: ${COLORS.muted}; margin: 0 0 16px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(660px, 1fr)); gap: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 16px; }
   .card { background: ${COLORS.surface}; border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
   .card p { color: ${COLORS.muted}; margin: 4px 0 0; font-size: 12px; }
   table { border-collapse: collapse; width: 100%; }
@@ -407,7 +417,7 @@ export function htmlReport(summary: Summary, runs: readonly WorldRun[]): string 
   th { color: ${COLORS.muted}; }
   .ok { color: ${COLORS.goalLine}; font-weight: bold; }
   .no { color: ${COLORS.bad}; font-weight: bold; }
-  svg { display: block; max-width: 100%; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
   .tick { font-size: 11px; fill: ${COLORS.muted}; }
   .label { font-size: 12px; fill: ${COLORS.text}; }
   .value { font-size: 12px; fill: ${COLORS.text}; }
@@ -427,7 +437,7 @@ export function htmlReport(summary: Summary, runs: readonly WorldRun[]): string 
 <section class="card"><h2>Итог этапа 2</h2><table>${table}</table><p>Цели шага 2.11 (GDD §14.3): не меньше ${GOALS.alivePercent} % родов живы через сто лет, жителей 15–40, нелепых смертей нет, сто лет мира — не дольше ${GOALS.secondsPer100} с.</p></section>
 <section class="card"><h2>Население по годам</h2><div class="legend"><span><i style="background:${COLORS.world}"></i>каждый мир</span><span><i style="background:${COLORS.series1}"></i>среднее</span></div>${populationChart}<p>Жителей на конец года; вымерший род — 0 до конца прогона. Зелёная полоса — цель.</p></section>
 <section class="card"><h2>Доля живых родов</h2>${aliveChart}<p>Сколько родов из ${total} ещё живы в этом году.</p></section>
-<section class="card"><h2>Рождения и смерти, на мир в год</h2><div class="legend"><span><i style="background:${COLORS.series1}"></i>рождения</span><span><i style="background:${COLORS.series2}"></i>смерти</span></div>${flowChart}</section>
+<section class="card"><h2>Рождения и смерти, на мир в год</h2><div class="legend"><span><i style="background:${COLORS.series1}"></i>рождения</span><span><i style="background:${COLORS.series2}"></i>смерти</span><span><i style="background:${COLORS.series3}"></i>пришли странники</span></div>${flowChart}</section>
 <section class="card"><h2>Смерти по причинам, на мир за ${years} лет</h2>${causeChart}<p>«Нелепые» — умер, когда еда, вода и тепло были в досягаемости (ошибка ИИ).</p></section>
 <section class="card"><h2>Возрастная пирамида к концу, на живой род</h2>${pyramid}</section>
 <section class="card"><h2>Миры</h2><div class="worlds"><table><tr><th>зерно</th><th>род</th><th>жителей</th><th>родилось</th><th>умерло</th><th>нелепых</th><th>лет/с</th></tr>${worldsTable}</table></div></section>
