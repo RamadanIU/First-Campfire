@@ -30,6 +30,7 @@ import {
   countAnimals,
   habitatOf,
   inCamp,
+  isLastHope,
   isPredator,
   kill,
   pause,
@@ -431,7 +432,7 @@ function quarryFor(world: World, species: AnimalSpecies, from: Tile): Animal | n
     if (!hunted.includes(animal.species)) continue;
     if (inCamp(world, species.shy.camp - 4, animal.toX, animal.toY)) continue;
     const far = apart(from, { x: animal.toX, y: animal.toY });
-    if (far >= least || lastOfHerd(world, animal)) continue;
+    if (far >= least || lastOfHerd(world, animal) || isLastHope(world, animal)) continue;
     best = animal;
     least = far;
   }

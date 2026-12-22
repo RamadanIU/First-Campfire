@@ -1044,7 +1044,7 @@ export function nearestAnimal(
  * The last grown one of its sex where a mate is still alive: it lives on until a young one grows up.
  * Without it a pond of five fish would die out by chance alone; a species must vanish only when taken.
  */
-function isLastHope(world: World, animal: Animal): boolean {
+export function isLastHope(world: World, animal: Animal): boolean {
   const habitat = habitatOf(world, speciesOf(animal).habitat);
   const piece = pieceAt(world, habitat, animal.toX, animal.toY);
   let mate = false;
