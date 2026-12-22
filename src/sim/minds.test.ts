@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { worldOn } from '../../tests/scenario.ts';
 import { DATA } from '../data/index.ts';
+import { tickAt } from './calendar.ts';
 import { look } from './memory.ts';
 import {
   availability,
@@ -147,6 +148,25 @@ describe('упрямство: начатое бросают только рад�
     const eating: Considered[] = [];
     expect(reconsider(world, villager, 'eat', 0.9, eating)).toBeNull();
     expect(eating.find((o) => o.kind === 'eat')).toMatchObject({ current: true, searched: false });
+  });
+
+  it('почти донёс ношу — донесёт, хоть уже ночь; падает от усталости — бросит (шаг 3.6)', () => {
+    const world = worldOn(ROWS);
+    const villager = world.villagers.list[0]!;
+    world.tick = tickAt(2, 300);
+    villager.needs.sleep = 55;
+    villager.load = { id: world.items.nextId++, resource: 'branches', count: 3, spoils: 0 };
+    const source = { kind: 'pile', resource: 'branches', x: 5, y: 0 } as const;
+    const path = [{ x: 5, y: 0 }];
+    const walk = { kind: 'walk', goal: path[0]!, path, waited: 0, source } as const;
+    villager.action = { ...walk, purpose: 'carry' };
+    expect(reconsider(world, villager, 'haul', 0.2)).toBeNull();
+    // Only gathering yet, not on the way home — night is night.
+    villager.action = { ...walk, purpose: 'fetch' };
+    expect(reconsider(world, villager, 'haul', 0.2)?.kind).toBe('sleep');
+    villager.action = { ...walk, purpose: 'carry' };
+    villager.needs.sleep = DATA.balance.ai.reservePoints;
+    expect(reconsider(world, villager, 'haul', 0.2)?.kind).toBe('sleep');
   });
 
   it('журнал решений помнит последние ai.logSize', () => {

@@ -1527,6 +1527,7 @@ export function reconsider(
     return bankFire(world, villager, bar, considered);
   }
   if (best.kind === current || best.utility <= bar) return null;
+  if (carriesOn(villager, best)) return null;
   if (best.kind === 'sleep') {
     // With wood for the night on its way to the fire, one puts it in and then goes to bed.
     if (current === 'stoke' && mustBank(world, villager)) return null;
@@ -2723,6 +2724,23 @@ function precaution(
     };
   }
   return warmFirst(world, villager, trip.cost, trip.goal, trip, considered);
+}
+
+/**
+ * On the way home with a load (step 3.6): does it wait — sleep, a meal or a drink — till the load is
+ * put down? Yes, if that need will still be above `ai.reservePoints` by then: an armful carried from
+ * afar is not thrown down within sight of the camp only because night has fallen (two loads of a
+ * pair's year were — a third of them within five tiles of the fire).
+ */
+function carriesOn(villager: Villager, best: Choice): boolean {
+  if (best.kind !== 'sleep' && best.kind !== 'eat' && best.kind !== 'drink') return false;
+  const { action, load } = villager;
+  if (load === null) return false;
+  if (action.kind === 'put_down') return true;
+  if (action.kind !== 'walk' || action.purpose !== 'carry') return false;
+  const need = best.kind === 'sleep' ? 'sleep' : best.need === 'water' ? 'water' : 'food';
+  const ticks = straightWay(villager, action.goal) * paceOf(villager);
+  return villager.needs[need] - ticks * fallPerTick(need) >= DATA.balance.ai.reservePoints;
 }
 
 /**
