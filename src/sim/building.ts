@@ -160,13 +160,18 @@ function canTake(world: World, x: number, y: number): boolean {
   );
 }
 
+/** Distance as the crow flies (√ is the same in every engine, unlike `Math.hypot`). */
+function crow(dx: number, dy: number): number {
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
 /** Is (x, y) good for the door of a building of `def`? `region` — the land one can walk to. */
 function isPlace(world: World, def: BuildingDef, x: number, y: number, region: Uint8Array) {
   const { camp, dead, map } = world;
   const { plotFrom, graveTiles } = DATA.balance.building;
   if (!canTake(world, x, y) || region[y * map.width + x] !== 1) return false;
   const plot = plotTiles(def, x, y);
-  if (plot.some((tile) => Math.hypot(tile.x - camp.x, tile.y - camp.y) < plotFrom)) return false;
+  if (plot.some((tile) => crow(tile.x - camp.x, tile.y - camp.y) < plotFrom)) return false;
   if (plot.some((tile) => !canTake(world, tile.x, tile.y) || tooWornToBuild(map, tile.x, tile.y)))
     return false;
   // A free tile all round: whatever the building stands by, people walk past it.
@@ -195,7 +200,7 @@ export function choosePlot(world: World, def: BuildingDef): Tile | null {
   for (let y = camp.y - plotReach; y <= camp.y + plotReach; y++) {
     for (let x = camp.x - plotReach; x <= camp.x + plotReach; x++) {
       const dy = y - middle - camp.y;
-      const far = Math.hypot(x - camp.x, dy) + (dy > 0 ? southPenalty : 0);
+      const far = crow(x - camp.x, dy) + (dy > 0 ? southPenalty : 0);
       if (far >= least || far > plotReach || !isPlace(world, def, x, y, region)) continue;
       best = { x, y };
       least = far;

@@ -80,7 +80,8 @@ describe('критерий: ночью двое сидят или спят у о
     expect(sitting / evening, `сидели у огня ${sitting} из ${evening}`).toBeGreaterThanOrEqual(0.5);
   });
 
-  it('20 миров × 10 суток: ночью (со 2-й) у огня спят в среднем ≥ 70 % времени, вечером сидят', () => {
+  // Step 3.3: a roof of one's own is as good a place to sleep as by the fire.
+  it('20 миров × 10 суток: ночью (со 2-й) у огня или под крышей спят в среднем ≥ 70 % времени, вечером сидят', () => {
     const shares: number[] = [];
     let sat = 0;
     for (let seed = 1; seed <= 20; seed++) {
@@ -94,7 +95,8 @@ describe('критерий: ночью двое сидят или спят у о
           if (villager.action.kind === 'sit') sat++;
           if (phase !== 'night' || day === 1) continue;
           night++;
-          if (villager.action.kind === 'sleep' && atFire(world, villager)) near++;
+          const well = villager.inside !== null || atFire(world, villager);
+          if (villager.action.kind === 'sleep' && well) near++;
         }
       }
       shares.push(near / night);

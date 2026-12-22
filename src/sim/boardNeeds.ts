@@ -194,6 +194,13 @@ function fireFirst(world: World): Blocked | null {
     : null;
 }
 
+/** A roof is for when there is wood to spare (step 3.3): the pile full, or nothing left to bring to it. */
+function woodFirst(world: World): Blocked | null {
+  const { near } = countWood(world);
+  const short = near.blocked === null && near.have + near.coming < near.want;
+  return fireFirst(world) ?? (short ? 'wood_first' : null);
+}
+
 function placeCraft(world: World, villager: Villager, job: Job, maxCost: number): Spot | null {
   const work = job.craft!;
   const found = craftPlace(world, villager, job, Math.min(maxCost, coldReach(world, villager)));
@@ -406,5 +413,5 @@ export const NEED_WORK: Readonly<Record<string, NeedWork>> = {
     },
   },
   // A roof over the head (step 3.3): ./buildingWork.ts.
-  shelter: shelterWork(fireFirst),
+  shelter: shelterWork(woodFirst),
 };

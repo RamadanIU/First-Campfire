@@ -22,7 +22,7 @@ import { PRESENTATION_FPS, type Scene, type SceneContext } from './scene.ts';
  * Nothing here is simulated: the woman's walk to the river is a presentation loop.
  */
 
-/** The map, 30×18 tiles: g grass, d dirt, s sand, w shallow water, D deep water. */
+/** The map, 30×22 tiles: g grass, d dirt, s sand, w shallow water, D deep water. */
 export const MAP = [
   'gggggggggggggggggsswDDDwgggggg',
   'gggggggggggggggggswwDDwwgggggg',
@@ -42,6 +42,10 @@ export const MAP = [
   'ggggggggggggggggggsswDDDwggggg',
   'gggggggggggggggggggswwDDwwgggg',
   'gggggggggggggggggggsswDDDwgggg',
+  'ggggggggggggggggggggswDDDwwggg',
+  'ggggggggggggggggggggsswDDDwggg',
+  'gggggggggggggggggggggswDDDwggg',
+  'gggggggggggggggggggggswwDDwwgg',
 ];
 export const GROUND: Record<string, string> = {
   g: 'grass',
@@ -250,6 +254,23 @@ export const STILL: Placement[] = [
   { sprite: 'fish_shadow', x: 312, y: 70, animation: 'deep_s', over: true },
   { sprite: 'fish_shadow', x: 292, y: 126, animation: 'deep_n', over: true, phase: 300 },
   { sprite: 'fish_leap', x: 306, y: 204, animation: 'leap_e', over: true },
+  // Building (step 3.3), along the southern edge — out of the ×4 close-up: a lean-to; a hut going up
+  // between its heaps, one lashes the frame, one lays a bough, one brings more; a young tree falls.
+  { sprite: 'shed', x: 34, y: 346 },
+  { sprite: 'poles_pile', x: 92, y: 346 },
+  { sprite: 'hut', x: 132, y: 346, animation: 'covering' },
+  { sprite: 'boughs_pile', x: 174, y: 346 },
+  { sprite: 'woman', x: 98, y: 330, animation: 'build_e', swap: { hair_brown: 'hair_red' } },
+  { sprite: 'man', x: 168, y: 332, animation: 'build_w', swap: { hair_brown: 'hair_black' } },
+  { sprite: 'build_bough', x: 168, y: 332, animation: 'w', over: true },
+  { sprite: 'man', x: 204, y: 346, animation: 'carry_w', swap: { hair_brown: 'hair_chestnut' } },
+  { sprite: 'carry_poles', x: 204, y: 326, over: true },
+  { sprite: 'woman', x: 212, y: 318, animation: 'carry_w', swap: { hair_brown: 'hair_blond' } },
+  { sprite: 'carry_boughs', x: 212, y: 298, over: true },
+  { sprite: 'tree_falling', x: 268, y: 344, animation: 'shake' },
+  { sprite: 'man', x: 252, y: 346, animation: 'chop_e' },
+  { sprite: 'build_axe', x: 252, y: 346, animation: 'e', over: true },
+  { sprite: 'hut', x: 456, y: 346 },
   // Flowers and tall grass on the glades.
   { sprite: 'flowers', x: 206, y: 222 },
   { sprite: 'flowers', x: 150, y: 214 },

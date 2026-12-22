@@ -247,9 +247,12 @@ export function brokenRules(world: World): string[] {
       action.kind === 'pick' ||
       action.kind === 'feed' ||
       action.kind === 'collect' ||
+      // Step 3.3: poles and boughs on their way to a plot.
+      action.kind === 'unload' ||
       (action.kind === 'walk' &&
         (action.purpose === 'fetch' ||
           action.purpose === 'carry' ||
+          action.purpose === 'site' ||
           action.purpose === 'fire' ||
           action.purpose === 'pick' ||
           action.purpose === 'fetch_food' ||

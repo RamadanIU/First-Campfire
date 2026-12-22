@@ -476,6 +476,7 @@ const CURRENT_SHAPE: string[] = [
   'events.digest[].year: number',
   'events.digest[]: object',
   'events.list: array',
+  'events.list[].again: boolean',
   'events.list[].builders: array',
   'events.list[].builders[]: number',
   'events.list[].building: number',
@@ -507,6 +508,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].kin: null',
   'events.list[].kinship: number',
   'events.list[].level: string',
+  'events.list[].lit: boolean',
   'events.list[].lit: number',
   'events.list[].mother: number',
   'events.list[].name: string',
@@ -516,6 +518,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].other: number',
   'events.list[].own: boolean',
   'events.list[].phase: string',
+  'events.list[].points: number',
   'events.list[].quarrel: boolean',
   'events.list[].recipe: string',
   'events.list[].relation: number',
@@ -533,6 +536,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].to: string',
   'events.list[].twin: boolean',
   'events.list[].type = "animals_came"',
+  'events.list[].type = "beasts_came"',
   'events.list[].type = "building_begun"',
   'events.list[].type = "building_finished"',
   'events.list[].type = "fire_lit"',
@@ -548,6 +552,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].type = "villager_arrived"',
   'events.list[].type = "villager_born"',
   'events.list[].type = "villager_conceived"',
+  'events.list[].type = "villager_mauled"',
   'events.list[].type = "villagers_talked"',
   'events.list[].type = "villagers_united"',
   'events.list[].type = "wanderers_seen"',
@@ -772,8 +777,10 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.kind = "craft"',
   'villagers.list[].action.kind = "drink"',
   'villagers.list[].action.kind = "eat"',
+  'villagers.list[].action.kind = "equip"',
   'villagers.list[].action.kind = "fell"',
   'villagers.list[].action.kind = "gaze"',
+  'villagers.list[].action.kind = "guard"',
   'villagers.list[].action.kind = "idle"',
   'villagers.list[].action.kind = "kindle"',
   'villagers.list[].action.kind = "pick_up"',
@@ -808,6 +815,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.source.kind = "item"',
   'villagers.list[].action.source.kind = "pile"',
   'villagers.list[].action.source.kind = "quarry"',
+  'villagers.list[].action.source.kind = "ready"',
   'villagers.list[].action.source.kind = "site"',
   'villagers.list[].action.source.kind = "spot"',
   'villagers.list[].action.source.kind = "store"',
@@ -902,6 +910,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].load: object',
   'villagers.list[].log: array',
   'villagers.list[].log[].ahead: null',
+  'villagers.list[].log[].ahead: string',
   'villagers.list[].log[].bar: null',
   'villagers.list[].log[].bar: number',
   'villagers.list[].log[].from: string',
@@ -911,6 +920,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].log[].options[].kind = "craft"',
   'villagers.list[].log[].options[].kind = "drink"',
   'villagers.list[].log[].options[].kind = "eat"',
+  'villagers.list[].log[].options[].kind = "equip"',
   'villagers.list[].log[].options[].kind = "haul"',
   'villagers.list[].log[].options[].kind = "kindle"',
   'villagers.list[].log[].options[].kind = "rest"',
@@ -1090,7 +1100,13 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].tooFar: object',
   'villagers.list[].walked: number',
   'villagers.list[].wary: number',
+  'villagers.list[].wound.event: number',
+  'villagers.list[].wound.points: number',
+  'villagers.list[].wound.seen: number',
+  'villagers.list[].wound.species: string',
+  'villagers.list[].wound.tick: number',
   'villagers.list[].wound: null',
+  'villagers.list[].wound: object',
   'villagers.list[].x: number',
   'villagers.list[].y: number',
   'villagers.list[]: object',
@@ -1139,7 +1155,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   24: '3e94c30e56297e50', // step 3.6: the cover of the ground and its wear
   25: '7a050ea01bc42972', // step 3.2: the board of needs, tasks and refusals of villagers, needs in reasons
   26: '3fba3a47f2b1e5e8', // step 3.9: predators — packs, remains; wounds, safety; the stream `predators`
-  27: 'd764101c8c307c2c', // step 3.3: buildings, one's shelter, felling, unloading and building, what was built in
+  27: 'e3b7cca16be02e4c', // step 3.3: buildings, one's shelter, felling, unloading and building, what was built in
 };
 
 describe('форма мира и версия формата сохранения', () => {
