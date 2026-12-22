@@ -44,7 +44,8 @@
 import type { PaletteSwap } from '../art/palette.ts';
 import { WALK_FRAMES, walkBob } from '../art/people.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
-import { showsPregnancy, stageOf } from '../sim/family.ts';
+import type { BuildWork } from '../data/buildTables.ts';
+import { type LifeStage, showsPregnancy, stageOf } from '../sim/family.ts';
 import { lookOf } from '../sim/genetics.ts';
 import { isShivering } from '../sim/needs.ts';
 import { isSpeaking } from '../sim/social.ts';
@@ -182,11 +183,24 @@ export const ACTION_ANIMATION = {
   mourn: 'mourn',
   collect: 'gather',
   equip: 'crouch',
+  // Step 3.3: cutting a tree down, putting the load by the plot (the work itself — `buildPose`).
+  fell: 'chop',
+  unload: 'crouch',
   // Step 3.9: what one does when a beast is near.
   cower: 'cower',
   guard: 'guard',
   strike: 'strike',
 } as const satisfies Partial<Record<VillagerAction['kind'], string>>;
+
+/**
+ * Work on a building by its stage (step 3.3): pegs are driven in (a teen presses them with both hands),
+ * grass is pulled out, poles are lashed and boughs laid with raised hands.
+ */
+export function buildPose(stage: BuildWork, age: LifeStage): string {
+  if (stage === 'marking') return age === 'teen' ? 'crouch' : 'knap';
+  if (stage === 'clearing') return 'gather';
+  return 'build';
+}
 
 /**
  * The shroud of one who died (step 2.8): a grown body — `shroud`; a child's (under 8 at its death) —
@@ -246,6 +260,7 @@ export function animationOf(
     return seated ? 'sit' : 'idle';
   }
   if (kind === 'craft') return craftPose(villager.action.recipe);
+  if (kind === 'build') return buildPose(villager.action.stage, stageOf(villager, tick));
   if (kind in ACTION_ANIMATION) return ACTION_ANIMATION[kind as keyof typeof ACTION_ANIMATION];
   if (loaded) return 'hold';
   if (isShivering(villager.needs.warmth)) return 'shiver';

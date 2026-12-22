@@ -13,7 +13,16 @@
   { "id": "fishing", "name": "рыбалка", "nameIn": "в рыбалке", "talent": "agility", "physical": true, "activities": [], "hint": "ловить рыбу", "waits": "рыбалка (шаги 3.7–3.8)" },
   { "id": "farming", "name": "земледелие", "nameIn": "в земледелии", "talent": "stamina", "physical": true, "activities": [], "hint": "сеять, растить, жать", "waits": "поля (шаг 4.7)" },
   { "id": "herding", "name": "скотоводство", "nameIn": "в скотоводстве", "talent": "stamina", "physical": true, "activities": [], "hint": "пасти и разводить скот", "waits": "приручение (шаг 4.10)" },
-  { "id": "building", "name": "строительство", "nameIn": "в строительстве", "talent": "strength", "physical": true, "activities": [], "hint": "ставить жилища и постройки", "waits": "стройка (шаг 3.3)" },
+  {
+    "id": "building",
+    "name": "строительство",
+    "nameIn": "в строительстве",
+    "talent": "strength",
+    "physical": true,
+    "activities": ["timber", "build"],
+    "hint": "валить жерди, ставить навесы и шалаши: умелый строит быстрее",
+    "waits": null
+  },
   { "id": "crafting", "name": "ремесло", "nameIn": "в ремесле", "talent": "agility", "physical": false, "activities": ["craft"], "hint": "делать орудия и вещи: умелый мастерит быстрее", "waits": null },
   { "id": "mining", "name": "добыча", "nameIn": "в добыче", "talent": "strength", "physical": true, "activities": [], "hint": "добывать камень, глину, руду", "waits": "камень (шаг 4.5)" },
   { "id": "cooking", "name": "кулинария", "nameIn": "в кулинарии", "talent": "mind", "physical": false, "activities": [], "hint": "готовить еду сытнее и вкуснее", "waits": "жарка мяса (шаг 3.8)" },

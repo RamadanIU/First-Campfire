@@ -7,6 +7,7 @@
  *   T  oak (blocks the way)        B  berry bush (blocks)        o  boulder (blocks)
  *   *  flowers (walkable)          "  tall grass (walkable)
  *   H  hazel — nuts (blocks)       R  roots (blocks) — winter food, step 1.10
+ *   Y  young oak — poles (blocks), step 3.3
  *
  * The world is a real one — `createWorld(seed, { map })` — so its villagers, systems and streams
  * are the game's own; only the map is given.
@@ -51,6 +52,7 @@ const OBJECTS: Record<string, string> = {
   '"': 'tall_grass',
   H: 'hazel',
   R: 'roots',
+  Y: 'oak_young',
 };
 
 function gcd(a: number, b: number): number {
@@ -186,13 +188,23 @@ export function brokenRules(world: World): string[] {
   const { burned, rotted, eaten, spoiled, made, picked } = world.items;
   // Step 3.1: raw materials from the map become things, and things wear out.
   const { gathered, crafted, used, worn } = world.items;
+  // Step 3.3: what is brought to a plot becomes a part of the building.
+  const { built } = world.items;
   if (
-    total + burned + rotted + eaten + spoiled + used + worn !==
+    total + burned + rotted + eaten + spoiled + used + worn + built !==
     made + picked + gathered + crafted
   ) {
     broken.push(
-      `предметов ${total}, сожжено ${burned}, сгнило ${rotted}, съедено ${eaten}, испортилось ${spoiled}, ушло в изделия ${used}, износилось ${worn}, а упало ${made}, собрано ${picked}, добыто ${gathered} и сделано ${crafted} (тик ${world.tick})`,
+      `предметов ${total}, сожжено ${burned}, сгнило ${rotted}, съедено ${eaten}, испортилось ${spoiled}, ушло в изделия ${used}, износилось ${worn}, ушло в постройки ${built}, а упало ${made}, собрано ${picked}, добыто ${gathered} и сделано ${crafted} (тик ${world.tick})`,
     );
+  }
+  const walls = world.buildings.list.flatMap(({ stock, laid }) => [
+    ...Object.values(stock),
+    ...Object.values(laid),
+  ]);
+  const inWalls = walls.reduce((sum, n) => sum + n, 0);
+  if (inWalls !== built) {
+    broken.push(`в постройках ${inWalls} предметов, а принесено ${built} (тик ${world.tick})`);
   }
   const tiles = new Set<string>();
   for (const item of world.items.list) {
@@ -237,9 +249,12 @@ export function brokenRules(world: World): string[] {
       action.kind === 'pick' ||
       action.kind === 'feed' ||
       action.kind === 'collect' ||
+      // Step 3.3: poles and boughs on their way to a plot.
+      action.kind === 'unload' ||
       (action.kind === 'walk' &&
         (action.purpose === 'fetch' ||
           action.purpose === 'carry' ||
+          action.purpose === 'site' ||
           action.purpose === 'fire' ||
           action.purpose === 'pick' ||
           action.purpose === 'fetch_food' ||

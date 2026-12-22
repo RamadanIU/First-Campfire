@@ -95,6 +95,8 @@ export interface Items {
   used: number;
   /** Every thing of a villager's own that wore out or was buried with it (step 3.1, ./gear.ts). */
   worn: number;
+  /** Every unit put down on the plot of a building (step 3.3, ./building.ts): a part of it now. */
+  built: number;
 }
 
 /**
@@ -132,6 +134,7 @@ export function createItems(): Items {
     crafted: 0,
     used: 0,
     worn: 0,
+    built: 0,
   };
 }
 

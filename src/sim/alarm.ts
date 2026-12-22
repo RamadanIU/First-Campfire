@@ -19,7 +19,7 @@
  * a deadly blow may leave one alive.
  *
  * Safety (`villager.safety`, 0…100) is a feeling, not a scale that empties by the clock: it follows what
- * is about — the fire and people calm, the dark, beasts and a wound frighten. Fear spoils the mood
+ * is about — the fire and people calm, so does a roof over one asleep (step 3.3); the dark, beasts and a wound frighten. Fear spoils the mood
  * (./mood.ts).
  */
 import { DATA } from '../data/index.ts';
@@ -236,7 +236,8 @@ function sound(world: World, beasts: readonly { beast: Animal; pack: Pack }[]): 
   // Children first: those who see to them go where they run.
   const people = [...world.villagers.list].sort((a, b) => b.born - a.born || a.id - b.id);
   for (const villager of people) {
-    if (isCarried(villager)) continue;
+    // Under a roof (step 3.3) one is safe and sleeps on.
+    if (isCarried(villager) || villager.inside !== null) continue;
     let near = beasts[0]!;
     let far = Number.POSITIVE_INFINITY;
     for (const one of beasts) {
@@ -374,6 +375,7 @@ export function safetyAt(world: World, villager: Villager, beasts: readonly Anim
   let felt = safety.calm;
   const near = DATA.balance.fire.heatRadius;
   if (isBurning(world) && apart(villager, world.camp) <= near) felt += safety.fire;
+  else if (villager.inside !== null) felt += safety.roof;
   else if (calendarAt(world.tick).phase === 'night' && !isLit(world, villager.x, villager.y)) {
     felt -= safety.dark;
   }
@@ -387,7 +389,8 @@ export function safetyAt(world: World, villager: Villager, beasts: readonly Anim
   if (villager.wound) felt -= safety.wound;
   const notice = noticeOf(villager);
   let least = notice;
-  for (const beast of beasts) least = Math.min(least, apart(villager, tileOf(beast)));
+  if (villager.inside === null)
+    for (const beast of beasts) least = Math.min(least, apart(villager, tileOf(beast)));
   if (least < notice) felt -= safety.beast * (1 - (0.5 * least) / notice);
   return Math.max(0, Math.min(FULL, felt));
 }

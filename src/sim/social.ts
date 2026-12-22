@@ -166,6 +166,8 @@ const WORK: ReadonlySet<Activity> = new Set([
   'store',
   'supply',
   'craft',
+  'timber',
+  'build',
 ]);
 
 /** Is the villager sitting at the fire (also talking seated)? */

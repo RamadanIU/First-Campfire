@@ -1,0 +1,40 @@
+[
+  {
+    "id": "lean_to",
+    "name": "Навес",
+    "hint": "крыша на двух столбах, открытая к людям: первый кров на скорую руку",
+    "sprite": "shed",
+    "rung": 1,
+    "ability": "building",
+    "size": { "width": 3, "depth": 2 },
+    "beds": 2,
+    "open": true,
+    "bed": 1,
+    "warm": 10,
+    "stages": [
+      { "id": "marking", "work": 20, "needs": null },
+      { "id": "clearing", "work": 30, "needs": null },
+      { "id": "frame", "work": 50, "needs": { "resource": "poles", "count": 6 } },
+      { "id": "covering", "work": 60, "needs": { "resource": "boughs", "count": 8 } }
+    ]
+  },
+  {
+    "id": "hut",
+    "name": "Шалаш",
+    "hint": "жерди конусом, на них густые ветви: сухо и теплее, чем под небом",
+    "sprite": "hut",
+    "rung": 2,
+    "ability": "building",
+    "size": { "width": 3, "depth": 2 },
+    "beds": 4,
+    "open": false,
+    "bed": 1,
+    "warm": 16,
+    "stages": [
+      { "id": "marking", "work": 40, "needs": null },
+      { "id": "clearing", "work": 60, "needs": null },
+      { "id": "frame", "work": 140, "needs": { "resource": "poles", "count": 12 } },
+      { "id": "covering", "work": 160, "needs": { "resource": "boughs", "count": 20 } }
+    ]
+  }
+]

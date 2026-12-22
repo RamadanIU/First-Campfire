@@ -18,6 +18,8 @@ import { DATA } from '../data/index.ts';
 import { indexOfEvent, type WorldEvent } from '../sim/events.ts';
 import type { World } from '../sim/world.ts';
 import {
+  buildingBegunText,
+  buildingFinishedText,
   burialText,
   type FeedWho,
   feedText,
@@ -169,6 +171,21 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
             ),
           )
         : null;
+    // Step 3.3: a building is begun and finished.
+    case 'building_begun': {
+      const who = people.get(event.villager);
+      const sex = who?.sex ?? 'male';
+      return placed(event, event.villager, buildingBegunText(who, sex, event.def));
+    }
+    case 'building_finished':
+      return placed(
+        event,
+        0,
+        buildingFinishedText(
+          event.def,
+          event.builders.map((id) => people.get(id)),
+        ),
+      );
     // Step 3.7: the last animal of a species is gone, or strays came again.
     case 'animals_came':
       return placed(event, 0, DATA.animals.get(event.species).came);

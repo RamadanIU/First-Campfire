@@ -14,7 +14,9 @@
       { "on": "stoke", "factor": 1.2 },
       { "on": "kindle", "factor": 1.2 },
       { "on": "craft", "factor": 1.2 },
-      { "on": "supply", "factor": 1.2 }
+      { "on": "supply", "factor": 1.2 },
+      { "on": "timber", "factor": 1.2 },
+      { "on": "build", "factor": 1.2 }
     ],
     "harmony": 0,
     "hint": "чаще берётся за работу",
@@ -35,7 +37,9 @@
       { "on": "stoke", "factor": 0.85 },
       { "on": "kindle", "factor": 0.85 },
       { "on": "craft", "factor": 0.7 },
-      { "on": "supply", "factor": 0.7 }
+      { "on": "supply", "factor": 0.7 },
+      { "on": "timber", "factor": 0.7 },
+      { "on": "build", "factor": 0.7 }
     ],
     "harmony": 0,
     "hint": "за работу берётся реже — разве что дров совсем нет",

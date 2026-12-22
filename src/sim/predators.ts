@@ -477,12 +477,15 @@ function plan(world: World, pack: Pack, species: AnimalSpecies, lead: Animal): v
   );
 }
 
-/** The nearest person a beast could reach, not in arms; `only` — this one alone. */
+/**
+ * The nearest person a beast could reach, not in arms, not under a roof (step 3.3: a beast does not go in
+ * where people sleep); `only` — this one alone.
+ */
 function victimFor(world: World, from: Tile, only: number, reach: number): Villager | null {
   let best: Villager | null = null;
   let least = reach;
   for (const person of world.villagers.list) {
-    if (isCarried(person) || (only !== 0 && person.id !== only)) continue;
+    if (isCarried(person) || person.inside !== null || (only !== 0 && person.id !== only)) continue;
     if (isLit(world, person.toX, person.toY)) continue;
     const far = apart(from, { x: person.toX, y: person.toY });
     if (far >= least) continue;

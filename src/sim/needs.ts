@@ -132,11 +132,11 @@ export function urgency(value: number): number {
 
 /**
  * How much sleep comes back in a tick of sleep: a bed fills the scale in `sleeping.fillDays`,
- * the bare ground `sleeping.groundFactor` times slower (GDD §4.2: ×0.5). Beds — later.
+ * the bare ground `sleeping.groundFactor` times slower (GDD §4.2: ×0.5); under a roof — `bed` of
+ * data/buildings.json (step 3.3).
  */
-export function sleepPerTick(): number {
-  const { fillDays, groundFactor } = DATA.balance.sleeping;
-  return (FULL / (fillDays * TIME.ticksPerDay)) * groundFactor;
+export function sleepPerTick(bed: number = DATA.balance.sleeping.groundFactor): number {
+  return (FULL / (DATA.balance.sleeping.fillDays * TIME.ticksPerDay)) * bed;
 }
 
 /** What one tick of life did to a villager's scales. */

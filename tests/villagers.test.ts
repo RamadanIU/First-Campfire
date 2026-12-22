@@ -6,6 +6,7 @@
  *   - one seed — one history, with walks, orders and a save in the middle of a step.
  */
 import { describe, expect, it } from 'vitest';
+import { bedTiles, findBuilding } from '../src/sim/building.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { isWater } from '../src/sim/map.ts';
 import { canStep, tileSpeed } from '../src/sim/path.ts';
@@ -38,6 +39,14 @@ function problems(world: World): string[] {
   const list = world.villagers.list;
   for (const v of list) {
     const name = `житель ${v.id} на тике ${world.tick}`;
+    if (v.inside !== null) {
+      // Asleep under a roof (step 3.3): on the plot of its shelter, and only there.
+      const home = findBuilding(world, v.inside);
+      const isBed = home && bedTiles(home).some(({ x, y }) => x === v.x && y === v.y);
+      if (v.action.kind !== 'sleep' || !isBed)
+        found.push(`${name}: не спит под крышей на своём месте`);
+      continue;
+    }
     if (tileSpeed(map, objects, v.x, v.y) === 0) found.push(`${name}: стоит в (${v.x}, ${v.y})`);
     if (tileSpeed(map, objects, v.toX, v.toY) === 0)
       found.push(`${name}: шагает в (${v.toX}, ${v.toY})`);

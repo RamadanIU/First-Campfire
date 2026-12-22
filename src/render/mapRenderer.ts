@@ -49,6 +49,7 @@ import type { TerrainArt } from '../art/terrain.ts';
 import { COVER_REACH, troddenGround } from '../art/trails.ts';
 import { DATA } from '../data/index.ts';
 import { isPredator } from '../sim/animals.ts';
+import { PLOT } from '../sim/building.ts';
 import { findDeceased } from '../sim/burial.ts';
 import { calendarAt, TIME } from '../sim/calendar.ts';
 import { chunkGrid, chunkRect, coverVersion, groundAt } from '../sim/map.ts';
@@ -57,6 +58,14 @@ import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
 import { type AnimalPose, animalPoses } from './animals.ts';
 import { drawEyes, remainsPose } from './beasts.ts';
+import {
+  buildingPoses,
+  type FramesOf,
+  fallingTrees,
+  hidesSleeper,
+  roofBubbles,
+  type StandingPose,
+} from './buildings.ts';
 import type { Overlay } from './gear.ts';
 import { type ItemPose, itemPoses, LOAD, type LoadLook, loadLook } from './items.ts';
 import { drawLeaves, fallingLeaves, SHEDDING } from './leaves.ts';
@@ -308,6 +317,14 @@ export function createMapRenderer(
       .sort((a, b) => a.depth - b.depth || a.x - b.x || a.id - b.id);
   };
 
+  /** Those seen: one asleep in a closed hut is not (step 3.3, ./buildings.ts). */
+  const seenAt = (alpha: number) => {
+    const hidden = new Set(
+      world.villagers.list.filter((villager) => hidesSleeper(world, villager)).map(({ id }) => id),
+    );
+    return posesAt(alpha).filter(({ id }) => !hidden.has(id));
+  };
+
   /** The body a bearer carries overhead to the burial ground (step 2.8), as a load. */
   const bearingLook = (villager: Villager): LoadLook | null => {
     const dead = villager.bearing === null ? undefined : findDeceased(world, villager.bearing);
@@ -375,6 +392,9 @@ export function createMapRenderer(
     }
   }
 
+  const framesOf: FramesOf = (sprite, animation) =>
+    sheet.entry(sprite).animations.get(animation)?.frames.length ?? 1;
+
   let shown: Shown[] = [];
   /** What the sorted list was built from: rebuild when objects appear or disappear. */
   let builtFor = '';
@@ -382,7 +402,10 @@ export function createMapRenderer(
 
   function rebuild(): void {
     // Flowers trodden down on a trail (step 3.6) are not there to be seen.
-    const objects = world.objects.list.filter((object) => object.state !== TRODDEN);
+    // The tiles a building takes (step 3.3) are drawn as the building (./buildings.ts).
+    const objects = world.objects.list.filter(
+      (object) => object.state !== TRODDEN && object.def !== PLOT,
+    );
     const placements = objects.map(placementOf);
     shown = drawOrder(placements).map((index) => {
       const placement = placements[index]!;
@@ -427,8 +450,13 @@ export function createMapRenderer(
     },
     drawSigns(ctx, timeMs, view, tickAlpha = 1, signs = { zoom: 2, bubbles: true }) {
       if (!signs.bubbles) return;
+      for (const roof of roofBubbles(world, (sprite) => sheet.entry(sprite).anchor.y)) {
+        sheet.draw(ctx, SLEEP_BUBBLE.sprite, roof.x - view.x, roof.y - view.y, {
+          timeMs: timeMs + roof.phase,
+        });
+      }
       const byId = new Map(world.villagers.list.map((villager) => [villager.id, villager]));
-      for (const person of posesAt(tickAlpha)) {
+      for (const person of seenAt(tickAlpha)) {
         const villager = byId.get(person.id);
         if (!villager) continue;
         const thought = bubbleOf(villager, world.tick, person.asleep, signs.zoom);
@@ -456,20 +484,29 @@ export function createMapRenderer(
       if (builtFor !== builtOf()) rebuild();
       followCover();
       ctx.imageSmoothingEnabled = false;
-      const people = posesAt(tickAlpha);
+      const people = seenAt(tickAlpha);
       const things = itemsNear(view);
       const season = seasonOf(world);
       // Animals move by the time of the simulation: the same moment the villagers are shown at.
       const now = world.tick - 1 + tickAlpha;
       const wild = animalPoses(world.animals.list, map, now, season, view);
-      patchShadows([...things.filter((thing) => thing.shadow), ...people, ...wild.figures]);
+      const felled = fallingTrees(world, now);
+      const standing = [...buildingPoses(world, season, framesOf), ...felled.values()];
+      patchShadows([
+        ...standing.filter((pose) => pose.shadow),
+        ...things.filter((thing) => thing.shadow),
+        ...people,
+        ...wild.figures,
+      ]);
       // Villagers and items, by depth: a villager in front of an item on its own tile.
       type Figure =
         | { person: VillagerPose; depth: number; x: number }
         | { thing: ItemPose; depth: number; x: number }
         | { animal: AnimalPose; depth: number; x: number }
+        | { standing: StandingPose; depth: number; x: number }
         | { remains: ReturnType<typeof remainsPose>; depth: number; x: number };
       const figures: Figure[] = [
+        ...standing.map((pose) => ({ standing: pose, depth: pose.depth, x: pose.x })),
         ...people.map((person) => ({ person, depth: person.depth, x: person.x })),
         ...things.map((thing) => ({ thing, depth: thing.depth, x: thing.x })),
         ...wild.figures.map((animal) => ({ animal, depth: animal.depth, x: animal.x })),
@@ -546,9 +583,17 @@ export function createMapRenderer(
           ...(animal.frame === null ? { timeMs: timeMs + animal.phase } : { frame: animal.frame }),
         });
       };
+      const drawStanding = ({ sprite, animation, frame, x, y }: StandingPose) => {
+        const entry = sheet.entry(sprite);
+        if (x - entry.anchor.x >= right || y - entry.anchor.y >= bottom) return;
+        if (x - entry.anchor.x + entry.width <= view.x) return;
+        if (y - entry.anchor.y + entry.height <= view.y) return;
+        sheet.draw(ctx, sprite, x - view.x, y - view.y, { animation, frame, swap });
+      };
       const drawFigure = (figure: Figure) => {
         if ('person' in figure) drawPerson(figure.person);
         else if ('animal' in figure) drawAnimal(figure.animal);
+        else if ('standing' in figure) drawStanding(figure.standing);
         else if ('remains' in figure) {
           const { remains } = figure;
           sheet.draw(ctx, remains.sprite, remains.x - view.x, remains.y - view.y, {
@@ -576,6 +621,8 @@ export function createMapRenderer(
         }
         const { placement, object } = item;
         const def = defOf(object);
+        // Being cut down (step 3.3): drawn among the figures, shaking and falling.
+        if (felled.has(object.id)) continue;
         // Flowers do not bloom in winter (step 1.10): the tile is snow.
         if (season === 'winter' && def.id === 'flowers') continue;
         const entry = sheet.entry(placement.sprite);

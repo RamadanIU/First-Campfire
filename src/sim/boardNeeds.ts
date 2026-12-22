@@ -6,6 +6,8 @@
 import { DATA } from '../data/index.ts';
 import type { Blocked, Job, NeedWork, Spot, Tally } from './board.ts';
 import { booked } from './board.ts';
+import { isBuildingMaterial } from './building.ts';
+import { shelterWork } from './buildingWork.ts';
 import { calendarAt, PHASE_START, TIME } from './calendar.ts';
 import { chooseCraft, isCrafter, isWanted, lacksOf, quarriesOf, readyThings } from './craft.ts';
 import { canDoErrands, handsOf, isChild, mouthsOf } from './family.ts';
@@ -192,6 +194,13 @@ function fireFirst(world: World): Blocked | null {
     : null;
 }
 
+/** A roof is for when there is wood to spare (step 3.3): the pile full, or nothing left to bring to it. */
+function woodFirst(world: World): Blocked | null {
+  const { near } = countWood(world);
+  const short = near.blocked === null && near.have + near.coming < near.want;
+  return fireFirst(world) ?? (short ? 'wood_first' : null);
+}
+
 function placeCraft(world: World, villager: Villager, job: Job, maxCost: number): Spot | null {
   const work = job.craft!;
   const found = craftPlace(world, villager, job, Math.min(maxCost, coldReach(world, villager)));
@@ -289,6 +298,8 @@ function countScattered(world: World): Tally {
   for (const item of world.items.list) {
     const { place, resource } = item;
     if (place !== 'ground' || resource === WOOD || !isNear(world, item)) continue;
+    // Poles and boughs (step 3.3) wait for the next building.
+    if (isBuildingMaterial(resource)) continue;
     if (!room.has(resource)) room.set(resource, pileHasRoom(world, resource));
     if (room.get(resource)) loose += 1;
   }
@@ -394,10 +405,13 @@ export const NEED_WORK: Readonly<Record<string, NeedWork>> = {
         : { activity: 'haul', count: 1, resource: null, own: false, craft: null },
     place(world, villager, _job, maxCost) {
       const found = searchLoose(world, villager, {
-        only: (item) => item.resource !== WOOD && isNear(world, item),
+        only: (item) =>
+          item.resource !== WOOD && !isBuildingMaterial(item.resource) && isNear(world, item),
         maxCost: Math.min(maxCost, errandReach(world, villager), coldReach(world, villager)),
       });
       return found && { found, purpose: 'fetch', context: byEvening(world, found) };
     },
   },
+  // A roof over the head (step 3.3): ./buildingWork.ts.
+  shelter: shelterWork(woodFirst),
 };

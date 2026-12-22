@@ -11,6 +11,7 @@ import { agingSystem } from './aging.ts';
 import { alarmSystem } from './alarm.ts';
 import { type Animals, animalsSystem, createAnimals, settleAnimals } from './animals.ts';
 import { type Board, boardSystem, createBoard } from './board.ts';
+import { type Buildings, buildingSystem, createBuildings } from './building.ts';
 import { burialSystem, createDead, type Dead } from './burial.ts';
 import { type Crafts, createCrafts } from './craft.ts';
 import { createJournal, type EventJournal, emit, journalSystem } from './events.ts';
@@ -92,6 +93,8 @@ export interface World {
   fire: Fire;
   /** Crafts (step 3.1, ./craft.ts): what the settlement can do and has made. */
   crafts: Crafts;
+  /** What people build and have built (./building.ts, step 3.3): huts and their plots. */
+  buildings: Buildings;
   /** The board of needs (./board.ts, step 3.2): what the settlement lacks, how loudly it is asked for. */
   board: Board;
   /** The weather now (./weather.ts, step 1.10); the temperature follows from it and the calendar. */
@@ -143,6 +146,7 @@ export const SYSTEMS: readonly System[] = [
   firefliesSystem,
   lifeSystem,
   agingSystem,
+  buildingSystem,
   boardSystem,
   villagersSystem,
   burialSystem,
@@ -189,6 +193,7 @@ export function createWorld(seed: number, options: WorldOptions = {}): World {
     items: createItems(),
     fire: createFire(),
     crafts: createCrafts(),
+    buildings: createBuildings(),
     board: createBoard(),
     weather: createWeather(rng.weather),
     relations: [],

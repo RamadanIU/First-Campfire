@@ -1501,6 +1501,122 @@ export const CRAFT_FRAME_MS = {
   weave: [240, 200, 240, 200],
 } as const;
 
+/** Frames of building (step 3.3): how long each lasts, ms — the axe and the boughs in step with them. */
+export const BUILD_FRAME_MS = {
+  chop: [340, 90, 200, 170],
+  build: [300, 240, 300, 240],
+} as const;
+
+/** Where the busy hand is in each frame of the poses of building, px of the figure (step 3.3). */
+export const BUILD_HANDS = {
+  chop: {
+    e: [
+      [10, 4],
+      [14, 9],
+      [14, 14],
+      [13, 12],
+    ],
+    s: [
+      [1, 4],
+      [1, 8],
+      [5, 15],
+      [4, 13],
+    ],
+  },
+  build: {
+    e: [
+      [13, 5],
+      [14, 8],
+      [13, 11],
+      [14, 8],
+    ],
+    s: [
+      [2, 4],
+      [1, 8],
+      [2, 11],
+      [1, 8],
+    ],
+  },
+} as const satisfies Record<string, Record<string, readonly (readonly [number, number])[]>>;
+
+/**
+ * Building (step 3.3), grown-ups and teens: `chop` — the axe goes up by the ear and down on the
+ * trunk the other hand holds; `build` — both hands at the wall by turns: up to lash a pole or lay a
+ * bough, down for the next one. What is in the hands is drawn over the figure (src/render/gear.ts).
+ */
+function buildAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string, AnimationDef> {
+  const drop = geo.shoulderY - 12;
+  const sy = geo.shoulderY;
+  const lx = geo.armLeftX + 1;
+  const rx = geo.armRightX + 2;
+  const stand = { lower: 0, legs: geo.legs, legsY: geo.legsY } as const;
+  const side = { lower: 0, legs: 'stand' } as const;
+  /** The elbow of a hand: between it and the shoulder, a pixel out. */
+  const reach = (from: readonly [number, number], hand: readonly [number, number]): Joint[] =>
+    js(
+      from,
+      [Math.round((from[0] + hand[0]) / 2) + 1, Math.round((from[1] + hand[1]) / 2) + 1],
+      hand,
+    );
+  const bend = (hand: readonly [number, number], dir: -1 | 1): Joint[] => {
+    const from = [dir < 0 ? lx : rx, sy] as const;
+    const elbow = dir < 0 ? Math.min(from[0], hand[0]) : Math.max(from[0], hand[0]);
+    return js(from, [Math.min(15, Math.max(0, elbow)), Math.round((sy + hand[1]) / 2)], hand);
+  };
+  const low = ([x, y]: readonly [number, number]) => [x, Math.min(21, y + drop)] as const;
+  const four = (
+    name: 'chop' | 'build',
+    sideFrames: readonly SideLayer[][],
+    pose: (i: number, on: Arm['on']) => ActionFront,
+  ): Record<string, AnimationDef> => {
+    const frameMs = [...BUILD_FRAME_MS[name]];
+    const facing = (back: boolean) =>
+      [0, 1, 2, 3].map((i) => actionFront(parts, geo, back, pose(i, back ? 'under' : 'top')));
+    return {
+      [`${name}_e`]: { frames: sideFrames.map(facingRight), frameMs },
+      [`${name}_w`]: { frames: sideFrames.map((layers) => facingLeft(parts, layers)), frameMs },
+      [`${name}_s`]: { frames: facing(false), frameMs },
+      [`${name}_n`]: { frames: facing(true), frameMs },
+    };
+  };
+  const nods = [0, 0, 1, 0];
+  const chopSide = BUILD_HANDS.chop.e.map((hand, i) =>
+    actionSide(parts, geo, {
+      ...side,
+      lean: i === 2 ? 1 : 0,
+      nod: nods[i]!,
+      near: reach([8, sy], low(hand)),
+      far: js([7, sy], [10, sy + 2], [14, sy + 1]),
+      nearOnTop: true,
+    }),
+  );
+  const buildSide = BUILD_HANDS.build.e.map((hand, i) =>
+    actionSide(parts, geo, {
+      ...side,
+      lean: 0,
+      near: reach([8, sy], low(hand)),
+      far: reach([7, sy], low(BUILD_HANDS.build.e[(i + 2) % 4]!)),
+      nearOnTop: true,
+    }),
+  );
+  const mirrored = ([x, y]: readonly [number, number]) => [15 - x, y] as const;
+  return {
+    ...four('chop', chopSide, (i, on) => ({
+      ...stand,
+      nod: nods[i]!,
+      arms: [{ joints: bend(low(BUILD_HANDS.chop.s[i]!), -1), side: -1, on }],
+      hang: 'right',
+    })),
+    ...four('build', buildSide, (i, on) => ({
+      ...stand,
+      arms: [
+        { joints: bend(low(BUILD_HANDS.build.s[i]!), -1), side: -1, on },
+        { joints: bend(low(mirrored(BUILD_HANDS.build.s[(i + 2) % 4]!)), 1), side: 1, on },
+      ],
+    })),
+  };
+}
+
 /**
  * Making things squatting at the workshop (step 3.1), grown-ups only: `knap` — the near hand lifts
  * the hammerstone and strikes the stone held at the knee; `weave` — both hands work by turns over
@@ -1742,6 +1858,7 @@ export function personAnimations(
     carry_w: { frames: left(carryE), frameMs: WALK_FRAME_MS },
     ...actionAnimations(parts, geo),
     ...(scale === 'adult' ? craftAnimations(parts, geo) : {}),
+    ...(scale === 'child' ? {} : buildAnimations(parts, geo)),
   };
 
   if (scale === 'child') {

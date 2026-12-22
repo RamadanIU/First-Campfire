@@ -120,9 +120,9 @@ describe('старость, смерть, погребение, траур (ша
   }, 120_000);
 
   it('тело не теряется: бросивший ношу кладёт тело на свой тайл, его поднимают снова', () => {
-    // World 2: the plot is far enough for the bearer to be called off on the way (step 3.9: in world 8
-    // it is there within the 40 ticks now).
-    const world = createWorld(2);
+    // World 3: the plot is far enough for the bearer to be called off on the way (in worlds 8 — step
+    // 3.9 — and 2 — step 3.3 — it is there within the 40 ticks).
+    const world = createWorld(3);
     runTicks(world, 20 * TICKS_PER_YEAR);
     const victim = victimOf(world)!;
     killVillager(world, victim, 'cold', { kind: 'rule', rule: 'age' });

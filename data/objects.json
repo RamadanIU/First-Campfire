@@ -51,5 +51,6 @@
   },
   { "id": "grave", "name": "Могила", "sprite": "grave", "walkable": true, "states": ["fresh", "old"], "place": null, "weight": 0, "harvest": null, "litter": null },
   { "id": "campfire", "name": "Костёр", "sprite": "campfire", "walkable": false, "states": ["out", "burning"], "place": null, "weight": 0, "harvest": null, "litter": null },
-  { "id": "workshop", "name": "Мастерская на земле", "sprite": "workshop", "walkable": true, "states": ["idle"], "place": null, "weight": 0, "harvest": null, "litter": null }
+  { "id": "workshop", "name": "Мастерская на земле", "sprite": "workshop", "walkable": true, "states": ["idle"], "place": null, "weight": 0, "harvest": null, "litter": null },
+  { "id": "plot", "name": "Постройка", "sprite": "hut", "walkable": false, "states": ["idle"], "place": null, "weight": 0, "harvest": null, "litter": null }
 ]

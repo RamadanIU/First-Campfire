@@ -75,6 +75,7 @@ const INTENT: Readonly<Partial<Record<Activity, Thought>>> = {
   haul: 'carry',
   store: 'carry',
   supply: 'carry',
+  timber: 'carry',
   kindle: 'fire',
   stoke: 'fire',
   scout: 'lost',

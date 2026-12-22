@@ -54,6 +54,8 @@ describe('таблицы данных целиком', () => {
         DATA.looks.records.filter((variant) => variant.ramp !== null).length +
         // Every species of animals: a male, a female, a young one (step 3.7).
         3 * DATA.animals.records.length +
+        // Every building (step 3.3).
+        DATA.buildings.records.length +
         // Every need of the settlement: its picture in the window (step 3.2).
         DATA.board.records.length,
     );
@@ -126,10 +128,10 @@ describe('таблицы данных целиком', () => {
     expect(TERRAIN_LOOKS.filter((look) => !looks.has(look.id)).map((l) => l.id)).toEqual([]);
   });
 
-  it('все ресурсы эпохи 0 из GDD §5.2: 10 видов еды, 12 материалов, 11 изделий', () => {
+  it('все ресурсы эпохи 0 из GDD §5.2: 10 видов еды, 12 материалов (и 2 стройматериала шага 3.3), 11 изделий', () => {
     const epoch0 = DATA.resources.records.filter((r) => r.era === 0);
     const count = (category: string) => epoch0.filter((r) => r.category === category).length;
-    expect([count('food'), count('material'), count('product')]).toEqual([10, 12, 11]);
+    expect([count('food'), count('material'), count('product')]).toEqual([10, 14, 11]);
     // Numbers given by GDD §13.2: berries 3 days, meat and fish 2, roots one season (3 days).
     expect(DATA.resources.get('berries').spoilDays).toBe(3);
     expect(DATA.resources.get('meat').spoilDays).toBe(2);
@@ -177,7 +179,8 @@ describe('сцена data показывает таблицы как есть', 
     const groups = resourceGroups(DATA);
     expect(groups.map((g) => [g.title, g.rows.length])).toEqual([
       ['Еда', 10],
-      ['Материалы', 12],
+      // Step 3.3: poles and boughs besides the 12 of the GDD (ADR-049).
+      ['Материалы', 14],
       ['Изделия', 11],
     ]);
     expect(groups[0]!.rows[0]).toEqual({
@@ -267,6 +270,7 @@ describe('сцена data показывает таблицы как есть', 
       'Запас еды на стоянке (шаг 1.11b): что, сколько, как быстро собирают',
       'Доска нужд поселения (GDD §2.3, шаг 3.2): сколько запасать и кто берётся за дело',
       'Мастерская на земле и вещи жителей (шаг 3.1, GDD §7.4)',
+      'Стройка и ночлег под крышей (шаг 3.3, GDD §6.3)',
       'Костёр: дрова, огонь, вечер у огня (GDD §7.4, §13.3, шаг 1.9)',
       'Общение и отношения (GDD §4.7, шаг 2.2): отношения знакомых −100…+100, разговор, совместное время',
       'Досуг (GDD §4.2, шаг 2.2): посиделки у огня, прогулки',

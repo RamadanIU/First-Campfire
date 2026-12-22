@@ -44,8 +44,8 @@ import { skillFor, skillOf } from './skills.ts';
 import type { Villager, WalkPurpose } from './villagers.ts';
 import type { System, World } from './world.ts';
 
-/** Why nothing can be done about a need now: out of season, no dry wood lies about, wood goes first, no fire. */
-export const BLOCKED = ['season', 'no_wood', 'wood_first', 'no_fire'] as const;
+/** Why nothing can be done about a need now: out of season, no dry wood lies about, wood goes first, no fire, no place to build. */
+export const BLOCKED = ['season', 'no_wood', 'wood_first', 'no_fire', 'no_place'] as const;
 export type Blocked = (typeof BLOCKED)[number];
 
 /** How a need stands (in the units of the need: branches, handfuls, things). */

@@ -58,6 +58,7 @@
 import { DATA } from '../data/index.ts';
 import { WORK_ACTIVITIES } from '../data/tables.ts';
 import { askBoard, type Task, type Work } from './board.ts';
+import { isBuildingMaterial } from './building.ts';
 import {
   anyUnburied,
   canBury,
@@ -410,6 +411,8 @@ export function canUse(world: World, source: Source, x: number, y: number): bool
   if (source.kind === 'villager') return true;
   // Crafts (step 3.1): checked when they begin (./craft.ts).
   if (source.kind === 'quarry' || source.kind === 'bench' || source.kind === 'ready') return true;
+  // Building (step 3.3): checked when it begins (./building.ts), the bed — at the door.
+  if (source.kind === 'site' || source.kind === 'door') return true;
   if (Math.abs(source.x - x) + Math.abs(source.y - y) !== 1) return false;
   if (source.kind === 'fire') return world.camp.x === source.x && world.camp.y === source.y;
   if (source.kind === 'water') return isWater(world.map, source.x, source.y);
@@ -474,7 +477,8 @@ export function searchLoose(
     if (only && !only(item)) continue;
     let fits = room.get(item.resource);
     if (fits === undefined) {
-      fits = pileHasRoom(world, item.resource);
+      // Building materials (step 3.3) go to a plot, not to the pile.
+      fits = isBuildingMaterial(item.resource) || pileHasRoom(world, item.resource);
       room.set(item.resource, fits);
     }
     if (!fits) continue;
@@ -813,6 +817,8 @@ export type Activity =
   | 'supply'
   | 'craft'
   | 'equip'
+  | 'timber'
+  | 'build'
   | 'come'
   | 'order'
   | 'hide'
@@ -890,6 +896,9 @@ export type PlanStep =
   | 'collect'
   | 'craft'
   | 'equip'
+  | 'to_site'
+  | 'unload'
+  | 'build'
   | 'cower'
   | 'guard';
 
@@ -1108,6 +1117,21 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
     utility: byBoard,
     hold: 'firm',
     steps: ['go', 'equip'],
+  },
+  /** Building (step 3.3, ./building.ts): poles and boughs to the plot, work on it. */
+  timber: {
+    id: 'timber',
+    need: null,
+    utility: byBoard,
+    hold: 'firm',
+    steps: ['go', 'collect', 'to_site', 'unload'],
+  },
+  build: {
+    id: 'build',
+    need: null,
+    utility: byBoard,
+    hold: 'firm',
+    steps: ['go', 'build'],
   },
   /** A wanderer comes up to the camp it saw from afar (step 2.9, ./wanderers.ts): given, not chosen. */
   come: {
