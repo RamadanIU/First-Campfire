@@ -24,6 +24,9 @@
  *     shadows in the live layer (only those near the view: up to a hundred stacks lie about the
  *     map). A villager's load is drawn over its head, right after the villager.
  *
+ *   - Animals (step 3.7, ./animals.ts): among the objects by depth like the villagers, their shadows in the
+ *     live layer; fish and circles on the water — right on the ground, under every shadow.
+ *
  * Seasons (step 1.10, src/art/seasons.ts): the ground of each season is its own set of chunk layers,
  * made when the season is first shown (the two last seasons are kept); objects are drawn with the
  * season's recolouring — autumn leaves (and leaves falling from the crowns, ./leaves.ts), snow on
@@ -46,6 +49,7 @@ import { chunkGrid, chunkRect, groundAt } from '../sim/map.ts';
 import { defOf, type MapObject } from '../sim/objects.ts';
 import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
+import { type AnimalPose, animalPoses } from './animals.ts';
 import type { Overlay } from './gear.ts';
 import { type ItemPose, itemPoses, LOAD, type LoadLook, loadLook } from './items.ts';
 import { drawLeaves, fallingLeaves, SHEDDING } from './leaves.ts';
@@ -395,24 +399,36 @@ export function createMapRenderer(
       ctx.imageSmoothingEnabled = false;
       const people = posesAt(tickAlpha);
       const things = itemsNear(view);
-      patchShadows([...things.filter((thing) => thing.shadow), ...people]);
+      const season = seasonOf(world);
+      // Animals move by the time of the simulation: the same moment the villagers are shown at.
+      const now = world.tick - 1 + tickAlpha;
+      const wild = animalPoses(world.animals.list, map, now, season, view);
+      patchShadows([...things.filter((thing) => thing.shadow), ...people, ...wild.figures]);
       // Villagers and items, by depth: a villager in front of an item on its own tile.
       type Figure =
         | { person: VillagerPose; depth: number; x: number }
-        | { thing: ItemPose; depth: number; x: number };
+        | { thing: ItemPose; depth: number; x: number }
+        | { animal: AnimalPose; depth: number; x: number };
       const figures: Figure[] = [
         ...people.map((person) => ({ person, depth: person.depth, x: person.x })),
         ...things.map((thing) => ({ thing, depth: thing.depth, x: thing.x })),
+        ...wild.figures.map((animal) => ({ animal, depth: animal.depth, x: animal.x })),
       ].sort((a, b) => a.depth - b.depth || a.x - b.x);
       const right = view.x + view.width;
       const bottom = view.y + view.height;
 
-      const season = seasonOf(world);
       const swap = objectSwap(season);
       for (const chunk of chunks) {
         if (chunk.x >= right || chunk.y >= bottom) continue;
         if (chunk.x + chunkPx <= view.x || chunk.y + chunkPx <= view.y) continue;
         ctx.drawImage(layerOf(chunk, season).canvasAt(timeMs), chunk.x - view.x, chunk.y - view.y);
+      }
+
+      for (const mark of wild.marks) {
+        sheet.draw(ctx, mark.sprite, mark.x - view.x, mark.y - view.y, {
+          animation: mark.animation,
+          ...(mark.frame === null ? { timeMs: timeMs + mark.phase } : { frame: mark.frame }),
+        });
       }
 
       const alpha = ctx.globalAlpha;
@@ -458,8 +474,16 @@ export function createMapRenderer(
           ...(thing.animation === undefined ? {} : { animation: thing.animation }),
         });
       };
+      const drawAnimal = (animal: AnimalPose) => {
+        sheet.draw(ctx, animal.sprite, animal.x - view.x, animal.y - animal.lift - view.y, {
+          animation: animal.animation,
+          ...(animal.swap ? { swap: animal.swap } : {}),
+          ...(animal.frame === null ? { timeMs: timeMs + animal.phase } : { frame: animal.frame }),
+        });
+      };
       const drawFigure = (figure: Figure) => {
         if ('person' in figure) drawPerson(figure.person);
+        else if ('animal' in figure) drawAnimal(figure.animal);
         else drawThing(figure.thing);
       };
 

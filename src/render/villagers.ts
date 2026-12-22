@@ -60,7 +60,7 @@ export const HAIR_BASE = 'hair_brown';
 /** Where on its tile a villager's feet are: as an object's anchor (./mapRenderer.ts). */
 export const FEET = { x: TILE_SIZE / 2, y: TILE_SIZE - 3 } as const;
 /** Depth in front of the low decorations of the villager's own tile (shifted ≤ 2 px down). */
-const DEPTH_AHEAD = 2.5;
+export const DEPTH_AHEAD = 2.5;
 
 /**
  * Sprites of a villager: standing and walking, or asleep on the ground (step 1.5); a woman with

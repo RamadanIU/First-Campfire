@@ -23,5 +23,7 @@
   { "id": "skill", "level": "daily", "milestone": false, "text": "{name} стал{|а} {level} {skill}" },
   { "id": "skill_master", "level": "notable", "milestone": false, "text": "{name} стал{|а} {level} {skill}" },
   { "id": "first_item", "level": "notable", "milestone": false, "text": "{name} {сделал|сделала} {item} в роду" },
-  { "id": "population", "level": "notable", "milestone": false, "text": "В роду уже {count}" }
+  { "id": "population", "level": "notable", "milestone": false, "text": "В роду уже {count}" },
+  { "id": "animals_came", "level": "notable", "milestone": false, "text": "{animals}" },
+  { "id": "animals_gone", "level": "notable", "milestone": false, "text": "{animals}" }
 ]

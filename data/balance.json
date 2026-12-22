@@ -356,6 +356,20 @@
     "frailFeature": "weak_lungs",
     "frailFactor": 1
   },
+  "animals": {
+    "startPercent": 75,
+    "watchTicks": 5,
+    "alertTicks": 28,
+    "calmTicks": 60,
+    "campPerPerson": 0.1,
+    "loverFactor": 0.6,
+    "strayPercent": 35,
+    "leastWater": 12,
+    "placeTries": 12,
+    "shoreTiles": 6,
+    "drinkLeadTicks": 50,
+    "drinkTicks": 120
+  },
   "wanderers": {
     "years": { "min": 2, "max": 5 },
     "spreadYears": 2.5,

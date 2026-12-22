@@ -279,6 +279,12 @@ export function createChronicle(): Chronicle {
           skill: DATA.skills.get(event.skill).nameIn,
         });
         return;
+      case 'animals_came':
+        add(event, 'animals_came', 0, { animals: DATA.animals.get(event.species).came });
+        return;
+      case 'animals_gone':
+        add(event, 'animals_gone', 0, { animals: DATA.animals.get(event.species).gone });
+        return;
       default:
         return;
     }
@@ -328,4 +334,6 @@ export const CHRONICLE_KINDS = [
   'skill_master',
   'population',
   'first_item',
+  'animals_came',
+  'animals_gone',
 ] as const;

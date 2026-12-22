@@ -332,6 +332,50 @@ function sampleShape(): string[] {
  */
 const CURRENT_SHAPE: string[] = [
   '(мир): object',
+  'animals.groups: array',
+  'animals.groups[].alarm: number',
+  'animals.groups[].id: number',
+  'animals.groups[].plan: string',
+  'animals.groups[].species: string',
+  'animals.groups[].until: number',
+  'animals.groups[].x: number',
+  'animals.groups[].y: number',
+  'animals.groups[]: object',
+  'animals.list: array',
+  'animals.list[].action: string',
+  'animals.list[].born: number',
+  'animals.list[].dies: number',
+  'animals.list[].facing: string',
+  'animals.list[].group: number',
+  'animals.list[].id: number',
+  'animals.list[].sex: string',
+  'animals.list[].since: number',
+  'animals.list[].species: string',
+  'animals.list[].toX: number',
+  'animals.list[].toY: number',
+  'animals.list[].until: number',
+  'animals.list[].x: number',
+  'animals.list[].y: number',
+  'animals.list[]: object',
+  'animals.nextGroup: number',
+  'animals.nextId: number',
+  'animals.tally.deer.born: number',
+  'animals.tally.deer.came: number',
+  'animals.tally.deer.died: number',
+  'animals.tally.deer.taken: number',
+  'animals.tally.deer: object',
+  'animals.tally.fish.born: number',
+  'animals.tally.fish.came: number',
+  'animals.tally.fish.died: number',
+  'animals.tally.fish.taken: number',
+  'animals.tally.fish: object',
+  'animals.tally.hare.born: number',
+  'animals.tally.hare.came: number',
+  'animals.tally.hare.died: number',
+  'animals.tally.hare.taken: number',
+  'animals.tally.hare: object',
+  'animals.tally: object',
+  'animals: object',
   'camp.pile.x: number',
   'camp.pile.y: number',
   'camp.pile: object',
@@ -504,6 +548,11 @@ const CURRENT_SHAPE: string[] = [
   'rng.aging.c: number',
   'rng.aging.d: number',
   'rng.aging: object',
+  'rng.animals.a: number',
+  'rng.animals.b: number',
+  'rng.animals.c: number',
+  'rng.animals.d: number',
+  'rng.animals: object',
   'rng.character.a: number',
   'rng.character.b: number',
   'rng.character.c: number',
@@ -935,7 +984,8 @@ const SHAPE_HISTORY: Record<number, string> = {
   19: '9c6d60977bc91413', // step 2.8: the dead (archive, bodies, burial ground), bearing, the aging stream
   20: 'cdd87d6bb92c6428', // step 2.9: wanderers (state, event, the wanderers stream), generation and coming of villagers, kinship in unions and births; the kinship stream
   21: '5f1ead2f30b37e6f', // step 2.10: the journal's digest of routine events folded by year
-  22: 'afd04718b3d54595', // step 3.1: the workshop, crafts (abilities, things made), villagers' gear, new counters of items
+  22: 'ae550df7b778d634', // step 3.7: wild animals — herds, hares, fish, their groups and tally; the stream `animals`
+  23: '6a3bf1d9091b30c5', // step 3.1: the workshop, crafts (abilities, things made), villagers' gear, new counters of items
 };
 
 describe('форма мира и версия формата сохранения', () => {

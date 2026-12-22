@@ -53,6 +53,7 @@ describe('таблицы игры', () => {
       'recipes',
       'gear',
       'materials',
+      'animals',
     ]);
   });
 

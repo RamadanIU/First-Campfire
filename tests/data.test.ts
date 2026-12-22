@@ -7,7 +7,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { checkDataRefs } from '../src/app/dataRefs.ts';
-import { balanceGroups, objectRows, resourceGroups, terrainRows } from '../src/app/dataScene.ts';
+import {
+  animalRows,
+  balanceGroups,
+  objectRows,
+  resourceGroups,
+  terrainRows,
+} from '../src/app/dataScene.ts';
 import { SPRITES } from '../src/art/registry.ts';
 import { TERRAIN_LOOKS } from '../src/art/terrain.ts';
 import { DATA, RAW_TABLES } from '../src/data/index.ts';
@@ -41,7 +47,9 @@ describe('таблицы данных целиком', () => {
         carried +
         DATA.terrain.records.length +
         DATA.objects.records.length +
-        DATA.looks.records.filter((variant) => variant.ramp !== null).length,
+        DATA.looks.records.filter((variant) => variant.ramp !== null).length +
+        // Every species of animals: a male, a female, a young one (step 3.7).
+        3 * DATA.animals.records.length,
     );
   });
 
@@ -209,6 +217,24 @@ describe('сцена data показывает таблицы как есть', 
     expect(rows.find((r) => r.id === 'flowers')!.walkable).toBe('да');
   });
 
+  it('животные: вид, где живёт, стадо, предел, приплод, возраст, шаг, пугливость (шаг 3.7)', () => {
+    const rows = animalRows(DATA);
+    expect(rows.map((r) => r.id)).toEqual(DATA.animals.records.map((d) => d.id));
+    expect(rows.find((r) => r.id === 'deer')).toEqual({
+      id: 'deer',
+      name: 'Олень',
+      sprites: ['deer_stag', 'deer_doe', 'deer_fawn'],
+      habitat: 'суша',
+      group: '3–9',
+      limit: 'одно на 170 тайлов',
+      young: 'весна · 75 % · 1',
+      years: 'взрослый с 2 · живёт 10–15',
+      pace: '7 / 2',
+      shy: 'человек ближе 7 · стоянка ближе 11',
+    });
+    expect(rows.find((r) => r.id === 'fish')!.shy).toBe('—');
+  });
+
   it('баланс: каждое число с пояснением из схемы', () => {
     const groups = balanceGroups(DATA);
     expect(groups.map((g) => g.title)).toEqual([
@@ -233,6 +259,7 @@ describe('сцена data показывает таблицы как есть', 
       'Старость (GDD §4.3, шаг 2.8): слабеют с 50 лет, с 45 — растёт шанс умереть от старости',
       'Погребение и траур (GDD §4.3, шаг 2.8): тело несут к месту погребения, близкие собираются, могила с камнем; потом навещают',
       'Родство (GDD §4.4, §2.5, шаг 2.9): коэффициент родства по общим предкам, запрет браков с третьего поколения',
+      'Дикие животные (шаг 3.7, GDD §3.2): общие числа; виды — data/animals.json',
       'Странники (GDD §2.5, §4.9, шаг 2.9): приходят с края карты к костру, приносят новую кровь',
       'Журнал событий (шаг 2.10, ADR-044): вехи жизни хранятся всегда, будни — сводкой',
       'Настроение (GDD §4.2, шаг 2.7): из потребностей и воспоминаний; влияет на скорость работы и учения',

@@ -7,6 +7,7 @@
  * file, record and field (main.ts shows it on the page).
  */
 import abilities from '../../data/abilities.json' with { type: 'json' };
+import animals from '../../data/animals.json' with { type: 'json' };
 import balance from '../../data/balance.json' with { type: 'json' };
 import chronicle from '../../data/chronicle.json' with { type: 'json' };
 import gear from '../../data/gear.json' with { type: 'json' };
@@ -38,6 +39,7 @@ export const RAW_TABLES: RawTables = {
   recipes,
   gear,
   materials,
+  animals,
 };
 
 export const DATA: GameData = loadTables(RAW_TABLES);

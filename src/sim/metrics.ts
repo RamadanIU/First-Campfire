@@ -13,6 +13,7 @@
  * The order here is the order of columns and of the console table.
  */
 import { DATA } from '../data/index.ts';
+import { type Animals, type AnimalTally, countAnimals } from './animals.ts';
 import { calendarAt, type Season, TIME } from './calendar.ts';
 import type { Cause } from './events.ts';
 import { landYearsPerMouth, stageOf } from './family.ts';
@@ -58,6 +59,11 @@ function inAgeBand(
   return n;
 }
 
+/** What has happened to all the species since the creation (step 3.7). */
+function tallied(world: { animals: Animals }, what: keyof AnimalTally): number {
+  return Object.values(world.animals.tally).reduce((sum, tally) => sum + tally[what], 0);
+}
+
 export const METRICS: readonly Metric[] = [
   count('events', 'Событий', 'any'),
   gauge('journal', 'Записей в журнале (на конец)', (world) => world.events.list.length),
@@ -73,6 +79,16 @@ export const METRICS: readonly Metric[] = [
   gauge('walked', 'Пройдено тайлов всеми жителями (на конец)', (world) =>
     Math.round(world.villagers.list.reduce((total, villager) => total + villager.walked, 0)),
   ),
+  // Wild animals (step 3.7): how many live, how many were born, taken by people, came from the edge.
+  gauge('deer', 'Оленей (на конец)', (world) => countAnimals(world, 'deer')),
+  gauge('hares', 'Зайцев (на конец)', (world) => countAnimals(world, 'hare')),
+  gauge('fish', 'Рыбы (на конец)', (world) => countAnimals(world, 'fish')),
+  gauge('animals_born', 'Животных родилось с начала (на конец)', (world) => tallied(world, 'born')),
+  gauge('animals_taken', 'Животных добыто с начала (на конец)', (world) => tallied(world, 'taken')),
+  gauge('animals_came', 'Животных пришло с края земли (на конец)', (world) =>
+    tallied(world, 'came'),
+  ),
+  count('animals_gone', 'Вид животных исчез из округи', 'animals_gone'),
   // Needs (step 1.4): hunger and thirst, deaths by cause (GDD §15.2).
   count('deaths', 'Умерли', 'villager_died'),
   count('deaths_hunger', 'Умерли от голода', 'villager_died', (e) => e.reason === 'hunger'),

@@ -14,6 +14,8 @@
  *   data/abilities.json, recipes.json, gear.json, materials.json — crafts (step 3.1, ./craftTables.ts)
  *   data/chronicle.json  kinds of entries of the chronicle: level, template (step 2.10, GDD §11.4)
  *
+ *   data/animals.json    wild animals (step 3.7, GDD §3.2, §3.3)
+ *
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
  */
@@ -75,6 +77,7 @@ function sharesOf100(what: string) {
   };
 }
 
+const percent = (doc: string) => int({ min: 0, max: 100, unit: '%', doc });
 const share = (doc: string) => int({ min: 1, max: 100, unit: '%', doc });
 
 /** A need of GDD §4.2: how fast it falls, how soon its absence kills. */
@@ -1679,6 +1682,48 @@ const balanceSchema = obj({
       doc: 'Родство (GDD §4.4, §2.5, шаг 2.9): коэффициент родства по общим предкам, запрет браков с третьего поколения',
     },
   ),
+  animals: obj(
+    {
+      startPercent: percent('Сколько животных в новом мире — доля предела, который кормит земля'),
+      watchTicks: int({ min: 1, max: 100, unit: 'тиков', doc: 'Животные оглядываются раз в' }),
+      alertTicks: int({ min: 12, max: 200, unit: 'тиков', doc: 'Насторожившись, смотрят до' }),
+      calmTicks: int({
+        min: 1,
+        max: 1000,
+        unit: 'тиков',
+        doc: 'После тревоги снова настораживаются не раньше чем через',
+      }),
+      campPerPerson: num({
+        min: 0,
+        max: 2,
+        unit: 'тайлов',
+        doc: 'Чем больше людей, тем дальше от стоянки держится дичь: на каждого жителя (GDD §3.2: стада уходят от шума)',
+      }),
+      loverFactor: num({
+        min: 0.1,
+        max: 1,
+        unit: '×',
+        doc: 'Любителя животных подпускают ближе: во сколько раз',
+      }),
+      strayPercent: percent('Пришлые появляются, когда вида осталось меньше этой доли предела'),
+      leastWater: int({
+        min: 1,
+        max: 1000,
+        unit: 'тайлов',
+        doc: 'В водоёме меньше этого рыбы нет',
+      }),
+      placeTries: int({ min: 1, max: 100, doc: 'Сколько мест стадо примеряет, выбирая пастбище' }),
+      shoreTiles: int({
+        min: 0,
+        max: 20,
+        unit: 'тайлов',
+        doc: 'Пьют по берегу не дальше от вожака',
+      }),
+      drinkLeadTicks: int({ min: 0, max: 100, unit: 'тиков', doc: 'Идут к воде до рассвета за' }),
+      drinkTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Стоят у воды' }),
+    },
+    { doc: 'Дикие животные (шаг 3.7, GDD §3.2): общие числа; виды — data/animals.json' },
+  ),
   wanderers: obj(
     {
       years: obj(
@@ -2457,7 +2502,8 @@ export type ChronicleLevel = (typeof CHRONICLE_LEVELS)[number];
 /**
  * Words a template of the chronicle may hold (src/ui/chronicle.ts fills them): `{name}` — who it is
  * about, `{other}` — the second one, `{names}` — a list, `{parents}`, `{age}`, `{reason}`, `{need}`,
- * `{note}` (twins, a gift, frail), `{mourners}`, `{level}`, `{skill}`, `{count}`. `{a|b}` — the word
+ * `{note}` (twins, a gift, frail), `{mourners}`, `{level}`, `{skill}`, `{count}`, `{animals}` (step 3.7:
+ * what happened to a species — data/animals.json). `{a|b}` — the word
  * by the sex of `{name}`: the first for a man, the second for a woman.
  */
 export const CHRONICLE_WORDS = [
@@ -2474,6 +2520,7 @@ export const CHRONICLE_WORDS = [
   'skill',
   'count',
   'item',
+  'animals',
 ] as const;
 
 /** A wrong `{…}` in a template, or null. */
@@ -2504,7 +2551,7 @@ const chronicleSchema = table(
     milestone: bool({ doc: 'Веха (GDD §11.5): запись выделена золотом' }),
     text: text({
       maxLength: 120,
-      doc: 'Шаблон: {name}, {other}, {names}, {parents}, {age}, {reason}, {need}, {note}, {mourners}, {level}, {skill}, {count}, {item}; {муж|жен} — слово по полу {name}',
+      doc: 'Шаблон: {name}, {other}, {names}, {parents}, {age}, {reason}, {need}, {note}, {mourners}, {level}, {skill}, {count}, {item}, {animals}; {муж|жен} — слово по полу {name}',
     }),
   },
   {
@@ -2513,6 +2560,103 @@ const chronicleSchema = table(
 );
 
 export type ChronicleKind = Infer<typeof chronicleSchema>[number];
+
+// ── animals.json ───────────────────────────────────────────────────────────────────────────
+
+/** Where animals live: on the land one can walk, in lakes and rivers. */
+export const HABITATS = ['land', 'water'] as const;
+
+const animalSprite = (doc: string) => external(EXTERNAL_KINDS.sprite, 'спрайт', { doc });
+const inOrder = (min: number, max: number) =>
+  min <= max ? null : `«от» (${min}) больше, чем «до» (${max})`;
+
+const animalsSchema = table({
+  id: id({ doc: 'Идентификатор вида животных' }),
+  name: text({ maxLength: 30, doc: 'Название для игрока' }),
+  habitat: oneOf(HABITATS, {
+    names: { land: 'суша', water: 'вода' },
+    doc: 'Где живёт: земля, до которой можно дойти от стоянки, или водоём',
+  }),
+  sprites: obj(
+    {
+      male: animalSprite('взрослый самец'),
+      female: animalSprite('самка и подросший самец'),
+      young: animalSprite('детёныш до года'),
+    },
+    { doc: 'Спрайты' },
+  ),
+  group: obj(
+    {
+      min: int({ min: 1, max: 50, doc: 'меньше — остаток прибивается к другой группе' }),
+      max: int({ min: 1, max: 50, doc: 'больше — группа делится; 1 — живёт поодиночке' }),
+    },
+    { doc: 'Стадо, косяк', check: ({ min, max }) => inOrder(min, max) },
+  ),
+  spread: int({ min: 1, max: 20, unit: 'тайлов', doc: 'Как далеко расходятся от места группы' }),
+  tilesEach: num({
+    min: 1,
+    max: 10_000,
+    unit: 'тайлов',
+    doc: 'Сколько суши (воды) кормит одно животное: предел численности — площадь / это число (GDD §3.2)',
+  }),
+  young: obj(
+    {
+      seasons: list(oneOf(SEASON_IDS, { names: SEASON_NAMES, doc: 'сезон' }), {
+        doc: 'в начале каких сезонов',
+      }),
+      chance: percent('шанс у каждой взрослой самки, пока есть место'),
+      min: int({ min: 1, max: 100, doc: 'детёнышей от' }),
+      max: int({ min: 1, max: 100, doc: 'детёнышей до' }),
+      males: percent('самцов среди них'),
+    },
+    { doc: 'Рождаемость (GDD §3.2)', check: ({ min, max }) => inOrder(min, max) },
+  ),
+  years: obj(
+    {
+      adult: num({ min: 0.25, max: 20, unit: 'лет', doc: 'взрослый с' }),
+      lifeMin: num({ min: 1, max: 100, unit: 'лет', doc: 'живёт от' }),
+      lifeMax: num({ min: 1, max: 100, unit: 'лет', doc: 'живёт до' }),
+    },
+    { doc: 'Возраст', check: ({ lifeMin, lifeMax }) => inOrder(lifeMin, lifeMax) },
+  ),
+  pace: obj(
+    {
+      walk: int({ min: 1, max: 100, unit: 'тиков/тайл', doc: 'шагом' }),
+      run: int({ min: 1, max: 100, unit: 'тиков/тайл', doc: 'бегом (человек идёт 4)' }),
+    },
+    { doc: 'Скорость' },
+  ),
+  shy: obj(
+    {
+      notice: num({ min: 0, max: 30, unit: 'тайлов', doc: 'настораживается: человек ближе' }),
+      flee: num({ min: 0, max: 30, unit: 'тайлов', doc: 'убегает: человек ближе (0 — не боится)' }),
+      camp: num({ min: 0, max: 60, unit: 'тайлов', doc: 'держится от середины стоянки дальше' }),
+      runTiles: int({ min: 1, max: 60, unit: 'тайлов', doc: 'сколько пробегает, убегая' }),
+    },
+    {
+      doc: 'Пугливость: люди и шум стоянки (GDD §3.2)',
+      check: ({ notice, flee }) =>
+        flee <= notice ? null : 'убегает раньше, чем замечает: flee больше notice',
+    },
+  ),
+  drinks: bool({ doc: 'Ходит на рассвете к воде' }),
+  leaps: int({
+    min: 0,
+    max: 100,
+    unit: '%',
+    doc: 'Выпрыгивает из воды: шанс вместо очередного движения (на рассвете и закате ×3, зимой — нет)',
+  }),
+  returnYears: num({
+    min: 1,
+    max: 100,
+    unit: 'лет',
+    doc: 'Когда вида почти не осталось, пришлые появляются с края земли в среднем через',
+  }),
+  came: text({ maxLength: 60, doc: 'Строка ленты: пришли с края земли' }),
+  gone: text({ maxLength: 60, doc: 'Строка ленты: не осталось ни одного' }),
+});
+
+export type AnimalSpecies = Infer<typeof animalsSchema>[number];
 
 // ── All tables ─────────────────────────────────────────────────────────────────────────────
 
@@ -2532,6 +2676,7 @@ export const TABLES = {
   recipes: { file: 'data/recipes.json', schema: recipesSchema },
   gear: { file: 'data/gear.json', schema: gearSchema(MIND_ACTIVITIES, TALENT_IDS) },
   materials: { file: 'data/materials.json', schema: materialsSchema },
+  animals: { file: 'data/animals.json', schema: animalsSchema },
 } as const satisfies Record<string, TableSchema<unknown>>;
 
 export type Ability = Infer<typeof abilitiesSchema>[number];
@@ -2593,6 +2738,8 @@ export interface GameData {
   readonly gear: Table<GearDef>;
   /** Where raw materials come from (step 3.1), by the id of the resource. */
   readonly materials: Table<Material>;
+  /** Species of wild animals (step 3.7, GDD §3.2). */
+  readonly animals: Table<AnimalSpecies>;
   /**
    * References to sprites and looks of the ground. src/data cannot check them (it does not
    * import src/art): tests/data.test.ts and the scene `data` do, with `checkExternalRefs`.
@@ -2623,6 +2770,7 @@ export function loadTables(raw: RawTables): GameData {
     recipes: makeTable(values.recipes, TABLES.recipes.file),
     gear: makeTable(values.gear, TABLES.gear.file),
     materials: makeTable(values.materials, TABLES.materials.file),
+    animals: makeTable(values.animals, TABLES.animals.file),
     external: refs,
   });
 }

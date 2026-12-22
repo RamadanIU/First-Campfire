@@ -169,6 +169,11 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
             ),
           )
         : null;
+    // Step 3.7: the last animal of a species is gone, or strays came again.
+    case 'animals_came':
+      return placed(event, 0, DATA.animals.get(event.species).came);
+    case 'animals_gone':
+      return placed(event, 0, DATA.animals.get(event.species).gone);
     case 'villager_fainted':
     case 'villager_nearly_died':
     case 'fire_lit':
