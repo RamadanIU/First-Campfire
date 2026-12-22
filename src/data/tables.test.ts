@@ -17,6 +17,7 @@ type Tables = {
   terrain: Json[];
   objects: Json[];
   names: Json[];
+  buildings: Json[];
 };
 
 function problemsWith(corrupt: (tables: Tables) => void) {
@@ -377,6 +378,17 @@ describe('испорченная запись даёт понятную ошиб
       'data/resources.json · запись «berries» · поле «name»: нет обязательного поля (ожидается непустая строка до 40 знаков)',
       'data/terrain.json · запись «grass» · поле «walkable»: ожидается true или false, получено "yes"',
     ]);
+  });
+
+  it('постройка (шаг 3.3): материал не из списка ресурсов — понятная ошибка с файлом и полем', () => {
+    const problems = problemsWith((tables) => {
+      const hut = tables.buildings.find((record) => record.id === 'hut')!;
+      const frame = (hut.stages as Json[]).find((stage) => stage.id === 'frame')!;
+      (frame.needs as Json).resource = 'bricks';
+    });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('buildings.json');
+    expect(problems[0]).toContain('bricks');
   });
 
   it('файл не той формы', () => {

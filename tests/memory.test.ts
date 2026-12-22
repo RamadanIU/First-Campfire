@@ -151,6 +151,9 @@ describe('критерий: запас еды на стоянке появляе
       const stored = events(world, 'food_stored');
       const fromStore = events(world, 'food_found').filter((e) => e.stored);
       for (const e of stored) {
+        // Nuts let go on the way and picked up later (step 3.2, `scattered`) were not gathered then: seen in
+        // world 18 — dropped in winter, brought in on the second day of spring (step 3.3).
+        if (e.cause.kind === 'decision' && e.cause.activity === 'haul') continue;
         const { season, dayOfSeason } = calendarAt(e.tick);
         // An armful picked on the last winter day may be put into the store on the first of spring
         // (step 2.9: seen in world 17 — the plan is finished, not begun, in spring).

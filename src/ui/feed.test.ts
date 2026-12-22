@@ -37,6 +37,32 @@ describe('лента событий', () => {
     expect(feed.update(world)).toBe(false);
   });
 
+  it('постройка (шаг 3.3): кто разметил место, кто строил готовый шалаш — с местом на карте', () => {
+    const world = createWorld(1);
+    const feed = createFeed();
+    feed.update(world);
+    const [man, woman] = world.villagers.list;
+    const at = { building: 1, def: 'hut', x: 10, y: 12 };
+    const cause = { kind: 'rule', rule: 'building' } as const;
+    emit(world, { type: 'building_begun', villager: man!.id, ...at }, cause);
+    feed.update(world);
+    expect(feed.entries[0]!.text).toBe(`${man!.name} разметил место под шалаш`);
+    emit(
+      world,
+      {
+        type: 'building_finished',
+        ...at,
+        builders: [man!.id, woman!.id],
+        days: 7,
+        first: true,
+      },
+      cause,
+    );
+    feed.update(world);
+    expect(feed.entries[0]!.text).toBe(`Шалаш готов — строили ${man!.name} и ${woman!.name}`);
+    expect(feed.entries[0]!.place).toEqual({ x: 10, y: 12 });
+  });
+
   it('костёр (шаг 1.9): «<имя> развёл первый костёр», «Костёр погас — прогорели дрова» — с местом', () => {
     const world = createWorld(1);
     const [man, woman] = world.villagers.list;

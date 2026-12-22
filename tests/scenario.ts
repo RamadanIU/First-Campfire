@@ -7,6 +7,7 @@
  *   T  oak (blocks the way)        B  berry bush (blocks)        o  boulder (blocks)
  *   *  flowers (walkable)          "  tall grass (walkable)
  *   H  hazel — nuts (blocks)       R  roots (blocks) — winter food, step 1.10
+ *   Y  young oak — poles (blocks), step 3.3
  *
  * The world is a real one — `createWorld(seed, { map })` — so its villagers, systems and streams
  * are the game's own; only the map is given.
@@ -51,6 +52,7 @@ const OBJECTS: Record<string, string> = {
   '"': 'tall_grass',
   H: 'hazel',
   R: 'roots',
+  Y: 'oak_young',
 };
 
 function gcd(a: number, b: number): number {
