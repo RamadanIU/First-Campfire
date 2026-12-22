@@ -16,6 +16,7 @@
  *   data/chronicle.json  kinds of entries of the chronicle: level, template (step 2.10, GDD §11.4)
  *
  *   data/animals.json    wild animals (step 3.7, GDD §3.2, §3.3)
+ *   data/buildings.json  what is built, by stages (step 3.3, GDD §6.3, ./buildTables.ts)
  *
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
