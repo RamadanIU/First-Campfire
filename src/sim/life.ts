@@ -20,6 +20,7 @@
  */
 
 import { DATA } from '../data/index.ts';
+import { carryOut, feltBy, roofOver } from './building.ts';
 import { archive, layDown } from './burial.ts';
 import { type Cause, type DeathReason, emit } from './events.ts';
 import { rationOf } from './family.ts';
@@ -35,6 +36,7 @@ import {
   liveTick,
   NEEDS,
   ratesPerTick,
+  sleepPerTick,
 } from './needs.ts';
 import { ageOf } from './profile.ts';
 import { findVillager, isCarried, removeVillager, type Villager } from './villagers.ts';
@@ -82,6 +84,7 @@ export function killVillager(
   reason: DeathReason,
   cause: Cause,
 ): void {
+  carryOut(world, villager);
   const infant = isCarried(villager);
   const reachable = (what: 'food' | 'water') =>
     !infant && findSource(world, villager, what, { others: false, known: false }) !== null;
@@ -176,7 +179,8 @@ export const lifeSystem: System = {
       }
       feedInfants(villager, nursing.get(villager.id) ?? 0);
       const asleep = villager.action.kind === 'sleep';
-      const felt = feltAt(world, villager.x, villager.y);
+      const roof = roofOver(world, villager);
+      const felt = roof ? feltBy(world, villager) : feltAt(world, villager.x, villager.y);
       const before = villager.health;
       const { ranOut, empty, health } = liveTick(
         villager.needs,
@@ -184,7 +188,7 @@ export const lifeSystem: System = {
         asleep,
         felt,
         rationOf(villager, world.tick),
-        rates,
+        roof ? { ...rates, sleep: sleepPerTick(roof.bed) } : rates,
       );
       // An infant left alone (step 2.3) longs for no company yet: only its body's needs fall.
       if (isCarried(villager)) {

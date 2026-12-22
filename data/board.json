@@ -64,5 +64,16 @@
     "shows": "left",
     "worth": { "least": 0.24, "most": 0.3 },
     "work": [{ "activity": "haul", "factor": 1 }]
+  },
+  {
+    "id": "shelter",
+    "name": "Кров над головой",
+    "short": "кров над головой",
+    "why": "людям негде спать под крышей: на земле спится вдвое хуже, а зимой холодно",
+    "icon": "poles",
+    "unit": ["дело", "дела", "дел"],
+    "shows": "left",
+    "worth": { "least": 0.3, "most": 0.42 },
+    "work": [{ "activity": "timber", "factor": 1 }, { "activity": "build", "factor": 1.05 }]
   }
 ]

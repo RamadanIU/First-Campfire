@@ -75,6 +75,7 @@ function villager(fields: Partial<Villager> = {}): Villager {
     thought: 0,
     log: [],
     bearing: null,
+    inside: null,
     ...fields,
   };
 }

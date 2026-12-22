@@ -164,6 +164,10 @@ function feedIcon(entry: FeedEntry, world: World): string {
       const event = findEvent(world, entry.id);
       return event?.type === 'item_crafted' ? DATA.resources.get(event.item).sprite : 'hand_axe';
     }
+    // Step 3.3: a roof over the head.
+    case 'building_begun':
+    case 'building_finished':
+      return 'poles';
     // Step 3.7: a species is gone from the land, or strays came again.
     case 'animals_came':
     case 'animals_gone':

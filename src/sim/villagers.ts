@@ -52,9 +52,12 @@
  * frame of the walking animation — legs move with the way covered, not with the clock, so they
  * keep pace at ×20.
  */
+import type { BuildWork } from '../data/buildTables.ts';
 import { DATA } from '../data/index.ts';
 import { elderPace } from './aging.ts';
 import { bookTask, releaseTask, stir, type Task, workCause } from './board.ts';
+import { beginBuildwork, doBuildwork, enterShelter, openSite, stepOut } from './building.ts';
+import { searchBed, searchSite } from './buildingWork.ts';
 import {
   bodyOf,
   type Deceased,
@@ -187,7 +190,10 @@ export type WalkPurpose =
   /** Step 3.1: to a source of raw materials, to a place at the workshop, to a ready thing there. */
   | 'quarry'
   | 'bench'
-  | 'ready';
+  | 'ready'
+  /** Step 3.3: to a tree for poles or boughs, to the plot of a building. */
+  | 'timber'
+  | 'site';
 
 /** Walks that are a part of work (step 2.7): the skilled go about them nimbler. */
 const WORK_WALKS: ReadonlySet<WalkPurpose> = new Set([
@@ -197,6 +203,8 @@ const WORK_WALKS: ReadonlySet<WalkPurpose> = new Set([
   'fetch_food',
   'feed',
   'quarry',
+  'timber',
+  'site',
 ]);
 
 /**
@@ -227,7 +235,10 @@ export type Source =
    */
   | { kind: 'quarry'; object: number; resource: string; count: number; x: number; y: number }
   | { kind: 'bench'; recipe: string; x: number; y: number }
-  | { kind: 'ready'; item: number; resource: string; x: number; y: number };
+  | { kind: 'ready'; item: number; resource: string; x: number; y: number }
+  /** Building (step 3.3, ./building.ts): a place by the plot of `building`; the door of a finished one. */
+  | { kind: 'site'; building: number; x: number; y: number }
+  | { kind: 'door'; building: number; x: number; y: number };
 
 export type VillagerAction =
   /** Stands (breathes) until tick `until`, thinking now and then (./minds.ts); then strolls. */
@@ -317,6 +328,12 @@ export type VillagerAction =
   | { kind: 'craft'; recipe: string; until: number }
   /** Takes thing `item` lying ready on its tile for its own (step 3.1); done at tick `until`. */
   | { kind: 'equip'; item: number; resource: string; until: number }
+  /** Cuts down tree `object` beside it for `resource` (step 3.3, ./building.ts); it falls at tick `until`. */
+  | { kind: 'fell'; object: number; resource: string; until: number }
+  /** Puts its load down on the plot of `building` (step 3.3); done at tick `until`. */
+  | { kind: 'unload'; building: number; until: number }
+  /** Works on `building` beside its plot (step 3.3), till tick `until` or the end of the stage. */
+  | { kind: 'build'; building: number; def: string; stage: BuildWork; until: number }
   /**
    * An infant (step 2.3, GDD §4.3): carried in a sling by `carrier` (./family.ts) — it does not walk
    * or think; it is where its carrier is.
@@ -381,6 +398,8 @@ export interface Villager {
   brought: number;
   /** Its skills (step 2.7, ./skills.ts): how well it does what it does, and who taught it. */
   skills: Skills;
+  /** The shelter it sleeps in (step 3.3, ./building.ts), by id; null — it is under the sky. */
+  inside: number | null;
   /** Where it came to the world: it wanders around this tile while there are no needs. */
   home: Tile;
   /** The tile it stands on, or leaves while stepping. */
@@ -521,7 +540,8 @@ export function carries(plan: Plan): boolean {
     plan.activity === 'stoke' ||
     plan.activity === 'store' ||
     plan.activity === 'feed' ||
-    plan.activity === 'supply'
+    plan.activity === 'supply' ||
+    plan.activity === 'timber'
   );
 }
 
@@ -703,6 +723,7 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile, made?: Newc
     thought: world.tick,
     log: [],
     bearing: null,
+    inside: null,
   };
   world.villagers.nextId += 1;
   world.villagers.list.push(villager);
@@ -758,6 +779,7 @@ export function addNewborn(
     thought: world.tick,
     log: [],
     bearing: null,
+    inside: mother.inside,
   };
   world.villagers.nextId += 1;
   world.villagers.list.push(villager);
@@ -812,6 +834,7 @@ export function placeVillager(world: World, villager: Villager, x: number, y: nu
   villager.progress = 0;
   villager.prevX = x;
   villager.prevY = y;
+  villager.inside = null;
   villager.action = { kind: 'idle', until: world.tick };
   villager.plan = restPlan(world);
   look(world, villager);
@@ -912,6 +935,7 @@ function planPath(
  * the result says why.
  */
 export function orderWalk(world: World, villager: Villager, goal: Tile): PathResult {
+  stepOut(world, villager);
   const result = planPath(world, villager, { x: villager.toX, y: villager.toY }, goal);
   if (result.ok) {
     // The villager's own copy: walking uses it up, the caller keeps the whole path.
@@ -1149,6 +1173,10 @@ function startPlan(
   if ('purpose' in choice) {
     // Work from the board (step 3.2): hands free of anything else, to the place it is done at.
     if (villager.load && villager.load.resource !== choice.task.resource) dropLoad(world, villager);
+    // Step 3.3: poles or boughs let go by someone are picked up, not cut.
+    if (choice.kind === 'timber' && choice.source.kind === 'item') {
+      villager.plan.steps = ['pick_up', 'to_site', 'unload'];
+    }
     walkFor(world, villager, choice.purpose, choice);
     return;
   }
@@ -1215,9 +1243,15 @@ function startPlan(
 
 /**
  * The step `bed` of the plan of sleep (step 1.9): walk to a place by the fire if the hearth is
- * within `fire.sleepWalkTiles`; there already, or none near — lie down here.
+ * within `fire.sleepWalkTiles`; there already, or none near — lie down here. A free bed under a roof
+ * as near (step 3.3, ./building.ts) is better.
  */
 function bed(world: World, villager: Villager): void {
+  const roof = searchBed(world, villager);
+  if (roof) {
+    walkFor(world, villager, 'bed', roof);
+    return;
+  }
   const found = hearthOf(world) ? searchSeat(world, villager, bedReach(world)) : null;
   if (found && found.path.length > 0) walkFor(world, villager, 'bed', found);
   else nextStep(world, villager);
@@ -1257,6 +1291,8 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
       wander(world, villager);
       return;
     case 'sleep':
+      // At the door of a shelter (step 3.3): in, if a bed is still free there.
+      if (source?.kind === 'door') enterShelter(world, villager, source.building);
       villager.action = { kind: 'sleep', fainted: false };
       return;
     case 'bed':
@@ -1325,7 +1361,25 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
     case 'collect':
     case 'craft':
     case 'equip': {
-      const work = source && beginCraftwork(world, villager, source);
+      const work =
+        source &&
+        (villager.plan.activity === 'timber'
+          ? (beginBuildwork(world, villager, source) ?? beginCraftwork(world, villager, source))
+          : beginCraftwork(world, villager, source));
+      if (work) villager.action = work;
+      else fail(world, villager, 0);
+      return;
+    }
+    case 'to_site': {
+      const site = villager.load ? openSite(world) : null;
+      const found = site && searchSite(world, villager, site);
+      if (found) walkFor(world, villager, 'site', found);
+      else fail(world, villager);
+      return;
+    }
+    case 'unload':
+    case 'build': {
+      const work = source && beginBuildwork(world, villager, source);
       if (work) villager.action = work;
       else fail(world, villager, 0);
       return;
@@ -1365,8 +1419,14 @@ function think(world: World, villager: Villager): boolean {
   if (hold === 'fixed') return false;
   const bar = holdOf(world, villager, villager.plan);
   const options: Considered[] = [];
+  // One asleep under a roof (step 3.3) reckons from the door; nothing better — it sleeps on.
+  const backIn = villager.inside === null ? null : stepOut(world, villager);
+  if (villager.inside !== null) return false;
   const choice = reconsider(world, villager, villager.plan.activity, bar, options);
-  if (!choice) return false;
+  if (!choice) {
+    backIn?.();
+    return false;
+  }
   startPlan(world, villager, choice, options, bar > 0 ? bar : null);
   return true;
 }
@@ -2102,6 +2162,14 @@ function decide(world: World, villager: Villager): boolean {
     case 'craft':
     case 'equip': {
       const how = doCraftwork(world, villager, action);
+      if (how === 'done') nextStep(world, villager);
+      else if (how === 'failed') fail(world, villager, 0);
+      break;
+    }
+    case 'fell':
+    case 'unload':
+    case 'build': {
+      const how = doBuildwork(world, villager, action);
       if (how === 'done') nextStep(world, villager);
       else if (how === 'failed') fail(world, villager, 0);
       break;

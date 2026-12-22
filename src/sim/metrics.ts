@@ -15,6 +15,7 @@
 import { DATA } from '../data/index.ts';
 import { type Animals, type AnimalTally, countAnimals } from './animals.ts';
 import { hasWorkFor } from './board.ts';
+import { bedsOf, sleepersOf } from './building.ts';
 import { calendarAt, type Season, TIME } from './calendar.ts';
 import type { Cause } from './events.ts';
 import { landYearsPerMouth, stageOf } from './family.ts';
@@ -187,6 +188,32 @@ export const METRICS: readonly Metric[] = [
   ),
   gauge('tasks_dropped', 'Дел с доски брошено с начала (на конец)', (world) =>
     sumOf(world.board.dropped),
+  ),
+  // Building (step 3.3): roofs over the head, how long one takes, who sleeps under them.
+  count('buildings', 'Построено: навесов и шалашей', 'building_finished'),
+  mean(
+    'building_days',
+    'Стройка от замысла до крыши, суток: среднее',
+    'building_finished',
+    (e) => e.days,
+  ),
+  mean(
+    'builders',
+    'Строило вместе, человек: среднее',
+    'building_finished',
+    (e) => e.builders.length,
+  ),
+  gauge('homeless', 'Без места под крышей (на конец), человек', (world) =>
+    Math.max(0, sleepersOf(world) - bedsOf(world)),
+  ),
+  gauge('no_place', 'Негде строить у костра (на конец): 1 — да', (world) =>
+    world.buildings.noPlace ? 1 : 0,
+  ),
+  share(
+    'sleep_roof',
+    'Доля сна под крышей',
+    (v) => v.inside !== null,
+    (v) => v.action.kind === 'sleep',
   ),
   // The campfire (step 1.9): lit from the pile, fed, goes out without wood.
   min('fire_first_day', 'Первый костёр, день', 'fire_lit', (e) => (e.first ? dayOf(e.tick) : null)),
@@ -543,7 +570,7 @@ function isGrown(world: { tick: number }, villager: Villager): boolean {
   return stage === 'adult' || stage === 'elder';
 }
 
-/** Work — what the villager does for the camp: wood, the fire, food for the store, scouting, burying the dead (2.8), raw materials and things (3.1). */
+/** Work — what the villager does for the camp: wood, the fire, food for the store, scouting, burying the dead (2.8), raw materials and things (3.1), building (3.3). */
 const WORK: ReadonlySet<Activity> = new Set([
   'haul',
   'kindle',
@@ -554,6 +581,8 @@ const WORK: ReadonlySet<Activity> = new Set([
   'supply',
   'craft',
   'equip',
+  'timber',
+  'build',
 ]);
 /** Meals — eating and drinking, the way to the food or water included. */
 const MEALS: ReadonlySet<Activity> = new Set(['eat', 'drink']);

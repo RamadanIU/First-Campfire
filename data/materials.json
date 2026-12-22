@@ -1,6 +1,8 @@
 [
-  { "id": "stones", "from": ["boulder"], "ticks": 14 },
-  { "id": "flint", "from": ["boulder"], "ticks": 18 },
-  { "id": "bast", "from": ["birch", "oak"], "ticks": 7 },
-  { "id": "sticks", "from": ["oak_young", "hazel"], "ticks": 16 }
+  { "id": "stones", "from": ["boulder"], "ticks": 14, "felled": null },
+  { "id": "flint", "from": ["boulder"], "ticks": 18, "felled": null },
+  { "id": "bast", "from": ["birch", "oak"], "ticks": 7, "felled": null },
+  { "id": "sticks", "from": ["oak_young", "hazel"], "ticks": 16, "felled": null },
+  { "id": "poles", "from": ["oak_young"], "ticks": 60, "felled": { "count": 3, "leaves": "stump" } },
+  { "id": "boughs", "from": ["oak", "birch"], "ticks": 6, "felled": null }
 ]

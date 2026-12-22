@@ -309,6 +309,33 @@ export type EventBody =
   /** A thing of a villager's own wore out (step 3.1, ./gear.ts): the cause — the work it served. */
   | { type: 'gear_worn'; villager: number; item: string; x: number; y: number }
   /**
+   * The people marked a plot and began to build (step 3.3, ./building.ts): `def` — of
+   * data/buildings.json, its door on (x, y). The cause — the task of the board of the one who drove in
+   * the last peg.
+   */
+  | {
+      type: 'building_begun';
+      building: number;
+      def: string;
+      villager: number;
+      x: number;
+      y: number;
+    }
+  /**
+   * A building is finished (step 3.3): `builders` — all who put work into it, `days` — since it was
+   * planned; `first` — the first of its kind. The cause — its beginning.
+   */
+  | {
+      type: 'building_finished';
+      building: number;
+      def: string;
+      builders: number[];
+      days: number;
+      first: boolean;
+      x: number;
+      y: number;
+    }
+  /**
    * Animals of a species that had (almost) died out came again from the edge of the land (step 3.7,
    * GDD §3.2); the cause is the rule `wilds`.
    */

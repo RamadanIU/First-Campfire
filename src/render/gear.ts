@@ -130,10 +130,12 @@ export function overlaysOf(
   at: Wearing,
 ): Overlays {
   const { gear, action } = villager;
-  if (gear.length === 0 && action.kind !== 'craft') return NO_OVERLAYS;
+  const { facing } = at;
+  // Step 3.3: the axe in the trunk, a bough on its way to the roof.
+  const prop = at.frame === null && facing !== 'n' ? propOf(action) : null;
+  if (gear.length === 0 && action.kind !== 'craft' && !prop) return NO_OVERLAYS;
   const under: Overlay[] = [];
   const over: Overlay[] = [];
-  const { facing } = at;
 
   if (gear.some((thing) => thing.resource === BASKET) && !BASKET_OFF.has(at.pose)) {
     const low = LOW.has(at.pose);
@@ -159,5 +161,12 @@ export function overlaysOf(
     const { motion } = DATA.recipes.get(action.recipe);
     over.push({ sprite: `craft_${motion}`, animation: facing, x: at.x, y: at.y, frame: null });
   }
+  if (prop) over.push({ sprite: prop, animation: facing, x: at.x, y: at.y, frame: null });
   return { under, over };
+}
+
+/** What the hands of one building hold (step 3.3); null — nothing drawn apart. */
+function propOf(action: Villager['action']): string | null {
+  if (action.kind === 'fell') return 'build_axe';
+  return action.kind === 'build' && action.stage === 'covering' ? 'build_bough' : null;
 }

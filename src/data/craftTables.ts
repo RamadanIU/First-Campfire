@@ -71,9 +71,16 @@ export const materialsSchema = table({
   from: list(ref('objects', { doc: 'Вид объекта карты' }), {
     min: 1,
     max: 16,
-    doc: 'С каких объектов карты его берут, стоя рядом. Объект не убывает (ADR-047)',
+    doc: 'С каких объектов карты его берут, стоя рядом. Объект не убывает (ADR-047), если его не валят (felled)',
   }),
   ticks: int({ min: 1, max: 1000, unit: 'тиков', doc: 'Сколько тиков уходит на одну штуку' }),
+  felled: nullable(
+    obj({
+      count: int({ min: 1, max: 100, unit: 'шт.', doc: 'Сколько штук выходит из одного' }),
+      leaves: ref('objects', { doc: 'Что остаётся на его месте' }),
+    }),
+    'объект остаётся как был',
+  ),
 });
 
 /** `activities` — of the mind (src/data/tables.ts `MIND_ACTIVITIES`), `talents` — `TALENT_IDS`. */

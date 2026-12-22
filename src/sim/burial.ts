@@ -130,7 +130,8 @@ export function archive(world: World, villager: Villager, reason: DeathReason, e
     isCarried(villager) && villager.carrier !== null
       ? findVillager(world, villager.carrier)
       : undefined;
-  const at = carrier ?? villager;
+  // Out of a shelter (step 3.3) it has been carried already.
+  const at = carrier && carrier.inside === null ? carrier : villager;
   world.dead.list.push({
     id: villager.id,
     name: villager.name,

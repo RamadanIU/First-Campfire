@@ -14,6 +14,7 @@
  * journal · saves · the title menu · the observer's panel · debug scenes.
  */
 
+import type { BuildWork } from '../data/buildTables.ts';
 import type { LookGene } from '../data/tables.ts';
 import type { Blocked } from '../sim/board.ts';
 import type { CalendarDate, DayPhase, Season } from '../sim/calendar.ts';
@@ -169,6 +170,8 @@ const WALKS_TO = {
   quarry: 'идёт за сырьём',
   bench: 'идёт в мастерскую',
   ready: 'идёт в мастерскую за готовой вещью',
+  timber: 'идёт к дереву',
+  site: 'идёт на стройку',
 } as const;
 
 /**
@@ -181,6 +184,13 @@ const HANDLED: Readonly<Record<string, { with: string; what: string; forms: Form
     with: 'ветками',
     what: 'ветки',
     forms: ['ветку', 'ветки', 'веток'],
+  },
+  // What a building is made of (step 3.3).
+  poles: { with: 'жердями', what: 'жерди', forms: ['жердь', 'жерди', 'жердей'] },
+  boughs: {
+    with: 'густыми ветвями',
+    what: 'густые ветви',
+    forms: ['охапку густых ветвей', 'охапки густых ветвей', 'охапок густых ветвей'],
   },
   // Food in the hands and in the store (step 1.11b) — handfuls.
   berries: {
@@ -224,6 +234,20 @@ export function resourceCount(
   return `${count} ${plural(count, handled(resource, name).forms)}`;
 }
 
+/** What is built (data/buildings.json), in the cases the texts need. */
+export const BUILT: Readonly<Record<string, { what: string; of: string }>> = {
+  lean_to: { what: 'навес', of: 'навеса' },
+  hut: { what: 'шалаш', of: 'шалаша' },
+};
+
+/** Work on a building by its stage (step 3.3): «ставит каркас шалаша». */
+const BUILDS: Readonly<Record<BuildWork, (of: string) => string>> = {
+  marking: (of) => `размечает место для ${of}`,
+  clearing: (of) => `расчищает место для ${of}`,
+  frame: (of) => `ставит каркас ${of}`,
+  covering: (of) => `кладёт ветви на крышу ${of}`,
+};
+
 /**
  * What a villager is doing, in words. `name` — the name of a resource (data/resources.json; the
  * module does not load the tables).
@@ -263,6 +287,10 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       if (action.source?.kind === 'bench') {
         return `идёт мастерить ${handled(action.source.recipe, name).what}`;
       }
+      if (action.source?.kind === 'site' && villager.load) {
+        return `несёт ${resourceCount(villager.load.resource, villager.load.count, name)} на стройку`;
+      }
+      if (action.source?.kind === 'door') return 'идёт спать под крышу';
       return WALKS_TO[action.purpose];
     case 'pick_up':
       return `подбирает ${handled(action.resource, name).what}`;
@@ -283,7 +311,14 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
     case 'drink':
       return 'пьёт';
     case 'sleep':
+      if (villager.inside !== null) return 'спит под крышей';
       return action.fainted ? 'лежит без сил' : 'спит';
+    case 'fell':
+      return 'рубит молодое дерево на жерди';
+    case 'unload':
+      return 'складывает ношу у стройки';
+    case 'build':
+      return BUILDS[action.stage](BUILT[action.def]?.of ?? action.def);
     case 'take':
       return villager.plan.activity === 'feed'
         ? `берёт ${handled(action.resource, name).what} из запаса`
@@ -409,6 +444,8 @@ export const ACTIVITY_NAME: Record<Activity, string> = {
   supply: 'сырьё для вещей',
   craft: 'мастерить',
   equip: 'взять вещь',
+  timber: 'жерди и ветви',
+  build: 'строить',
   come: 'к стоянке',
   order: 'приказ',
 };
@@ -447,6 +484,9 @@ const STEP_NAME: Record<PlanStep, string> = {
   collect: 'добыть сырьё',
   craft: 'сделать вещь',
   equip: 'взять готовую вещь',
+  to_site: 'донести до стройки',
+  unload: 'сложить у стройки',
+  build: 'поработать на стройке',
 };
 
 /** A score of the mind: «0,52». */
@@ -627,6 +667,10 @@ export function describeEvent(event: WorldEvent): string {
       return `житель ${event.villager} пришёл к могиле жителя ${event.dead}`;
     case 'item_crafted':
       return `житель ${event.villager} ${event.sex === 'male' ? 'сделал' : 'сделала'} ${HANDLED[event.item]?.what ?? event.item}${event.own ? ' себе' : ' для других'}${event.first ? ' (первое изделие этого вида)' : ''}`;
+    case 'building_begun':
+      return `житель ${event.villager} разметил место: ${BUILT[event.def]?.what ?? event.def} (постройка ${event.building})`;
+    case 'building_finished':
+      return `готов ${BUILT[event.def]?.what ?? event.def} (постройка ${event.building}): строили жители ${event.builders.join(', ')}, дней ${String(event.days).replace('.', ',')}`;
     case 'gear_worn':
       return `у жителя ${event.villager} износилось: ${HANDLED[event.item]?.what ?? event.item}`;
     case 'fire_lit':
@@ -754,6 +798,26 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
  */
 export function firstItemText(who: FeedWho | undefined, sex: Sex, first: string): string {
   return `${capitalize(who?.name ?? WHO[sex])} ${bySex(sex, 'сделал', 'сделала')} ${first}`;
+}
+
+/** A building is begun (step 3.3): «Зоран разметил место под шалаш». */
+export function buildingBegunText(who: FeedWho | undefined, sex: Sex, def: string): string {
+  const name = capitalize(who?.name ?? WHO[sex]);
+  return `${name} ${bySex(sex, 'разметил', 'разметила')} место под ${BUILT[def]?.what ?? def}`;
+}
+
+/** It is finished (step 3.3): «Шалаш готов — строили Зоран, Весана и ещё 2». */
+export function buildingFinishedText(
+  def: string,
+  builders: readonly (FeedWho | undefined)[],
+): string {
+  const what = capitalize(BUILT[def]?.what ?? def);
+  const names = builders.flatMap((who) => (who ? [who.name] : []));
+  if (names.length === 0) return `${what} готов`;
+  const shown = names.length > 3 ? [...names.slice(0, 2), `ещё ${names.length - 2}`] : names;
+  const list =
+    shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(', ')} и ${shown.at(-1)!}`;
+  return `${what} готов — ${names.length === 1 ? 'построено в одиночку:' : 'строили'} ${list}`;
 }
 
 /**
@@ -991,6 +1055,7 @@ export const NEEDS = {
     no_wood: 'Сухих веток поблизости не осталось — ждут, пока нападают новые',
     wood_first: 'Сначала — дрова: в куче их слишком мало',
     no_fire: 'Сначала — огонь: костёр не горит',
+    no_place: 'Рядом с костром нет ровного свободного места для постройки',
   } satisfies Record<Blocked, string>,
   /** «есть 3 из 13 веток, ещё 10 несут»; `left` — «осталось 3 вещи». */
   count(
@@ -1229,6 +1294,10 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
       return 'сырьё готово — с орудиями и корзиной работа спорится';
     case 'equip':
       return 'в мастерской лежит готовая вещь, а такой у себя нет';
+    case 'timber':
+      return 'людям негде спать под крышей — для стройки нужны жерди и ветви';
+    case 'build':
+      return 'людям негде спать под крышей — вместе стройка идёт быстрее';
     case 'come':
       return `${bySex(sex, 'странник', 'странница')} — ${bySex(sex, 'увидел', 'увидела')} дым стоянки и идёт к людям`;
     case 'order':
@@ -1256,6 +1325,8 @@ const AHEAD_WORDS: Readonly<Record<string, string>> = {
   feed: 'покормить ребёнка',
   craft: 'мастерить',
   supply: 'за сырьём',
+  timber: 'за жердями',
+  build: 'стройка',
 };
 
 /**
@@ -1829,6 +1900,8 @@ export const DATA_SCENE = {
     supply: 'сырьё для вещей',
     craft: 'мастерить',
     equip: 'брать готовое',
+    timber: 'жерди и ветви',
+    build: 'строить',
     roam_reach: 'даль прогулок',
     mood: 'настроение',
     learning: 'учёба',

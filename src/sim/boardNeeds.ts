@@ -6,6 +6,8 @@
 import { DATA } from '../data/index.ts';
 import type { Blocked, Job, NeedWork, Spot, Tally } from './board.ts';
 import { booked } from './board.ts';
+import { isBuildingMaterial } from './building.ts';
+import { shelterWork } from './buildingWork.ts';
 import { calendarAt, PHASE_START, TIME } from './calendar.ts';
 import { chooseCraft, isCrafter, isWanted, lacksOf, quarriesOf, readyThings } from './craft.ts';
 import { canDoErrands, handsOf, isChild, mouthsOf } from './family.ts';
@@ -289,6 +291,8 @@ function countScattered(world: World): Tally {
   for (const item of world.items.list) {
     const { place, resource } = item;
     if (place !== 'ground' || resource === WOOD || !isNear(world, item)) continue;
+    // Poles and boughs (step 3.3) wait for the next building.
+    if (isBuildingMaterial(resource)) continue;
     if (!room.has(resource)) room.set(resource, pileHasRoom(world, resource));
     if (room.get(resource)) loose += 1;
   }
@@ -394,10 +398,13 @@ export const NEED_WORK: Readonly<Record<string, NeedWork>> = {
         : { activity: 'haul', count: 1, resource: null, own: false, craft: null },
     place(world, villager, _job, maxCost) {
       const found = searchLoose(world, villager, {
-        only: (item) => item.resource !== WOOD && isNear(world, item),
+        only: (item) =>
+          item.resource !== WOOD && !isBuildingMaterial(item.resource) && isNear(world, item),
         maxCost: Math.min(maxCost, errandReach(world, villager), coldReach(world, villager)),
       });
       return found && { found, purpose: 'fetch', context: byEvening(world, found) };
     },
   },
+  // A roof over the head (step 3.3): ./buildingWork.ts.
+  shelter: shelterWork(fireFirst),
 };

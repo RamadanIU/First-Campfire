@@ -21,6 +21,7 @@
  * existing table needs no code at all.
  */
 import { boardSchema } from './boardTables.ts';
+import { buildingsSchema } from './buildTables.ts';
 import { abilitiesSchema, gearSchema, materialsSchema, recipesSchema } from './craftTables.ts';
 import {
   bool,
@@ -757,6 +758,55 @@ const balanceSchema = obj({
       }),
     },
     { doc: 'Мастерская на земле и вещи жителей (шаг 3.1, GDD §7.4)' },
+  ),
+  building: obj(
+    {
+      plotFrom: num({
+        min: 2,
+        max: 60,
+        unit: 'тайлов',
+        doc: 'Участок не ближе к костру: там сидят и ходят',
+      }),
+      plotReach: int({
+        min: 3,
+        max: 60,
+        unit: 'тайлов',
+        doc: 'и не дальше; нет ровного места — не строят',
+      }),
+      graveTiles: num({ min: 0, max: 60, unit: 'тайлов', doc: 'От могил — не ближе' }),
+      southPenalty: num({
+        min: 0,
+        max: 60,
+        unit: 'тайлов',
+        doc: 'К югу от костра ставят неохотнее, как будто место на столько дальше: дом заслонил бы костёр',
+      }),
+      shiftTicks: int({
+        min: 5,
+        max: 400,
+        unit: 'тиков',
+        doc: 'Сколько работают за один подход: потом решают снова',
+      }),
+      unloadTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Сложить ношу на участке' }),
+      helpPerDay: num({
+        min: 0,
+        max: 1000,
+        unit: 'очков/сут',
+        doc: 'Насколько сближаются строящие вместе («толока», GDD §6.6)',
+      }),
+      bedTiles: int({
+        min: 0,
+        max: 200,
+        unit: 'тайлов',
+        doc: 'За сколько тайлов идут спать под крышу (к костру — fire.sleepWalkTiles)',
+      }),
+      coldPoints: num({
+        min: 0,
+        max: 100,
+        unit: 'очков',
+        doc: 'Кому холоднее, тот ложится у горящего костра, а не под крышей',
+      }),
+    },
+    { doc: 'Стройка и ночлег под крышей (шаг 3.3, GDD §6.3)' },
   ),
   fire: obj(
     {
@@ -2441,6 +2491,8 @@ export const MIND_ACTIVITIES = [
   'supply',
   'craft',
   'equip',
+  'timber',
+  'build',
 ] as const;
 export type MindActivity = (typeof MIND_ACTIVITIES)[number];
 
@@ -2452,6 +2504,8 @@ export const WORK_ACTIVITIES = [
   'supply',
   'craft',
   'equip',
+  'timber',
+  'build',
 ] as const satisfies readonly MindActivity[];
 export type WorkActivity = (typeof WORK_ACTIVITIES)[number];
 
@@ -2609,6 +2663,8 @@ export const CHRONICLE_WORDS = [
   'count',
   'item',
   'animals',
+  'building',
+  'builders',
 ] as const;
 
 /** A wrong `{…}` in a template, or null. */
@@ -2639,7 +2695,7 @@ const chronicleSchema = table(
     milestone: bool({ doc: 'Веха (GDD §11.5): запись выделена золотом' }),
     text: text({
       maxLength: 120,
-      doc: 'Шаблон: {name}, {other}, {names}, {parents}, {age}, {reason}, {need}, {note}, {mourners}, {level}, {skill}, {count}, {item}, {animals}; {муж|жен} — слово по полу {name}',
+      doc: 'Шаблон: {name}, {other}, {names}, {parents}, {age}, {reason}, {need}, {note}, {mourners}, {level}, {skill}, {count}, {item}, {animals}, {building}, {builders}; {муж|жен} — слово по полу {name}',
     }),
   },
   {
@@ -2766,6 +2822,7 @@ export const TABLES = {
   gear: { file: 'data/gear.json', schema: gearSchema(MIND_ACTIVITIES, TALENT_IDS) },
   materials: { file: 'data/materials.json', schema: materialsSchema },
   animals: { file: 'data/animals.json', schema: animalsSchema },
+  buildings: { file: 'data/buildings.json', schema: buildingsSchema(EXTERNAL_KINDS.sprite) },
   board: {
     file: 'data/board.json',
     schema: boardSchema(
@@ -2779,6 +2836,7 @@ export type Ability = Infer<typeof abilitiesSchema>[number];
 export type Recipe = Infer<typeof recipesSchema>[number];
 export type GearDef = Infer<(typeof TABLES)['gear']['schema']>[number];
 export type Material = Infer<typeof materialsSchema>[number];
+export type BuildingDef = Infer<(typeof TABLES)['buildings']['schema']>[number];
 export type NeedDef = Infer<(typeof TABLES)['board']['schema']>[number];
 
 export type TableName = keyof typeof TABLES;
@@ -2839,6 +2897,8 @@ export interface GameData {
   readonly materials: Table<Material>;
   /** Species of wild animals (step 3.7, GDD §3.2). */
   readonly animals: Table<AnimalSpecies>;
+  /** What people build (step 3.3, GDD §6.2–6.4), from the simplest. */
+  readonly buildings: Table<BuildingDef>;
   /** Needs of the settlement (step 3.2, GDD §2.3), in the order the board counts them. */
   readonly board: Table<NeedDef>;
   /**
@@ -2873,6 +2933,7 @@ export function loadTables(raw: RawTables): GameData {
     gear: makeTable(values.gear, TABLES.gear.file),
     materials: makeTable(values.materials, TABLES.materials.file),
     animals: makeTable(values.animals, TABLES.animals.file),
+    buildings: makeTable(values.buildings, TABLES.buildings.file),
     board: makeTable(values.board, TABLES.board.file),
     external: refs,
   });

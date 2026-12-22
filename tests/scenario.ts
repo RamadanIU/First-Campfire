@@ -186,13 +186,23 @@ export function brokenRules(world: World): string[] {
   const { burned, rotted, eaten, spoiled, made, picked } = world.items;
   // Step 3.1: raw materials from the map become things, and things wear out.
   const { gathered, crafted, used, worn } = world.items;
+  // Step 3.3: what is brought to a plot becomes a part of the building.
+  const { built } = world.items;
   if (
-    total + burned + rotted + eaten + spoiled + used + worn !==
+    total + burned + rotted + eaten + spoiled + used + worn + built !==
     made + picked + gathered + crafted
   ) {
     broken.push(
-      `предметов ${total}, сожжено ${burned}, сгнило ${rotted}, съедено ${eaten}, испортилось ${spoiled}, ушло в изделия ${used}, износилось ${worn}, а упало ${made}, собрано ${picked}, добыто ${gathered} и сделано ${crafted} (тик ${world.tick})`,
+      `предметов ${total}, сожжено ${burned}, сгнило ${rotted}, съедено ${eaten}, испортилось ${spoiled}, ушло в изделия ${used}, износилось ${worn}, ушло в постройки ${built}, а упало ${made}, собрано ${picked}, добыто ${gathered} и сделано ${crafted} (тик ${world.tick})`,
     );
+  }
+  const walls = world.buildings.list.flatMap(({ stock, laid }) => [
+    ...Object.values(stock),
+    ...Object.values(laid),
+  ]);
+  const inWalls = walls.reduce((sum, n) => sum + n, 0);
+  if (inWalls !== built) {
+    broken.push(`в постройках ${inWalls} предметов, а принесено ${built} (тик ${world.tick})`);
   }
   const tiles = new Set<string>();
   for (const item of world.items.list) {

@@ -12,6 +12,8 @@
   { "id": "branches", "name": "Ветки", "category": "material", "era": 0, "stack": 10, "spoilDays": null, "sprite": "branches", "pile": "branch_pile", "carry": "carry_bundle" },
   { "id": "brushwood", "name": "Хворост", "category": "material", "era": 0, "stack": 3, "spoilDays": null, "sprite": "brushwood", "pile": null, "carry": null },
   { "id": "sticks", "name": "Палки", "category": "material", "era": 0, "stack": 6, "spoilDays": null, "sprite": "sticks", "pile": null, "carry": null },
+  { "id": "poles", "name": "Жерди", "category": "material", "era": 0, "stack": 3, "spoilDays": null, "sprite": "poles", "pile": "poles_pile", "carry": "carry_poles" },
+  { "id": "boughs", "name": "Густые ветви", "category": "material", "era": 0, "stack": 5, "spoilDays": null, "sprite": "boughs", "pile": "boughs_pile", "carry": "carry_boughs" },
   { "id": "stones", "name": "Камни", "category": "material", "era": 0, "stack": 4, "spoilDays": null, "sprite": "stones", "pile": null, "carry": null },
   { "id": "flint", "name": "Кремень", "category": "material", "era": 0, "stack": 6, "spoilDays": null, "sprite": "flint", "pile": null, "carry": null },
   { "id": "reeds", "name": "Трава и тростник", "category": "material", "era": 0, "stack": 10, "spoilDays": null, "sprite": "reeds", "pile": null, "carry": null },

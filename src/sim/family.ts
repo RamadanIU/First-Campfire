@@ -397,7 +397,7 @@ export function isCarrying(world: World, villager: Villager): boolean {
 }
 
 /** Heavy work: carrying branches to the pile, food to the store, raw materials to the workshop. */
-const HEAVY: ReadonlySet<Option> = new Set(['haul', 'store', 'supply']);
+const HEAVY: ReadonlySet<Option> = new Set(['haul', 'store', 'supply', 'timber', 'build']);
 /** Adult camp tasks children 3–7 never take on (fire, scouting, feeding others). */
 const ADULT_WORK: ReadonlySet<Option> = new Set(['kindle', 'stoke', 'scout', 'feed']);
 
@@ -645,6 +645,7 @@ function follow(infant: Villager, carrier: Villager): void {
   infant.prevX = carrier.prevX;
   infant.prevY = carrier.prevY;
   infant.facing = carrier.facing;
+  infant.inside = carrier.inside;
 }
 
 /**

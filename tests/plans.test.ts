@@ -219,6 +219,8 @@ const STEPS_OF: Record<Activity, readonly string[]> = {
   supply: ['walk:quarry', 'collect', 'walk:carry', 'put_down'],
   craft: ['walk:bench', 'craft'],
   equip: ['walk:ready', 'equip'],
+  timber: ['walk:timber', 'walk:fetch', 'pick_up', 'fell', 'collect', 'walk:site', 'unload'],
+  build: ['walk:site', 'build'],
   come: ['walk:come'],
   order: ['walk:order'],
 };

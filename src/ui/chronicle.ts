@@ -21,7 +21,7 @@ import { calendarAt } from '../sim/calendar.ts';
 import { indexOfEvent, type WorldEvent } from '../sim/events.ts';
 import type { Sex } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
-import { CHRONICLE_WORDS, capitalize, type FeedWho, namesList } from './texts.ts';
+import { BUILT, CHRONICLE_WORDS, capitalize, type FeedWho, namesList } from './texts.ts';
 
 export interface ChronicleEntry {
   /** Id of the event in the journal. */
@@ -195,6 +195,15 @@ export function createChronicle(): Chronicle {
         if (event.first) {
           add(event, 'first_item', event.villager, { item: DATA.recipes.get(event.recipe).first });
         }
+        return;
+      // Step 3.3: a new roof, the first of its kind — more solemnly.
+      case 'building_finished':
+        add(event, event.first ? 'first_building' : 'building', event.builders[0] ?? 0, {
+          building: BUILT[event.def]?.what ?? event.def,
+          builders: namesList(
+            event.builders.flatMap((id) => people.get(id)?.name ?? []).slice(0, 4),
+          ),
+        });
         return;
       case 'fire_lit':
         add(event, event.first ? 'first_fire' : 'fire_lit', event.villager, {});

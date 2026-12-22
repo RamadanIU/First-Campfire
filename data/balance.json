@@ -155,6 +155,17 @@
     "workshopOffset": { "x": -6, "y": 1 },
     "workshopReach": 9
   },
+  "building": {
+    "plotFrom": 6,
+    "plotReach": 20,
+    "graveTiles": 4,
+    "southPenalty": 3,
+    "shiftTicks": 40,
+    "unloadTicks": 6,
+    "helpPerDay": 24,
+    "bedTiles": 28,
+    "coldPoints": 50
+  },
   "fire": {
     "fuelPerDay": {
       "spring": 1,
