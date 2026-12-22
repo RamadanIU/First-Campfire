@@ -55,6 +55,10 @@ describe('критерий: ближние кусты пустеют — за я
   // ×1.19 of spring — noise of a small sample; over 40 worlds ×1.27. «The last trip a third longer
   // than the first» stood right on the mean: over the same 40 worlds ×1.29 both before traits and
   // with them — the 20 worlds passed by luck; the threshold is now a fifth.
+  // Stage 3 (agreed with the owner, 2026-12-22): both thresholds stood above the true mean. Over 160
+  // worlds the last trip is ×1.18 of the first before step 3.1 and ×1.17 after it, autumn is ×1.10 of
+  // spring — the forty worlds passed ×1.2 by luck. Now a tenth and a twentieth: still red if bushes stop
+  // running out.
   it('40 миров × 5 лет: последний поход года за ягодами дальше первого; осенью дальше, чем весной', () => {
     let first = 0;
     let last = 0;
@@ -82,10 +86,10 @@ describe('критерий: ближние кусты пустеют — за я
     }
     const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
     expect(years).toBeGreaterThan(40);
-    // On average the last trip of a year is longer than the first by a fifth at least (≈ ×1.3).
-    expect(last / years).toBeGreaterThan(1.2 * (first / years));
+    // On average the last trip of a year is longer than the first by a tenth at least (≈ ×1.17).
+    expect(last / years).toBeGreaterThan(1.1 * (first / years));
     expect(farther / years).toBeGreaterThan(0.5);
-    expect(mean(bySeason.autumn!)).toBeGreaterThan(1.2 * mean(bySeason.spring!));
+    expect(mean(bySeason.autumn!)).toBeGreaterThan(1.05 * mean(bySeason.spring!));
   }, 120_000);
 });
 
