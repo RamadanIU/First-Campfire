@@ -13,6 +13,7 @@
  */
 
 import { DATA } from '../src/data/index.ts';
+import { WORK_ACTIVITIES } from '../src/data/tables.ts';
 import { calendarAt } from '../src/sim/calendar.ts';
 import { indexOfEvent, type WorldEvent } from '../src/sim/events.ts';
 import { mouthsOf } from '../src/sim/family.ts';
@@ -175,7 +176,8 @@ export function meadow(width: number, height: number): string[] {
  * and is carried plus all that was burnt (step 1.9) and rotted (step 1.10), eaten from the store and
  * spoiled (step 1.11b) adds up to all that fell and was picked from bushes, one stack per tile
  * within its size, stacks only where things may lie and the pile's on its tiles, nothing on the
- * middle of the camp (the fire), a load only while the plan carries things (work, the fire).
+ * middle of the camp (the fire), a load only while the plan carries things (work, the fire), a task
+ * of the board (step 3.2) only while the plan works on it.
  */
 export function brokenRules(world: World): string[] {
   const broken: string[] = [];
@@ -209,6 +211,11 @@ export function brokenRules(world: World): string[] {
     if ((item.place === 'pile') !== isPileTile(world, item.x, item.y)) {
       broken.push(`стопка #${item.id} (${item.place}) на ${at} — не своё место`);
     }
+  }
+  // Step 3.2: a task of the board lives only as long as the plan that carries it out.
+  for (const { id, task, plan } of world.villagers.list) {
+    const working = (WORK_ACTIVITIES as readonly string[]).includes(plan.activity);
+    if (task && !working) broken.push(`житель ${id} держит задачу, а занят «${plan.activity}»`);
   }
   const ids = world.items.list.map((item) => item.id);
   if (ids.some((id, i) => i > 0 && id <= ids[i - 1]!)) broken.push('список не по порядку id');

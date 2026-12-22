@@ -11,7 +11,7 @@
  *     `ai.halfAvailabilityTiles` tiles of grass — nearer sources win; character — what the
  *     villager's traits put on it (step 2.6, ./traits.ts: a hard worker works more); context — the phase of the day for sleep; the family (step 2.3,
  *     ./family.ts `workFactor`) — work at half with an infant in arms, no heavy work near one's term. Rest has a constant
- *     utility, `ai.restUtility`; work — `ai.haulUtility`.
+ *     utility, `ai.restUtility`; work — the board of needs (step 3.2).
  *   - A little randomness keeps the two from acting like robots: every option's utility is
  *     multiplied by 1 ± `ai.jitterPercent` %, one draw per option from the stream `minds`, always
  *     the same number of draws whatever is chosen.
@@ -34,11 +34,11 @@
  *     `ai.logSize`): the options with their scores, the plan given up and the bar it set — any act
  *     can be explained by it (the debug view `debug=mind`).
  *
- * Work (step 1.7): carrying things lying loose to the pile at the camp — `ai.haulUtility` ×
- * availability of the nearest loose item whose resource has room in the pile. It beats rest, so
- * free time goes to work, and loses to a pressing need. The need of wood (step 1.9) makes it worth
- * more while the pile holds less than `fire.woodReserve` branches. In the cold (step 1.10) one does
- * not go farther for work than one's warmth lasts there and back (`coldReach`).
+ * Work (steps 1.7, 1.11b, 3.1) — carrying branches and nuts home, storing, crafting — comes from the
+ * board of needs since step 3.2 (./board.ts, `askBoard`): one more option of the choice, worth what
+ * the need is worth to the settlement. It beats rest, so free time goes to work, and loses to a
+ * pressing need. In the cold (step 1.10) one does not go farther for work than one's warmth lasts
+ * there and back (`coldReach`).
  *
  * The fire (step 1.9, ./fire.ts): `kindle` — light it when it does not burn and the pile holds
  * branches enough (worth more than work); `stoke` — feed it, the more urgent the less wood is left
