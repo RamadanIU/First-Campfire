@@ -1058,6 +1058,22 @@ try {
       `меню «Мир» открывается: ${await text(page, '.world-panel-clock')}`,
     );
 
+    // The window «Нужды поселения» (step 3.2): opens by its button in place of the chronicle, names
+    // who is busy with what; a click on a person opens its card.
+    await page.click('.hud-history-button');
+    await page.click('.hud-needs-button');
+    const people = await page.evaluate<number>("document.querySelectorAll('.needs-person').length");
+    const named = await text(page, '.needs-person b');
+    const swapped = (await page.isVisible('.needs')) && (await page.isHidden('.history'));
+    await page.click('.needs-person');
+    await page.waitForTimeout(150);
+    const card = await text(page, '.hud-card-title');
+    await page.click('.needs-close');
+    check(
+      swapped && people === 2 && named === card && (await page.isHidden('.needs')),
+      `окно «Нужды поселения»: ${people} жителя, щелчок по «${named}» — карточка «${card}», «×» закрывает`,
+    );
+
     // Thought bubbles (step 1.12): on by default; the button in the menu and the key B switch them.
     const bubbles = () => text(page, '.world-panel-bubbles');
     const before = await bubbles();

@@ -5,6 +5,8 @@
     "short": "дрова на ближайшие дни",
     "why": "без дров погаснет костёр: ни тепла, ни света ночью",
     "icon": "branches",
+    "unit": ["ветка", "ветки", "веток"],
+    "shows": "stock",
     "worth": { "least": 0.28, "most": 0.36 },
     "work": [{ "activity": "haul", "factor": 1 }]
   },
@@ -14,6 +16,8 @@
     "short": "дрова на зиму",
     "why": "зимой костёр съедает втрое больше, а носить по морозу тяжело",
     "icon": "branches",
+    "unit": ["ветка", "ветки", "веток"],
+    "shows": "stock",
     "worth": { "least": 0.25, "most": 0.32 },
     "work": [{ "activity": "haul", "factor": 1 }]
   },
@@ -23,6 +27,8 @@
     "short": "еда на зиму",
     "why": "ягод зимой нет — выручают орехи, запасённые с осени",
     "icon": "nuts",
+    "unit": ["горсть", "горсти", "горстей"],
+    "shows": "stock",
     "worth": { "least": 0.3, "most": 0.5 },
     "work": [{ "activity": "store", "factor": 1 }, { "activity": "scout", "factor": 0.9 }]
   },
@@ -32,6 +38,8 @@
     "short": "ягоды к столу",
     "why": "горсть ягод у костра — чтобы малышам не ходить далеко",
     "icon": "berries",
+    "unit": ["горсть", "горсти", "горстей"],
+    "shows": "stock",
     "worth": { "least": 0.26, "most": 0.27 },
     "work": [{ "activity": "store", "factor": 1 }]
   },
@@ -41,15 +49,19 @@
     "short": "орудия и корзины для всех",
     "why": "с корзиной уносят вдвое больше, с рубилом и ножом работают быстрее",
     "icon": "hand_axe",
+    "unit": ["вещь", "вещи", "вещей"],
+    "shows": "stock",
     "worth": { "least": 0.34, "most": 0.46 },
     "work": [{ "activity": "supply", "factor": 0.95 }, { "activity": "craft", "factor": 1 }, { "activity": "equip", "factor": 1.1 }]
   },
   {
     "id": "scattered",
     "name": "Подобрать брошенное",
-    "short": "порядок: подобрать брошенное",
+    "short": "подобрать брошенное",
     "why": "вещи и еда, оставленные на земле, пропадут",
     "icon": "bast",
+    "unit": ["вещь", "вещи", "вещей"],
+    "shows": "left",
     "worth": { "least": 0.24, "most": 0.3 },
     "work": [{ "activity": "haul", "factor": 1 }]
   }

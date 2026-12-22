@@ -31,6 +31,7 @@ describe('parseParams', () => {
       bubbles: null,
       layer: null,
       history: null,
+      needs: false,
       level: 'notable',
       lens: 'none',
       worldFromUrl: true,
@@ -58,6 +59,11 @@ describe('parseParams', () => {
     expect(parseParams('?bubbles=1').bubbles).toBe(true);
     expect(parseParams('?bubbles=x').bubbles).toBeNull();
     expect(parseParams('').bubbles).toBeNull();
+  });
+
+  it('reads needs= — the window «Нужды поселения» (step 3.2)', () => {
+    expect(parseParams('?needs=1').needs).toBe(true);
+    expect(parseParams('?needs=0').needs).toBe(false);
   });
 
   it('reads history=, level=, lens= — the window of history (step 2.10)', () => {

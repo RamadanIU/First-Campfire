@@ -20,6 +20,14 @@ export function boardSchema<const A extends string>(
       }),
       why: text({ maxLength: 120, doc: 'Почему это нужно — строка в окне' }),
       icon: sprite,
+      unit: list(text({ maxLength: 20 }), {
+        min: 3,
+        max: 3,
+        doc: 'В чём считается: «ветка, ветки, веток»',
+      }),
+      shows: oneOf(['stock', 'left'], {
+        doc: 'Что показать в окне: stock — «есть 3 из 13», left — «осталось 3» (дела, которых не должно быть)',
+      }),
       worth: obj(
         {
           least: num({ min: 0, max: 1, doc: 'когда не хватает чуть-чуть' }),

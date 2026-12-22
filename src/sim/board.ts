@@ -222,7 +222,7 @@ export function countNeeds(world: World): void {
 }
 
 /** How loud a need is, 0…1: the complaints for every one who could complain. */
-function loudness(world: World, need: NeedState): number {
+export function loudness(world: World, need: NeedState): number {
   return Math.min(1, need.priority / Math.max(1, world.villagers.list.length));
 }
 
