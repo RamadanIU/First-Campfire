@@ -1,6 +1,7 @@
 import type { ChronicleLevel } from '../data/tables.ts';
 import { isZoom, type Zoom } from '../render/camera.ts';
 import { HISTORY_TABS, type HistoryTab, TREE_LENSES, type TreeLens } from '../ui/historyTabs.ts';
+import { MAP_LAYERS, type MapLayer } from '../ui/mapLayers.ts';
 import { isSpeed, type Speed } from './loop.ts';
 
 /**
@@ -106,6 +107,8 @@ export interface LaunchParams {
    * as the observer left them (key B, the menu «Мир»).
    */
   bubbles: boolean | null;
+  /** The layer of the map shown at the start (step 3.6): `layer=wear`; null — the map as it is. */
+  layer: MapLayer | null;
   /**
    * The window of the kin's history open at the start (step 2.10): `history=chronicle`, `tree`,
    * `population`; null — closed.
@@ -144,6 +147,7 @@ export const DEFAULT_PARAMS: LaunchParams = {
   select: null,
   menu: false,
   bubbles: null,
+  layer: null,
   history: null,
   level: 'notable',
   lens: 'none',
@@ -247,6 +251,7 @@ export function parseParams(search: string): LaunchParams {
     select: parseInteger(query.get('select'), 1),
     menu: query.get('menu') === '1',
     bubbles: query.get('bubbles') === '0' ? false : query.get('bubbles') === '1' ? true : null,
+    layer: parseWord(query.get('layer'), MAP_LAYERS),
     history: parseWord(query.get('history'), HISTORY_TABS),
     level: parseWord(query.get('level'), ['daily', 'notable', 'epochal'] as const) ?? 'notable',
     lens: parseWord(query.get('lens'), TREE_LENSES) ?? 'none',

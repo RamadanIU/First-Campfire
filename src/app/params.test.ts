@@ -29,6 +29,7 @@ describe('parseParams', () => {
       select: null,
       menu: false,
       bubbles: null,
+      layer: null,
       history: null,
       level: 'notable',
       lens: 'none',
@@ -44,6 +45,12 @@ describe('parseParams', () => {
     expect(parseParams('?menu=1').menu).toBe(true);
     expect(parseParams('?menu=0').menu).toBe(false);
     expect(parseParams('').menu).toBe(false);
+  });
+
+  it('reads layer=wear (step 3.6); an unknown layer — the map as it is', () => {
+    expect(parseParams('?layer=wear').layer).toBe('wear');
+    expect(parseParams('?layer=gold').layer).toBeNull();
+    expect(parseParams('').layer).toBeNull();
   });
 
   it('reads bubbles=0 / bubbles=1 (step 1.12); otherwise null — as the observer left them', () => {

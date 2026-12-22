@@ -1,6 +1,6 @@
 /**
- * The map: a grid of tiles in layers (GDD §2.2). So far two layers — the ground (grass, sand,
- * water…) and the object standing on the tile (a tree, a bush, a boulder…).
+ * The map: a grid of tiles in layers (GDD §2.2): the ground (grass, sand, water…), its cover
+ * (trampled grass, a trail — step 3.6) and the object standing on the tile (a tree, a bush…).
  *
  * Every layer is a typed array over the whole map, row by row: tile (x, y) is at index
  * `y * width + x`. Typed arrays are plain data for the world: the hash and saves handle them
@@ -11,23 +11,19 @@
  * - `ground` holds the index of the type of ground in `groundTypes` — a copy of the ids of
  *   data/terrain.json taken when the map was made, so a save does not depend on the order of the
  *   table.
+ * - `cover` holds the index of the cover in `coverTypes` (a copy of the ids of data/covers.json, as
+ *   with the ground); 0 — untouched land. Set by ./wear.ts from the field `wear`.
  * - `object` holds the id of the object on the tile (0 — none); the objects themselves, with their
  *   state, live in `world.objects` (./objects.ts).
  * - `fields` — the hidden numbers of a tile (GDD §2.2: fertility, moisture, wear of paths…): a
- *   typed array per field, added by the step that first needs it. Empty so far.
+ *   typed array per field, added by the step that first needs it. So far — `wear` (step 3.6), in
+ *   hundredths (./wear.ts).
  */
 import { DATA } from '../data/index.ts';
 import type { Terrain } from '../data/tables.ts';
 
 /** Hidden fields of a tile (GDD §2.2). Each is a Uint8Array over the map once a step fills it. */
-export type TileField =
-  | 'fertility'
-  | 'moisture'
-  | 'temperature'
-  | 'wear'
-  | 'pollution'
-  | 'appeal'
-  | 'plot';
+export type TileField = 'fertility' | 'moisture' | 'temperature' | 'pollution' | 'appeal' | 'plot';
 
 export interface WorldMap {
   /** Size in tiles. */
@@ -39,10 +35,14 @@ export interface WorldMap {
   groundTypes: string[];
   /** Ground layer: index into `groundTypes` per tile. */
   ground: Uint8Array;
+  /** Ids of the covers (data/covers.json); `cover` holds indices into this list. */
+  coverTypes: string[];
+  /** Cover layer (step 3.6): index into `coverTypes` per tile, 0 — untouched land. */
+  cover: Uint8Array;
   /** Object layer: id of the object standing on the tile, 0 — none. */
   object: Uint32Array;
-  /** Hidden fields of tiles, filled by later steps (GDD §2.2). */
-  fields: Partial<Record<TileField, Uint8Array>>;
+  /** Hidden fields of tiles (GDD §2.2): the wear in hundredths; the rest are filled by later steps. */
+  fields: { wear: Uint16Array } & Partial<Record<TileField, Uint8Array>>;
 }
 
 /** An empty map of the given size: everything is the first type of ground, no objects. */
@@ -56,8 +56,10 @@ export function createMap(width: number, height: number, chunkSize: number): Wor
     chunkSize,
     groundTypes: DATA.terrain.records.map((terrain) => terrain.id),
     ground: new Uint8Array(width * height),
+    coverTypes: DATA.covers.records.map((cover) => cover.id),
+    cover: new Uint8Array(width * height),
     object: new Uint32Array(width * height),
-    fields: {},
+    fields: { wear: new Uint16Array(width * height) },
   };
 }
 
@@ -104,6 +106,23 @@ export function touchMap(map: WorldMap): void {
 /** How many times the layers of `map` changed since it was made (see `touchMap`). */
 export function mapVersion(map: WorldMap): number {
   return versions.get(map) ?? 0;
+}
+
+/**
+ * Changes of the cover layer, per map (step 3.6), counted apart from `touchMap`: a trail changes how
+ * fast one walks, never where one can — what is derived from passability alone (`reachableFrom`, the
+ * lands of the animals) stays as it is.
+ */
+const coverVersions = new WeakMap<WorldMap, number>();
+
+/** The cover of some tile of `map` changed. */
+export function touchCover(map: WorldMap): void {
+  coverVersions.set(map, (coverVersions.get(map) ?? 0) + 1);
+}
+
+/** How many times the cover of `map` changed since it was made (see `touchCover`). */
+export function coverVersion(map: WorldMap): number {
+  return coverVersions.get(map) ?? 0;
 }
 
 /** The type of ground at (x, y) from data/terrain.json. */

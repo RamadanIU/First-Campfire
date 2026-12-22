@@ -1,0 +1,7 @@
+[
+  { "id": "untouched", "name": "Нетронутая земля", "look": null, "from": 0, "place": "anywhere", "speed": 1, "wetSpeed": 1, "bare": false },
+  { "id": "trampled", "name": "Примятая трава", "look": "trampled", "from": 20, "place": "anywhere", "speed": 1.05, "wetSpeed": 1.05, "bare": false },
+  { "id": "trail", "name": "Тропинка", "look": "trail", "from": 60, "place": "ways", "speed": 1.15, "wetSpeed": 1.15, "bare": true },
+  { "id": "road", "name": "Грунтовая дорога", "look": "road", "from": 150, "place": "ways", "speed": 1.3, "wetSpeed": 0.8, "bare": true },
+  { "id": "yard", "name": "Вытоптанная стоянка", "look": "yard", "from": 60, "place": "camp", "speed": 1.05, "wetSpeed": 1.05, "bare": true }
+]

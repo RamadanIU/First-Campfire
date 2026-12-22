@@ -38,7 +38,7 @@ import {
   type Scout,
   woodShort,
 } from './minds.ts';
-import { leastCost } from './path.ts';
+import { straightWay } from './path.ts';
 import { ageOf } from './profile.ts';
 import { skillFor, skillOf } from './skills.ts';
 import type { Villager, WalkPurpose } from './villagers.ts';
@@ -314,7 +314,7 @@ function outbid(
 ): boolean {
   if (job.own || isLearner(world, villager)) return false;
   const bid = (one: Villager) =>
-    fitOf(world, one, job.activity) * availability(leastCost(one, found.goal));
+    fitOf(world, one, job.activity) * availability(straightWay(one, found.goal));
   const mine = bid(villager) * DATA.balance.board.outbid;
   let hands = Math.ceil(leftOf(need) / Math.max(1, job.count));
   for (const other of world.villagers.list) {

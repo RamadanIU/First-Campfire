@@ -7,8 +7,9 @@
  *   - No cutting corners: a diagonal step needs both tiles beside it passable too — nobody walks
  *     through the corner of a tree or of the water.
  *   - A step costs its length (1 or √2) divided by the speed of the ground it enters
- *     (data/terrain.json, `speed`): sand is slower than grass. This is the hook for paths and
- *     roads (GDD §6.1): a trodden tile will simply be faster.
+ *     (data/terrain.json, `speed`): sand is slower than grass. A trodden tile is faster (step 3.6,
+ *     GDD §6.1: × the `speed` of its cover, data/covers.json), so ways are drawn to trails and wear
+ *     them deeper — trails feed themselves.
  *   - The search looks at no more than `limit` tiles (data/balance.json, `movement.pathSearchTiles`):
  *     a target too far or out of reach is given up instead of hanging the game (GDD §2.4).
  *
@@ -17,7 +18,7 @@
  * between searches (they are not part of the world) and reset by stamps, not by clearing.
  */
 import { DATA } from '../data/index.ts';
-import { inside, mapVersion, tileIndex, type WorldMap } from './map.ts';
+import { coverVersion, inside, mapVersion, type WorldMap } from './map.ts';
 import { defOf, findObject, type MapObjects } from './objects.ts';
 
 export interface Tile {
@@ -86,40 +87,36 @@ function groundSpeeds(map: WorldMap): number[] {
   });
 }
 
-/** The fastest ground of all: the heuristic must never overestimate the cost. */
-function fastestGround(): number {
-  let best = 0;
-  for (const terrain of DATA.terrain.records) {
-    if (terrain.walkable && terrain.speed !== null && terrain.speed > best) best = terrain.speed;
-  }
-  return best;
+/** Speed of each cover of the map (index — as in `map.cover`), × the speed of the ground under it. */
+function coverSpeeds(map: WorldMap): number[] {
+  return map.coverTypes.map((id) => DATA.covers.get(id).speed);
 }
 
 /**
- * The least a way from `from` to `to` can cost, tiles of grass (straight and diagonal steps on the
- * fastest ground, nothing in the way): no path is cheaper — a quick «too far?» before a search.
+ * The way from `from` to `to` over open grass, tiles: straight and diagonal steps, nothing in the
+ * way. An estimate of a walk before its path is known (the way back to the camp in a frost).
  */
-export function leastCost(from: Tile, to: Tile): number {
+export function straightWay(from: Tile, to: Tile): number {
   const dx = Math.abs(from.x - to.x);
   const dy = Math.abs(from.y - to.y);
-  return (Math.abs(dx - dy) + DIAGONAL * Math.min(dx, dy)) / fastestGround();
+  return Math.abs(dx - dy) + DIAGONAL * Math.min(dx, dy);
+}
+
+/**
+ * The least a way from `from` to `to` can cost: `straightWay` as if all of it went over the fastest
+ * ground of the map (step 3.6: a trail, a road) — no path is cheaper: a quick «too far?» before a
+ * search.
+ */
+export function leastCost(map: WorldMap, from: Tile, to: Tile): number {
+  return straightWay(from, to) / fastestOn(map);
 }
 
 /**
  * Speed of walking onto tile (x, y) relative to grass: 0 — one cannot (water, a tree, outside
- * the map), otherwise the ground's speed (data/terrain.json).
+ * the map), otherwise the ground's speed (data/terrain.json) × its cover's (data/covers.json).
  */
 export function tileSpeed(map: WorldMap, objects: MapObjects, x: number, y: number): number {
-  if (!inside(map, x, y)) return 0;
-  const index = tileIndex(map, x, y);
-  const terrain = DATA.terrain.get(map.groundTypes[map.ground[index]!]!);
-  if (!terrain.walkable || terrain.speed === null) return 0;
-  const id = map.object[index]!;
-  if (id !== 0) {
-    const object = findObject(objects, id);
-    if (object && !defOf(object).walkable) return 0;
-  }
-  return terrain.speed;
+  return inside(map, x, y) ? speedGrid(map, objects)[y * map.width + x]! : 0;
 }
 
 /**
@@ -140,19 +137,39 @@ export function canStep(
 }
 
 /**
- * The speed of entering each tile of a map (0 — blocked: water, a tree…), rebuilt only when its
- * layers change (`touchMap`, ./map.ts) — step 2.12: a search no longer works it out tile by tile.
- * Kept outside the world, like the scratch arrays.
+ * What is worked out from the layers of a map and kept until they change, outside the world, like the
+ * scratch arrays: `passable` — the ground's speed of each tile, 0 — blocked: water, a tree… (step
+ * 2.12; rebuilt after `touchMap`, ./map.ts); `speeds` — the same × the cover's speed (step 3.6;
+ * rebuilt after `touchCover` too — cheaply, trails change every few days); `fastest` — the fastest
+ * ground and cover lying anywhere on the map: the heuristic must never overestimate the cost.
  */
-const speedGrids = new WeakMap<
-  WorldMap,
-  { version: number; objects: MapObjects; speeds: Float64Array }
->();
+interface Grids {
+  version: number;
+  coverVersion: number;
+  objects: MapObjects;
+  passable: Float64Array;
+  speeds: Float64Array;
+}
+
+const grids = new WeakMap<WorldMap, Grids>();
 
 function speedGrid(map: WorldMap, objects: MapObjects): Float64Array {
   const version = mapVersion(map);
-  const kept = speedGrids.get(map);
-  if (kept && kept.version === version && kept.objects === objects) return kept.speeds;
+  const cover = coverVersion(map);
+  const kept = grids.get(map);
+  const same = kept !== undefined && kept.version === version && kept.objects === objects;
+  if (same && kept.coverVersion === cover) return kept.speeds;
+  const passable = same ? kept.passable : passableGrid(map, objects);
+  const byCover = coverSpeeds(map);
+  const speeds = new Float64Array(passable.length);
+  for (let index = 0; index < speeds.length; index++) {
+    speeds[index] = passable[index]! * byCover[map.cover[index]!]!;
+  }
+  grids.set(map, { version, coverVersion: cover, objects, passable, speeds });
+  return speeds;
+}
+
+function passableGrid(map: WorldMap, objects: MapObjects): Float64Array {
   const speeds = groundSpeeds(map);
   const grid = new Float64Array(map.width * map.height);
   for (let index = 0; index < grid.length; index++) {
@@ -166,8 +183,31 @@ function speedGrid(map: WorldMap, objects: MapObjects): Float64Array {
     }
     grid[index] = speed;
   }
-  speedGrids.set(map, { version, objects, speeds: grid });
   return grid;
+}
+
+/**
+ * The fastest ground with its cover anywhere on the map (objects aside): while no trail is trodden
+ * searches look no wider than before; a single road on the map makes every estimate more careful.
+ */
+const fastest = new WeakMap<WorldMap, { version: number; coverVersion: number; speed: number }>();
+
+function fastestOn(map: WorldMap): number {
+  const version = mapVersion(map);
+  const cover = coverVersion(map);
+  const kept = fastest.get(map);
+  if (kept && kept.version === version && kept.coverVersion === cover) return kept.speed;
+  const ground = groundSpeeds(map);
+  const byCover = coverSpeeds(map);
+  let speed = 0;
+  for (let index = 0; index < map.ground.length; index++) {
+    const here = ground[map.ground[index]!]! * byCover[map.cover[index]!]!;
+    if (here > speed) speed = here;
+  }
+  // A map of water alone: nowhere to go, any speed will do.
+  if (speed === 0) speed = 1;
+  fastest.set(map, { version, coverVersion: cover, speed });
+  return speed;
 }
 
 /**
@@ -504,7 +544,7 @@ export function findPath(
   if (tileSpeed(map, objects, to.x, to.y) === 0 || avoid?.(to.x, to.y)) {
     return { ok: false, reason: 'blocked', explored: 0 };
   }
-  const fastest = fastestGround();
+  const fastest = fastestOn(map);
   const goal = to.y * map.width + to.x;
   const result = search(
     map,
@@ -553,7 +593,7 @@ export function findNearest(
 ): NearestResult {
   const limit = options.limit ?? DATA.balance.movement.pathSearchTiles;
   const towards = options.towards;
-  const fastest = fastestGround();
+  const fastest = fastestOn(map);
   // Asked of every tile looked at (step 3.2): the targets lie flat in one array, x and y in turn.
   const targets = Int32Array.from(towards?.flatMap(({ x, y }) => [x, y]) ?? []);
   const { atLeast } = options;

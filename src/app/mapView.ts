@@ -17,6 +17,7 @@ import {
 import { burningFire, drawFlames, drawSmoke, drawSparks, fireLight } from '../render/fire.ts';
 import { drawFireflies } from '../render/fireflies.ts';
 import { daylightAt, hazeAt, shadeRect } from '../render/lighting.ts';
+import { drawLens } from '../render/mapLenses.ts';
 import { createMapRenderer, type PixelRect, type SeasonalArt } from '../render/mapRenderer.ts';
 import { drawPlaceMark, drawSelection, PLACE_MARK_MS } from '../render/selection.ts';
 import { createSpriteSheet } from '../render/spriteSheet.ts';
@@ -30,6 +31,7 @@ import { findObject } from '../sim/objects.ts';
 import type { Tile } from '../sim/path.ts';
 import { findVillager, orderWalk, type Villager } from '../sim/villagers.ts';
 import { stepWorld, type World } from '../sim/world.ts';
+import { type MapLayer, nextLayer } from '../ui/mapLayers.ts';
 import { DEBUG, deathNote, MIND, needsLine, villagerName } from '../ui/texts.ts';
 import { bindCameraInput, type CameraControl, createCameraControl } from './cameraControl.ts';
 import { bindSpeedKeys } from './controls.ts';
@@ -92,6 +94,10 @@ export interface MapView {
   bubbles(): boolean;
   /** Show or hide the thought bubbles (key B, the menu «Мир»); remembered in the browser. */
   setBubbles(on: boolean): void;
+  /** The layer of the map shown over it (step 3.6), null — none. */
+  layer(): MapLayer | null;
+  /** Show another layer (key L — the next one, the menu «Мир», `layer=` at the start). */
+  setLayer(layer: MapLayer | null): void;
   /** Choose a villager (null — none); `select=` in the address chooses one at the start. */
   select(id: number | null): void;
   /** Fly the camera to a tile and mark the place for a few seconds (a click on the event feed). */
@@ -162,6 +168,7 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
       // A full or forbidden storage: the choice lasts until the page is closed.
     }
   };
+  let layer: MapLayer | null = params.layer;
   const loop = createGameLoop(() => stepWorld(world), {
     ticksPerSecond: TIME.ticksPerSecond,
     speed: params.speed,
@@ -303,11 +310,12 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
   bindCameraInput(canvas, window, camera, onTap);
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Escape') selected = null;
-    // Thought bubbles on and off (step 1.12); not while typing in a field.
+    // Not while typing in a field. Thought bubbles on and off (step 1.12).
     const field = event.target instanceof HTMLElement && event.target.closest('input, textarea');
-    if (event.code === 'KeyB' && !field && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      setBubbles(!bubbles);
-    }
+    if (field || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'KeyB') setBubbles(!bubbles);
+    // The next layer of the map (step 3.6).
+    if (event.code === 'KeyL') layer = nextLayer(layer);
   });
 
   /** Paths of the walking villagers, the chosen one's arrow, a refused order. */
@@ -456,6 +464,8 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
         }
         if (fire) drawSparks(ctx, fire, viewX, viewY, timeMs);
         drawFireflies(ctx, layout.view, world.fireflies.swarm, alpha);
+        // Under the signs, over the light: a layer reads by day and by night (step 3.6).
+        if (layer !== null) drawLens(ctx, layout.view, world, layer);
         renderer.drawSigns(ctx, timeMs, layout.view, alpha, {
           zoom: camera.camera.zoom,
           bubbles,
@@ -522,6 +532,10 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
     selected: () => selected,
     bubbles: () => bubbles,
     setBubbles,
+    layer: () => layer,
+    setLayer(next) {
+      layer = next;
+    },
     select(id) {
       selected = id;
     },

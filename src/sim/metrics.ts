@@ -26,6 +26,7 @@ import { skillOf } from './skills.ts';
 import { count, gauge, type Metric, max, mean, min, share, sum } from './stats.ts';
 import { hasTrait } from './traits.ts';
 import type { Villager } from './villagers.ts';
+import { countCover, trailToWater } from './wear.ts';
 
 /** «весной», «летом», «осенью» — for the names of the metrics by season (berries have none in winter). */
 const SEASON_IN: Record<Exclude<Season, 'winter'>, string> = {
@@ -90,6 +91,15 @@ export const METRICS: readonly Metric[] = [
     tallied(world, 'came'),
   ),
   count('animals_gone', 'Вид животных исчез из округи', 'animals_gone'),
+  // Trodden ground (step 3.6): what covers it, whether a trail joins the camp and the water.
+  gauge('trampled', 'Примятой травы (на конец), тайлов', (world) =>
+    countCover(world.map, 'trampled'),
+  ),
+  gauge('trails', 'Тропинок (на конец), тайлов', (world) => countCover(world.map, 'trail')),
+  gauge('roads', 'Грунтовых дорог (на конец), тайлов', (world) => countCover(world.map, 'road')),
+  gauge('trail_to_water', 'Тропа от стоянки к воде (на конец): 1 — есть', (world) =>
+    trailToWater(world) ? 1 : 0,
+  ),
   // Needs (step 1.4): hunger and thirst, deaths by cause (GDD §15.2).
   count('deaths', 'Умерли', 'villager_died'),
   count('deaths_hunger', 'Умерли от голода', 'villager_died', (e) => e.reason === 'hunger'),

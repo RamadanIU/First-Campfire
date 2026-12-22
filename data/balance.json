@@ -401,6 +401,14 @@
     "neutral": 70,
     "work": 25
   },
+  "wear": {
+    "perStep": 4,
+    "decayPercent": 2,
+    "most": 600,
+    "keepShare": 0.8,
+    "noBuildAbove": 150,
+    "graveTiles": 1
+  },
   "weather": {
     "seasonTemp": {
       "spring": 12,

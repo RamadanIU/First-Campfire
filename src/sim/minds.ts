@@ -44,7 +44,8 @@
  * branches enough (worth more than work); `stoke` — feed it, the more urgent the less wood is left
  * in it, more so in the evening (it has to last the night); one villager at a time tends it. Both
  * take wood from the pile, carry it to the fire and put it in; in the evening the fire is fed to
- * last the night. `sit` — in the evening sit at the
+ * last the night, and whoever comes home late feeds it before lying down (step 3.6, `bankFire`).
+ * `sit` — in the evening sit at the
  * burning fire, facing it (leisure: a begun meal, drink or work is not broken off for it, and
  * work that would last into the evening is worth less, `fire.eveningWork`); at night sleep wins, and one goes to sleep beside the fire (the step
  * `bed` of the plan of sleep — if the hearth is near enough, else where one stands).
@@ -107,13 +108,14 @@ import {
   urgency,
   warmthPerTick,
 } from './needs.ts';
-import { defOf, hasFood, type MapObject, objectAt } from './objects.ts';
+import { defOf, hasFood, type MapObject, objectAt, TRODDEN } from './objects.ts';
 import {
   DIAGONAL,
   findNearest,
   findPath,
   isShutIn,
   leastCost,
+  straightWay,
   type Tile,
   tileSpeed,
 } from './path.ts';
@@ -128,7 +130,7 @@ import {
   type Source,
   type Villager,
 } from './villagers.ts';
-import { airTemperature, isRaining } from './weather.ts';
+import { airTemperature, isFreezing, isRaining } from './weather.ts';
 import type { World } from './world.ts';
 
 /** The four sides of a tile, in a fixed order: north, east, south, west. */
@@ -528,7 +530,7 @@ export function searchWood(world: World, villager: Villager, maxCost?: number): 
   if (!target) return null;
   const item = target;
   const from = { x: villager.x, y: villager.y };
-  if (maxCost !== undefined && leastCost(from, item) > maxCost) return null;
+  if (maxCost !== undefined && leastCost(world.map, from, item) > maxCost) return null;
   const result = findPath(world.map, world.objects, from, item, {
     avoid: occupancyFor(world, villager).taken,
   });
@@ -737,7 +739,10 @@ export function searchSeat(world: World, villager: Villager, maxCost?: number): 
   const { nearTiles, crowdTiles } = DATA.balance.fire;
   const widest = Math.max(nearTiles, crowdTiles);
   // No seat is nearer than the fire less its ring: too far — no search.
-  if (maxCost !== undefined && leastCost(from, world.camp) - widest * DIAGONAL > maxCost) {
+  if (
+    maxCost !== undefined &&
+    leastCost(world.map, from, world.camp) - widest * DIAGONAL > maxCost
+  ) {
     return null;
   }
   const occupied = occupancyFor(world, villager);
@@ -1263,8 +1268,8 @@ export function kindleWorth(world: World, villager: Villager): number {
  * Feed the fire (step 1.9): `fire.stokeUtility` × (1 − fuel / max)² — the less wood is left, the
  * more urgent; in the evening, if what is left will not last till the morning and
  * `fire.nightReserve` armfuls more (step 2.11: not dying out at dawn, when all get up), at least
- * `fire.eveningStoke`. Only when it burns, takes an armful more, the pile has wood and nobody else
- * tends it; else 0.
+ * `fire.eveningStoke`; with less than an armful left — plus the villager's cold (step 3.6). Only
+ * when it burns, takes an armful more, the pile has wood and nobody else tends it; else 0.
  */
 export function stokeWorth(world: World, villager: Villager): number {
   const { maxFuel, stokeUtility, eveningStoke } = DATA.balance.fire;
@@ -1273,9 +1278,11 @@ export function stokeWorth(world: World, villager: Villager): number {
   const { fuel } = world.fire;
   const empty = 1 - fuel / maxFuel;
   const worth = stokeUtility * empty * empty;
-  const short =
-    isEvening(world.tick) && fuel < fuelTillMorning(world) + DATA.balance.fire.nightReserve;
-  return short ? Math.max(worth, eveningStoke) : worth;
+  const short = isEvening(world.tick) && lacksNightFuel(world);
+  // Step 3.6: a dying fire warms no one for long — one who is cold feeds it as eagerly as it would
+  // light it anew (`kindleWorth`), and only then sits down to warm up.
+  const cold = fuel < 1 ? urgency(villager.needs.warmth) : 0;
+  return (short ? Math.max(worth, eveningStoke) : worth) + cold * cold;
 }
 
 /**
@@ -1451,20 +1458,8 @@ export function choose(world: World, villager: Villager, considered?: Considered
   if (best.kind === 'eat' || best.kind === 'drink' || best.kind === 'scout') {
     return precaution(world, villager, best, considered) ?? best;
   }
+  if (best.kind === 'sleep') return bankFire(world, villager, best.utility, considered) ?? best;
   return best;
-}
-
-/**
- * Is `villager` bringing a load home for a task and nearly there (step 3.2)? One lies down by the
- * fire, and the pile is beside it: the load is put in its place first, not let go two steps away.
- */
-function isBringing(world: World, villager: Villager): boolean {
-  return (
-    villager.task !== null &&
-    villager.load !== null &&
-    !villager.plan.steps.includes('gather') &&
-    leastCost(villager, world.camp.pile) <= DATA.balance.fire.nearTiles
-  );
 }
 
 /**
@@ -1480,8 +1475,17 @@ export function reconsider(
   considered?: Considered[],
 ): Choice | null {
   const best = weigh(world, villager, considered, bar, current);
+  // On the way to bed: what comes before it is looked at anew (step 3.6), as one draws near.
+  if (current === 'sleep' && (best.kind === current || best.utility <= bar)) {
+    return bankFire(world, villager, bar, considered);
+  }
   if (best.kind === current || best.utility <= bar) return null;
-  if (best.kind === 'sleep' && isBringing(world, villager)) return null;
+  if (best.kind === 'sleep') {
+    if (carriesOn(villager)) return null;
+    // With wood for the night on its way to the fire, one puts it in and then goes to bed.
+    if (current === 'stoke' && mustBank(world, villager)) return null;
+    return bankFire(world, villager, best.utility, considered) ?? best;
+  }
   if (best.kind === 'eat' || best.kind === 'drink' || best.kind === 'scout') {
     const first = precaution(world, villager, best, considered) ?? best;
     // «Drink first» while drinking already — that is the plan under way.
@@ -2066,7 +2070,7 @@ function chat(
           canTalkTo(world, other, true) &&
           Math.max(Math.abs(other.x - villager.x), Math.abs(other.y - villager.y)) <= near,
       )
-      .sort((a, b) => leastCost(villager, a) - leastCost(villager, b) || a.id - b.id)[0];
+      .sort((a, b) => straightWay(villager, a) - straightWay(villager, b) || a.id - b.id)[0];
     if (seated) {
       const utility = ceiling + sitWorth(world, villager);
       note({ kind: 'talk', utility, searched: true, nowhere: false });
@@ -2093,8 +2097,10 @@ function chat(
     coldReach(world, villager),
   );
   const free = others
-    .filter((other) => canTalkTo(world, other, false) && leastCost(villager, other) <= maxCost)
-    .sort((a, b) => leastCost(villager, a) - leastCost(villager, b) || a.id - b.id);
+    .filter(
+      (other) => canTalkTo(world, other, false) && leastCost(world.map, villager, other) <= maxCost,
+    )
+    .sort((a, b) => straightWay(villager, a) - straightWay(villager, b) || a.id - b.id);
   if (free.length === 0) {
     note({ kind: 'talk', utility: 0, searched: false, nowhere: true });
     return null;
@@ -2207,7 +2213,12 @@ function beauty(world: World, x: number, y: number): number {
       if (!inside(map, tx, ty)) continue;
       if (isWater(map, tx, ty)) points += 1;
       const object = objectAt(map, objects, tx, ty);
-      if (object && (object.def === 'flowers' || object.def === 'tall_grass')) points += 2;
+      if (
+        object &&
+        (object.def === 'flowers' || object.def === 'tall_grass') &&
+        object.state !== TRODDEN
+      )
+        points += 2;
     }
   }
   return points;
@@ -2235,7 +2246,7 @@ export function roamGoal(world: World, villager: Villager, maxCost: number): Fou
     if (!inside(map, x, y) || (x === world.camp.x && y === world.camp.y)) continue;
     if (tileSpeed(map, objects, x, y) <= 0 || objectAt(map, objects, x, y) !== undefined) continue;
     if (isTaken(world, x, y, villager) || isGoalOfAnother(world, { x, y }, villager)) continue;
-    if (leastCost(villager, { x, y }) > maxCost) continue;
+    if (leastCost(world.map, villager, { x, y }) > maxCost) continue;
     places.push({ tile: { x, y }, beauty: beauty(world, x, y) });
   }
   places.sort((a, b) => b.beauty - a.beauty);
@@ -2320,7 +2331,7 @@ function scout(
 function warmEnough(world: World, villager: Villager, goal: Tile, cost: number): boolean {
   const loss = -warmthPerTick(airTemperature(world));
   if (loss <= 0) return true;
-  const walk = (cost + leastCost(goal, world.camp)) * paceOf(villager);
+  const walk = (cost + straightWay(goal, world.camp)) * paceOf(villager);
   return villager.needs.warmth - walk * loss >= DATA.balance.ai.reservePoints;
 }
 
@@ -2330,7 +2341,7 @@ function warmEnough(world: World, villager: Villager, goal: Tile, cost: number):
  * and the way back is to the camp — the longer of the leg and the way from its end to the camp.
  */
 export function scoutReach(world: World, goal: Tile, cost: number): number {
-  return Math.max(cost, leastCost(goal, world.camp));
+  return Math.max(cost, straightWay(goal, world.camp));
 }
 
 /** Tiles another villager than `self` stands on or walks to. */
@@ -2353,7 +2364,7 @@ export function coldReach(world: World, villager: Villager): number {
   const spare = villager.needs.warmth - DATA.balance.ai.reservePoints;
   if (spare <= 0) return 0;
   const budget = spare / (loss * paceOf(villager));
-  return Math.max(0, (budget - leastCost(villager, world.camp)) / 2);
+  return Math.max(0, (budget - straightWay(villager, world.camp)) / 2);
 }
 
 /** The day a tick falls on, from 0. */
@@ -2418,6 +2429,73 @@ function precaution(
 }
 
 /**
+ * With a load, home already as night falls (step 3.6): does sleep wait till it is put down? Yes, a
+ * step or two from the pile (`fire.nearTiles`), unless one is dropping with weariness
+ * (`ai.reservePoints`): an armful carried from afar is not thrown down beside the fire (two loads of
+ * a pair's year were thrown down for sleep — a third of them within five tiles of it). Farther off
+ * night is night: the way with a load is slow, and it would cost the sleep.
+ */
+function carriesOn(villager: Villager): boolean {
+  const { action, load, needs } = villager;
+  if (load === null || needs.sleep <= DATA.balance.ai.reservePoints) return false;
+  if (action.kind === 'put_down') return true;
+  if (action.kind !== 'walk' || action.purpose !== 'carry') return false;
+  return straightWay(villager, action.goal) <= DATA.balance.fire.nearTiles;
+}
+
+/**
+ * Before lying down (step 3.6): a fire that will not last till the morning is fed first — whoever
+ * comes to it late, its evening gone on a long way home, does not lie down beside dying embers with
+ * a full pile at hand. Only from where one would walk to the fire to sleep (`bedReach`), and not one
+ * dropping with weariness (`ai.reservePoints`). It is worth what the sleep it goes ahead of is.
+ * Null — sleep may go ahead.
+ */
+function bankFire(
+  world: World,
+  villager: Villager,
+  utility: number,
+  considered?: Considered[],
+): Choice | null {
+  if (villager.action.kind === 'sleep' || !mustBank(world, villager)) return null;
+  if (stokeWorth(world, villager) === 0) return null;
+  const found = searchWood(world, villager, bedReach(world));
+  if (!found) return null;
+  considered?.push({
+    kind: 'stoke',
+    utility,
+    searched: true,
+    nowhere: false,
+    current: false,
+  });
+  return { kind: 'stoke', utility, ...found };
+}
+
+/** Is it for `villager`, not yet asleep, to see that the fire lasts the night (step 3.6)? */
+function mustBank(world: World, villager: Villager): boolean {
+  return (
+    isEveningOrNight(world.tick) &&
+    isBurning(world) &&
+    lacksNightFuel(world) &&
+    villager.needs.sleep > DATA.balance.ai.reservePoints &&
+    workFactor(world, villager, 'stoke') > 0
+  );
+}
+
+/** Will what lies in the fire not last till the morning and `fire.nightReserve` armfuls more? */
+function lacksNightFuel(world: World): boolean {
+  return world.fire.fuel < fuelTillMorning(world) + DATA.balance.fire.nightReserve;
+}
+
+/**
+ * How far one walks to sleep by the fire (step 1.9): `fire.sleepWalkTiles`; on a freezing night
+ * (step 1.10) from afar, `fire.coldSleepWalkTiles`, or one may freeze in one's sleep.
+ */
+export function bedReach(world: World): number {
+  const { sleepWalkTiles, coldSleepWalkTiles } = DATA.balance.fire;
+  return isFreezing(world) ? coldSleepWalkTiles : sleepWalkTiles;
+}
+
+/**
  * In the cold (step 1.10): would warmth fall below the reserve on a trip of `cost` to `goal` and back
  * to the fire (step 1.11b: from afar — a scout far from the camp — the way back is longer; step 1.12:
  * at the villager's own pace)? Then warm up at the fire first, ahead of `trip`. Null — warm enough,
@@ -2432,7 +2510,7 @@ function warmFirst(
   considered?: Considered[],
 ): Choice | null {
   const loss = -warmthPerTick(airTemperature(world));
-  const back = Math.max(cost, leastCost(goal, world.camp));
+  const back = Math.max(cost, straightWay(goal, world.camp));
   const walk = (cost + back) * paceOf(villager);
   if (loss <= 0 || villager.needs.warmth - walk * loss >= DATA.balance.ai.reservePoints) {
     return null;

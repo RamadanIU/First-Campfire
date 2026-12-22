@@ -5,6 +5,7 @@
  *   data/balance.json    numbers of time, life, needs and choice (GDD §2.1, §2.3, §4.2, §13)
  *   data/resources.json  resources: food, materials, products (GDD §5.1, §5.2)
  *   data/terrain.json    types of ground: can one walk there, how fast (GDD §13.1, §6.1)
+ *   data/covers.json     covers of trodden ground by wear: grass, a trail, a road (step 3.6, GDD §6.1)
  *   data/objects.json    objects of the map: trees, bushes, boulders, flowers (GDD §2.2, §3.3)
  *   data/names.json      syllables of names, a set per culture (step 2.1, GDD §8.6)
  *   data/looks.json      variants of the visible genes: skin, hair, eyes, height, build (step 2.5)
@@ -63,6 +64,8 @@ export const EXTERNAL_KINDS = {
   sprite: 'sprite',
   /** A look of the ground — an id of TERRAIN_LOOKS in src/art/terrain.ts. */
   terrainLook: 'terrain_look',
+  /** A look of trodden ground — an id of COVER_LOOKS in src/art/trails.ts (step 3.6). */
+  coverLook: 'cover_look',
   /** A ramp of the palette (src/art/palette.ts) by name: a colour a person is recoloured to. */
   ramp: 'ramp',
 } as const;
@@ -1869,6 +1872,39 @@ const balanceSchema = obj({
       doc: 'Настроение (GDD §4.2, шаг 2.7): из потребностей и воспоминаний; влияет на скорость работы и учения',
     },
   ),
+  wear: obj(
+    {
+      perStep: num({
+        min: 0.01,
+        max: 100,
+        doc: 'Сколько износа добавляет тайлу один проход жителя (GDD §6.1 — 1; у нас ходят втрое реже, ADR-052)',
+      }),
+      decayPercent: num({
+        min: 0,
+        max: 100,
+        unit: '%',
+        doc: 'Сколько износа зарастает за сутки (GDD §6.1)',
+      }),
+      most: num({ min: 1, max: 650, doc: 'Больше этого износ не растёт' }),
+      keepShare: num({
+        min: 0.1,
+        max: 1,
+        doc: 'Покрытие зарастает, когда износ упал ниже этой доли его порога (data/covers.json), — чтобы тропа не мигала у самого порога',
+      }),
+      noBuildAbove: num({
+        min: 0,
+        max: 650,
+        doc: 'На тайлах с износом больше этого строить нельзя: дорога защищена (GDD §6.1, п. 5)',
+      }),
+      graveTiles: int({
+        min: 0,
+        max: 5,
+        unit: 'тайлов',
+        doc: 'Вокруг могил земля не протаптывается: тропа не идёт через кладбище',
+      }),
+    },
+    { doc: 'Износ земли и тропы (шаг 3.6, GDD §6.1); стадии покрытия — data/covers.json' },
+  ),
   weather: obj(
     {
       seasonTemp: seasons('Температура сезона (средняя за сутки в ясную погоду)', '°', -50, 50),
@@ -2042,6 +2078,50 @@ const terrainSchema = table(
 
 export type Terrain = Infer<typeof terrainSchema>[number];
 
+// ── covers.json ────────────────────────────────────────────────────────────────────────────
+
+/** Where a cover may lie (step 3.6): everywhere; on the ways outside the camp; on the camp itself. */
+export const COVER_PLACES = ['anywhere', 'ways', 'camp'] as const;
+
+const coversSchema = table(
+  {
+    id: id({ doc: 'Идентификатор покрытия' }),
+    name: text({ maxLength: 40, doc: 'Название для игрока' }),
+    look: nullable(
+      external(EXTERNAL_KINDS.coverLook, 'вид покрытия', {
+        doc: 'Как покрытие выглядит: id вида из COVER_LOOKS (src/art/trails.ts)',
+      }),
+      'земля видна как есть',
+    ),
+    from: num({
+      min: 0,
+      max: 600,
+      doc: 'С какого износа тайла появляется (GDD §6.1); первая строка — нетронутая земля, 0',
+    }),
+    place: oneOf(COVER_PLACES, {
+      names: { anywhere: 'везде', ways: 'вне стоянки', camp: 'на стоянке' },
+      doc: 'Где бывает: на стоянке, где сидят и спят у огня, троп нет — есть вытоптанная площадка',
+    }),
+    speed: num({
+      min: 0.1,
+      max: 3,
+      unit: '×',
+      doc: 'Во сколько раз идти быстрее, чем по той же земле без покрытия (GDD §6.1)',
+    }),
+    wetSpeed: num({
+      min: 0.1,
+      max: 3,
+      unit: '×',
+      doc: 'То же в дождь: дорогу развозит (GDD §6.1)',
+    }),
+    bare: bool({ doc: 'Голая земля: цветы и высокая трава на тайле вытоптаны' }),
+  },
+  { check: ({ look, bare }) => (bare && look === null ? 'у голой земли нужен вид (look)' : null) },
+);
+
+/** A cover of a tile by its wear (step 3.6, GDD §6.1): trampled grass, a trail, a road. */
+export type Cover = Infer<typeof coversSchema>[number];
+
 // ── objects.json ───────────────────────────────────────────────────────────────────────────
 
 /**
@@ -2064,7 +2144,7 @@ const objectsSchema = table(
     states: list(id({ doc: 'Состояние' }), {
       min: 1,
       max: 16,
-      doc: 'Состояния объекта, первое — начальное. Состояние рисуется анимацией спрайта с тем же именем (ягодный куст: ripe — с ягодами, empty — пустой), а если такой нет — первой анимацией',
+      doc: 'Состояния объекта, первое — начальное. Состояние рисуется анимацией спрайта с тем же именем (ягодный куст: ripe — с ягодами, empty — пустой), а если такой нет — первой анимацией; trodden — вытоптан на тропе, не виден',
     }),
     place: nullable(
       oneOf(OBJECT_PLACES, {
@@ -2673,6 +2753,7 @@ export const TABLES = {
   balance: { file: 'data/balance.json', schema: balanceSchema },
   resources: { file: 'data/resources.json', schema: resourcesSchema },
   terrain: { file: 'data/terrain.json', schema: terrainSchema },
+  covers: { file: 'data/covers.json', schema: coversSchema },
   objects: { file: 'data/objects.json', schema: objectsSchema },
   names: { file: 'data/names.json', schema: namesSchema },
   looks: { file: 'data/looks.json', schema: looksSchema },
@@ -2733,6 +2814,8 @@ export interface GameData {
   readonly balance: Balance;
   readonly resources: Table<Resource>;
   readonly terrain: Table<Terrain>;
+  /** Covers of trodden ground by wear (step 3.6, GDD §6.1); the first — untouched land. */
+  readonly covers: Table<Cover>;
   readonly objects: Table<MapObjectDef>;
   /** Syllables of names (step 2.1, GDD §8.6): a set per culture; the first is the people of the camp. */
   readonly names: Table<NameSet>;
@@ -2777,6 +2860,7 @@ export function loadTables(raw: RawTables): GameData {
     balance: values.balance,
     resources: makeTable(values.resources, TABLES.resources.file),
     terrain: makeTable(values.terrain, TABLES.terrain.file),
+    covers: makeTable(values.covers, TABLES.covers.file),
     objects: makeTable(values.objects, TABLES.objects.file),
     names: makeTable(values.names, TABLES.names.file),
     looks: makeTable(values.looks, TABLES.looks.file),

@@ -27,7 +27,7 @@ import {
   TOWARDS_MOST,
 } from './minds.ts';
 import { urgency, warmthPerTick } from './needs.ts';
-import { findNearest, leastCost, type Tile } from './path.ts';
+import { findNearest, straightWay, type Tile } from './path.ts';
 import { occupancyFor, type Source, type Villager } from './villagers.ts';
 import { airTemperature } from './weather.ts';
 import { BENCHES } from './workshop.ts';
@@ -276,7 +276,7 @@ function craftPlace(world: World, villager: Villager, job: Job, maxCost: number)
 
 /** Is `tile` near enough to the camp to tidy up there (`board.tidyTiles`)? */
 function isNear(world: World, tile: Tile): boolean {
-  return leastCost(world.camp, tile) <= DATA.balance.board.tidyTiles;
+  return straightWay(world.camp, tile) <= DATA.balance.board.tidyTiles;
 }
 
 /**

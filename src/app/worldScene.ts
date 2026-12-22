@@ -16,6 +16,7 @@
 
 import { PALETTE, toHex } from '../art/palette.ts';
 import { SPRITES } from '../art/registry.ts';
+import { MAP_LENSES } from '../render/mapLenses.ts';
 import { createSpriteSheet, type SpriteSheet } from '../render/spriteSheet.ts';
 import { bodyOf, standingOf, swapOf } from '../render/villagers.ts';
 import type { Deceased } from '../sim/burial.ts';
@@ -27,7 +28,8 @@ import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
 import { dateOf } from '../ui/dates.ts';
 import { createHud, type Hud } from '../ui/hud.ts';
-import { capitalize, HUD, loadWarningText, SAVE_TEXT, speedName } from '../ui/texts.ts';
+import { nextLayer } from '../ui/mapLayers.ts';
+import { capitalize, HUD, LAYERS, loadWarningText, SAVE_TEXT, speedName } from '../ui/texts.ts';
 import { createMapView, type MapView } from './mapView.ts';
 import {
   type Autosave,
@@ -79,6 +81,11 @@ export function createWorldScene(context: SceneContext): Scene {
       rampColor: (ramp) => {
         const shades = PALETTE.ramps.get(ramp);
         return shades ? toHex(shades[Math.floor(shades.length / 2)]!) : null;
+      },
+      layer: {
+        shown: view.layer,
+        hide: () => view.setLayer(null),
+        colors: (layer) => MAP_LENSES[layer].colors,
       },
       history: { tab: params.history, level: params.level, lens: params.lens },
     });
@@ -228,7 +235,7 @@ function infantPortrait(
 function createWorldPanel(
   hud: Hud,
   world: World,
-  { loop, camera, debugNote, needsNotes, mindNotes, bubbles, setBubbles }: MapView,
+  { loop, camera, debugNote, needsNotes, mindNotes, bubbles, setBubbles, layer, setLayer }: MapView,
   autosave: Autosave,
   origin: 'url' | 'saved' | 'new',
   warnings: LoadWarning[],
@@ -258,6 +265,12 @@ function createWorldPanel(
   bubblesButton.className = 'world-panel-bubbles';
   bubblesButton.title = HUD.bubblesTitle;
   bubblesButton.addEventListener('click', () => setBubbles(!bubbles()));
+  // The layers of the map in turn (step 3.6).
+  const layerButton = document.createElement('button');
+  layerButton.type = 'button';
+  layerButton.className = 'world-panel-layer';
+  layerButton.title = HUD.layerTitle;
+  layerButton.addEventListener('click', () => setLayer(nextLayer(layer())));
   const toFile = document.createElement('button');
   toFile.type = 'button';
   toFile.textContent = HUD.toFile;
@@ -265,7 +278,18 @@ function createWorldPanel(
   toMenu.type = 'button';
   toMenu.textContent = HUD.toMenu;
   buttons.append(toFile, toMenu);
-  hud.menu.append(title, date, clock, view, status, hint, notes, bubblesButton, buttons);
+  hud.menu.append(
+    title,
+    date,
+    clock,
+    view,
+    status,
+    hint,
+    notes,
+    bubblesButton,
+    layerButton,
+    buttons,
+  );
 
   const debugLine = line('world-panel-debug');
   const needsBlock = line('world-panel-debug world-panel-needs');
@@ -337,6 +361,9 @@ function createWorldPanel(
       set(view, HUD.zoomLine(camera.camera.zoom));
       set(bubblesButton, HUD.bubbles(bubbles()));
       bubblesButton.setAttribute('aria-pressed', String(bubbles()));
+      const shownLayer = layer();
+      set(layerButton, HUD.layer(shownLayer === null ? null : LAYERS[shownLayer].name));
+      layerButton.setAttribute('aria-pressed', String(shownLayer !== null));
       let text: string;
       if (origin === 'url') text = HUD.fromUrl(world.seed);
       else if (autosave.error !== null) text = HUD.warn(autosave.error);

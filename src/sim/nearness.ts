@@ -68,18 +68,18 @@ export function towardsWater(map: WorldMap): (x: number, y: number) => number {
 export function leastWayTo(world: World, villager: Villager, need: Meal): number {
   if (need === 'water') {
     const way = towardsWater(world.map)(villager.x, villager.y);
-    return leastCost({ x: 0, y: 0 }, { x: way, y: 0 });
+    return leastCost(world.map, { x: 0, y: 0 }, { x: way, y: 0 });
   }
   let least = Number.POSITIVE_INFINITY;
   const from: Tile = villager;
   // One picks from beside a bush: a step nearer (over the fastest ground).
-  const step = leastCost({ x: 0, y: 0 }, { x: 1, y: 0 });
+  const step = leastCost(world.map, { x: 0, y: 0 }, { x: 1, y: 0 });
   for (const bush of believedFood(world, villager)) {
-    least = Math.min(least, Math.max(0, leastCost(from, bush) - step));
+    least = Math.min(least, Math.max(0, leastCost(world.map, from, bush) - step));
   }
   for (const item of world.items.list) {
     if (item.place !== 'pile' || !isFood(item.resource)) continue;
-    least = Math.min(least, leastCost(from, item));
+    least = Math.min(least, leastCost(world.map, from, item));
   }
   return least;
 }
