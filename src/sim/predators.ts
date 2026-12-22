@@ -274,6 +274,8 @@ const FAR = 65535;
 const fields = new WeakMap<World, { version: number; known: Map<string, Field> }>();
 /** So many goals are kept at once: a pack has a slot each round the camp. */
 const FIELDS_KEPT = 12;
+/** Scratch space of the search: nothing is kept in it. */
+let queue = new Int32Array(0);
 
 /** Steps to (x, y) from every tile; round the circle of light (`lit`), round the camp (`zone` > 0). */
 function fieldTo(world: World, x: number, y: number, lit: boolean, zone: number): Uint16Array {
@@ -289,6 +291,9 @@ function fieldTo(world: World, x: number, y: number, lit: boolean, zone: number)
     found.used = world.tick;
     return found.steps;
   }
+  const { width, height } = world.map;
+  const size = width * height;
+  let steps: Uint16Array | null = null;
   if (kept.known.size >= FIELDS_KEPT) {
     let oldest = '';
     let least = Number.POSITIVE_INFINITY;
@@ -296,13 +301,22 @@ function fieldTo(world: World, x: number, y: number, lit: boolean, zone: number)
       if (field.used >= least) continue;
       least = field.used;
       oldest = name;
+      steps = field.steps;
     }
     kept.known.delete(oldest);
   }
-  const { width, height } = world.map;
-  const land = habitatOf(world, 'land');
-  const steps = new Uint16Array(width * height).fill(FAR);
-  const queue = new Int32Array(width * height);
+  if (steps?.length !== size) steps = new Uint16Array(size);
+  steps.fill(FAR);
+  const { piece } = habitatOf(world, 'land');
+  if (queue.length < size) queue = new Int32Array(size);
+  const cx = world.camp.x;
+  const enter = (next: number, tx: number, ty: number, far: number) => {
+    if (steps[next] !== FAR || piece[next] === 0) return;
+    if (lit && Math.abs(tx - cx) < NUMBERS.lightTiles && lightDistance(world, tx, ty) < NUMBERS.lightTiles) return;
+    if (zone > 0 && inCamp(world, zone, tx, ty)) return;
+    steps[next] = far;
+    queue[end++] = next;
+  };
   steps[y * width + x] = 0;
   queue[0] = y * width + x;
   let end = 1;
@@ -310,17 +324,11 @@ function fieldTo(world: World, x: number, y: number, lit: boolean, zone: number)
     const index = queue[at]!;
     const tx = index % width;
     const ty = (index - tx) / width;
-    for (let side = 0; side < 4; side++) {
-      const nx = tx + (side === 1 ? 1 : side === 3 ? -1 : 0);
-      const ny = ty + (side === 0 ? -1 : side === 2 ? 1 : 0);
-      if (pieceAt(world, land, nx, ny) === 0) continue;
-      const next = ny * width + nx;
-      if (steps[next] !== FAR) continue;
-      if (lit && lightDistance(world, nx, ny) < NUMBERS.lightTiles) continue;
-      if (zone > 0 && inCamp(world, zone, nx, ny)) continue;
-      steps[next] = steps[index]! + 1;
-      queue[end++] = next;
-    }
+    const far = steps[index]! + 1;
+    if (ty > 0) enter(index - width, tx, ty - 1, far);
+    if (tx < width - 1) enter(index + 1, tx + 1, ty, far);
+    if (ty < height - 1) enter(index + width, tx, ty + 1, far);
+    if (tx > 0) enter(index - 1, tx - 1, ty, far);
   }
   kept.known.set(key, { steps, used: world.tick });
   return steps;
@@ -373,6 +381,14 @@ function go(
   }
   pause(world, beast, 'alert', intRange(world.rng.predators, 4, 9));
   return true;
+}
+
+/** A step at a run straight towards what is close; false — something is in the way: round it (`go`). */
+function closeIn(world: World, beast: Animal, to: Tile, far: number): boolean {
+  if (isLit(world, beast.x, beast.y)) return false;
+  return bestStep(world, beast, habitatOf(world, 'land'), true, 0.2, (x, y) =>
+    barred(world, x, y) ? -9 : far - apart({ x, y }, to),
+  );
 }
 
 /** A small step aside near the pack's place, so that they do not stand in a heap. */
@@ -721,7 +737,16 @@ function act(world: World, pack: Pack, beast: Animal, index: number, count: numb
         return;
       }
       const far = apart(beast, at);
-      go(world, beast, at, 0, far > 14 ? 'walk' : far > 7 ? 'stalk' : 'run');
+      const gait = far > 14 ? 'walk' : far > 7 ? 'stalk' : 'run';
+      // From afar the pack follows the trail, not each step of the prey: the way is found less often.
+      if (far > 7) {
+        if (apart(place, at) > 4) {
+          pack.x = at.x;
+          pack.y = at.y;
+        }
+        if (go(world, beast, { x: pack.x, y: pack.y }, 0, gait)) return;
+      } else if (closeIn(world, beast, at, far)) return;
+      go(world, beast, at, 0, gait);
       return;
     }
     case 'feast': {
@@ -803,14 +828,22 @@ export const predatorsSystem: System = {
     if (predators.packs.length === 0) return;
     let dead = false;
     for (const pack of predators.packs) {
-      const members = world.animals.list.filter((animal) => animal.group === pack.group);
-      const lead = members[0];
+      let lead: Animal | null = null;
+      let due = pack.until <= tick || tick % WATCH === 0 || tick % DAY === SETS_OFF;
+      for (const animal of world.animals.list) {
+        if (animal.group !== pack.group) continue;
+        lead ??= animal;
+        due ||= animal.until <= tick;
+      }
       if (!lead) {
         dead = true;
         continue;
       }
       const species = speciesOf(lead);
       pack.food = Math.max(0, pack.food - 100 / (predatorOf(species).hungerDays * DAY));
+      // Most of the time nobody of the pack has anything to decide.
+      if (!due) continue;
+      const members = world.animals.list.filter((animal) => animal.group === pack.group);
       if (isHostile(pack)) {
         if (pack.until <= tick) press(world, pack, species, members);
       } else {

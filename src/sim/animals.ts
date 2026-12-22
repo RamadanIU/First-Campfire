@@ -783,10 +783,11 @@ function dangersOf(world: World): Danger[] {
     dangers.push({ x: person.x, y: person.y, factor });
   }
   // A pack at rest by its den frightens no one: herds graze in its sight.
-  const resting = new Set<number>();
-  for (const pack of world.predators.packs) if (pack.mode === 'den') resting.add(pack.group);
+  const abroad = new Set<number>();
+  for (const pack of world.predators.packs) if (pack.mode !== 'den') abroad.add(pack.group);
+  if (abroad.size === 0) return dangers;
   for (const animal of world.animals.list) {
-    if (!isPredator(animal) || resting.has(animal.group)) continue;
+    if (!abroad.has(animal.group)) continue;
     dangers.push({ x: animal.toX, y: animal.toY, factor: PREDATOR_FACTOR });
   }
   return dangers;
