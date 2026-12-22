@@ -829,15 +829,16 @@ try {
       const panel = () => text(page, '.world-panel-needs');
       const first = await panel();
       check(
-        /мужчина \(житель 1\): .* · сытость \d+ · жажда \d+ · сон \d+ · тепло \d+ · общение \d+ · досуг \d+ · здоровье 100/.test(
+        /мужчина \(житель 1\): .* · сытость \d+ · жажда \d+ · сон \d+ · тепло \d+ · общение \d+ · досуг \d+ · безопасность \d+ · здоровье 100/.test(
           first,
         ) && first.includes('женщина (житель 2)'),
         `панель: ${first}`,
       );
       const seen = new Set<string>();
       let lowest = 100;
-      for (let i = 0; i < 80 && !(seen.has('eat') && seen.has('drink')); i++) {
-        await page.waitForTimeout(100);
+      // Often enough not to miss a drink: a few sips take a quarter of a second at ×20.
+      for (let i = 0; i < 200 && !(seen.has('eat') && seen.has('drink')); i++) {
+        await page.waitForTimeout(40);
         for (const v of await people()) {
           seen.add(v.action);
           lowest = Math.min(lowest, v.needs.food, v.needs.water);
@@ -858,8 +859,8 @@ try {
 
   // Step 1.6: the observer's panel. Seed 1 at tick 0: the man at (28, 27), the woman at (30, 27).
   await scenario('Семья (шаг 2.3): дети в карточке матери, карточка младенца', async (page) => {
-    // World 1, year 3, summer: Vesana carries her daughter born a season ago.
-    await open(page, '?scene=world&seed=1&ticks=11300&speed=0&zoom=2&select=2');
+    // World 1, year 3, autumn: Vesana carries her child born a season ago.
+    await open(page, '?scene=world&seed=1&ticks=13200&speed=0&zoom=2&select=2');
     const villagers = await page.evaluate<VillagerState[]>('window.__fc.world.villagers()');
     const child = villagers.find((v) => v.action === 'carried');
     const mother = villagers.find((v) => v.id === 2)!;
