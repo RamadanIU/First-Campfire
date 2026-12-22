@@ -236,6 +236,25 @@ describe('двое не стоят в одном тайле', () => {
     ticksToReach(world, man, { x: 8, y: 1 });
   });
 
+  it('праздный в узком проходе уступает дорогу: отходит, где не мешает', () => {
+    const world = worldOn(
+      ['TTTTTTTTT', '.........', 'TTTTTT.TT'],
+      [
+        { x: 0, y: 1 },
+        { x: 6, y: 2 },
+      ],
+    );
+    const [man, woman] = world.villagers.list as [Villager, Villager];
+    hold(woman);
+    orderWalk(world, man, { x: 8, y: 1 });
+    // The woman comes into the passage and stands there: there is no way round her.
+    orderWalk(world, woman, { x: 4, y: 1 });
+    ticksToReach(world, woman, { x: 4, y: 1 });
+    hold(woman);
+    expect(ticksToReach(world, man, { x: 8, y: 1 })).toBeLessThan(25 * WALK);
+    expect(woman).toMatchObject({ x: 6, y: 2 });
+  });
+
   it('тот, кто встал на путь позже, — житель ждёт, потом обходит', () => {
     const world = worldOn(meadow(9, 3), [
       { x: 0, y: 1 },

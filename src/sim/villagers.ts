@@ -132,6 +132,7 @@ import { findObject, hasFood, objectAt, takeFood } from './objects.ts';
 import {
   canStep,
   DIAGONAL,
+  findNearest,
   findPath,
   isShutIn,
   type PathResult,
@@ -2474,6 +2475,34 @@ function arrive(world: World, villager: Villager, walk: Extract<VillagerAction, 
   nextStep(world, villager, walk.source);
 }
 
+/**
+ * No way round, and one who has nothing to do stands on `path` of `villager` — in a passage one tile
+ * wide (step 3.2): it steps aside, to the nearest tile off that way, and `villager` waits for it. A
+ * whole funeral party froze behind such a one, a lake away from the fire. False — nobody to ask, or
+ * nowhere to step aside to.
+ */
+function askWay(world: World, villager: Villager, path: readonly Tile[]): boolean {
+  const other = blockerOf(world, villager, path[0]!);
+  if (other?.action.kind !== 'idle' || isStepping(other)) return false;
+  const { map, objects } = world;
+  const { taken, busy } = occupancyFor(world, other);
+  const onWay = (x: number, y: number) => path.some((tile) => tile.x === x && tile.y === y);
+  const aside = findNearest(map, objects, other, (x, y) => !onWay(x, y) && !busy(x, y), {
+    avoid: taken,
+    maxCost: DATA.balance.ai.sightTiles,
+  });
+  if (!aside.ok || aside.path.length === 0) return false;
+  other.action = {
+    kind: 'walk',
+    purpose: 'wander',
+    goal: aside.tile,
+    path: aside.path,
+    waited: 0,
+    source: null,
+  };
+  return true;
+}
+
 /** A new path to the same goal around the others; none — give up: the plan fails. */
 function replan(
   world: World,
@@ -2491,6 +2520,8 @@ function replan(
     villager.action = { ...walk, path, waited: 0 };
   } else if (result.ok) {
     arrive(world, villager, walk);
+  } else if (next !== undefined && askWay(world, villager, walk.path)) {
+    walk.waited = 0;
   } else {
     fail(world, villager, DATA.balance.villagers.giveWayTicks);
   }
