@@ -15,8 +15,10 @@ import {
   WOOD,
   warmthAt,
 } from './fire.ts';
+import { inPile, lay, pileTiles } from './items.ts';
+import { choose, reconsider, stokeWorth, warmWorth } from './minds.ts';
 import { objectAt, placeObject } from './objects.ts';
-import { placeVillager } from './villagers.ts';
+import { placeVillager, type Villager } from './villagers.ts';
 import type { World } from './world.ts';
 
 const DAY = DATA.balance.time.ticksPerDay;
@@ -119,5 +121,59 @@ describe('костёр: огонь и дрова', () => {
     world.tick = tickAt(1, 240);
     // From dusk to tomorrow's day (tick 40): 200 ticks at one armful a day.
     expect(fuelTillMorning(world)).toBeCloseTo(200 / DAY, 12);
+  });
+});
+
+describe('огонь доживает до утра (шаг 3.6)', () => {
+  /** A winter night: a fire with `fuel` armfuls, wood in the pile, villager 1 beside it, awake. */
+  function night(fuel: number): { world: World; villager: Villager } {
+    const world = withWood(fuel);
+    world.tick = tickAt(10, 290);
+    const villager = world.villagers.list[0]!;
+    lightFire(world, villager);
+    const [tile] = pileTiles(world);
+    world.items.made += lay(world, WOOD, 4, tile!.x, tile!.y);
+    villager.needs.sleep = 55;
+    return { world, villager };
+  }
+
+  it('пришёл к ночи, а огонь до утра не дотянет: сначала подкладывает, потом ложится', () => {
+    const { world, villager } = night(1);
+    expect(world.fire.fuel).toBeLessThan(fuelTillMorning(world));
+    expect(choose(world, villager)).toMatchObject({ kind: 'stoke' });
+    // On the way to bed already — the same; and with wood on its way to the fire, on it goes.
+    expect(reconsider(world, villager, 'sleep', 1)).toMatchObject({
+      kind: 'stoke',
+    });
+    expect(reconsider(world, villager, 'stoke', 0.5)).toBeNull();
+  });
+
+  it('дров в огне хватит, куча пуста или уже спит — ложится (спит дальше)', () => {
+    const enough = night(4);
+    expect(choose(enough.world, enough.villager).kind).toBe('sleep');
+    const bare = night(1);
+    bare.world.items.list = [];
+    expect(inPile(bare.world, WOOD)).toBe(0);
+    expect(choose(bare.world, bare.villager).kind).toBe('sleep');
+    const asleep = night(1);
+    asleep.villager.action = { kind: 'sleep', fainted: false };
+    expect(reconsider(asleep.world, asleep.villager, 'sleep', 1)).toBeNull();
+  });
+
+  it('с ног валится от усталости — ложится, огонь подождёт', () => {
+    const { world, villager } = night(1);
+    villager.needs.sleep = DATA.balance.ai.reservePoints;
+    expect(choose(world, villager).kind).toBe('sleep');
+  });
+
+  it('озяб, а огонь догорает — подкладывает раньше, чем садится греться', () => {
+    const { world, villager } = night(1);
+    world.tick = tickAt(11, 20);
+    world.fire.fuel = 0.3;
+    villager.needs.sleep = 90;
+    villager.needs.warmth = 20;
+    expect(stokeWorth(world, villager)).toBeGreaterThan(warmWorth(world, villager));
+    world.fire.fuel = 1.5;
+    expect(stokeWorth(world, villager)).toBeLessThan(warmWorth(world, villager));
   });
 });

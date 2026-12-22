@@ -28,6 +28,12 @@ export interface MapObject {
   stock: number;
 }
 
+/**
+ * The state of flowers and tall grass on ground trodden bare (step 3.6, ./wear.ts): not seen, not
+ * admired; the object stays and is back in its first state when the trail grows over.
+ */
+export const TRODDEN = 'trodden';
+
 export interface MapObjects {
   /** Every object of the map, in the order of ids. */
   list: MapObject[];

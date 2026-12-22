@@ -407,9 +407,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].cause.event: number',
   'events.list[].cause.kind = "decision"',
   'events.list[].cause.kind = "event"',
-  'events.list[].cause.kind = "need"',
   'events.list[].cause.kind = "rule"',
-  'events.list[].cause.need: string',
   'events.list[].cause.rule: string',
   'events.list[].cause.villager: number',
   'events.list[].cause: object',
@@ -432,7 +430,6 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].name: string',
   'events.list[].names: array',
   'events.list[].names[]: string',
-  'events.list[].need: string',
   'events.list[].object: number',
   'events.list[].other: number',
   'events.list[].own: boolean',
@@ -457,7 +454,6 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].type = "food_found"',
   'events.list[].type = "gear_worn"',
   'events.list[].type = "item_crafted"',
-  'events.list[].type = "need_ran_out"',
   'events.list[].type = "phase_started"',
   'events.list[].type = "season_started"',
   'events.list[].type = "villager_arrived"',
@@ -518,6 +514,10 @@ const CURRENT_SHAPE: string[] = [
   'items.worn: number',
   'items: object',
   'map.chunkSize: number',
+  'map.cover: Uint8Array',
+  'map.coverTypes: array',
+  'map.coverTypes[]: string',
+  'map.fields.wear: Uint16Array',
   'map.fields: object',
   'map.ground: Uint8Array',
   'map.groundTypes: array',
@@ -646,7 +646,6 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.kind = "craft"',
   'villagers.list[].action.kind = "drink"',
   'villagers.list[].action.kind = "eat"',
-  'villagers.list[].action.kind = "equip"',
   'villagers.list[].action.kind = "gaze"',
   'villagers.list[].action.kind = "idle"',
   'villagers.list[].action.kind = "kindle"',
@@ -679,7 +678,6 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.source.kind = "item"',
   'villagers.list[].action.source.kind = "pile"',
   'villagers.list[].action.source.kind = "quarry"',
-  'villagers.list[].action.source.kind = "ready"',
   'villagers.list[].action.source.kind = "spot"',
   'villagers.list[].action.source.kind = "store"',
   'villagers.list[].action.source.kind = "villager"',
@@ -772,7 +770,6 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].log[].options[].kind = "craft"',
   'villagers.list[].log[].options[].kind = "drink"',
   'villagers.list[].log[].options[].kind = "eat"',
-  'villagers.list[].log[].options[].kind = "equip"',
   'villagers.list[].log[].options[].kind = "haul"',
   'villagers.list[].log[].options[].kind = "kindle"',
   'villagers.list[].log[].options[].kind = "rest"',
@@ -986,6 +983,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   21: '5f1ead2f30b37e6f', // step 2.10: the journal's digest of routine events folded by year
   22: 'ae550df7b778d634', // step 3.7: wild animals — herds, hares, fish, their groups and tally; the stream `animals`
   23: '6a3bf1d9091b30c5', // step 3.1: the workshop, crafts (abilities, things made), villagers' gear, new counters of items
+  24: '3e94c30e56297e50', // step 3.6: the cover of the ground and its wear
 };
 
 describe('форма мира и версия формата сохранения', () => {

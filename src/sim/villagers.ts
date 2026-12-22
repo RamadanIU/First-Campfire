@@ -96,6 +96,7 @@ import { emptyMemory, type Known, look, noteFood, share } from './memory.ts';
 import {
   ACTIVITY,
   type Activity,
+  bedReach,
   type Choice,
   type Considered,
   canUse,
@@ -131,8 +132,8 @@ import {
   canStep,
   DIAGONAL,
   findPath,
-  leastCost,
   type PathResult,
+  straightWay,
   type Tile,
   tileSpeed,
 } from './path.ts';
@@ -141,7 +142,7 @@ import { chance, intRange } from './rng.ts';
 import { firstSkills, gatherReach, noSkills, type Skills, skillSpeed } from './skills.ts';
 import { changeRelation, meet, quarrelChance, talkDelta } from './social.ts';
 import { type Character, firstCharacter } from './traits.ts';
-import { isFreezing } from './weather.ts';
+import { mudFactor, tread } from './wear.ts';
 import { isWorkshopTile, openWorkshop } from './workshop.ts';
 import type { System, World } from './world.ts';
 
@@ -834,7 +835,7 @@ function restPlan(world: World): Plan {
  */
 function isDetour(cost: number, from: Tile, goal: Tile): boolean {
   const { detourFactor, detourSlack } = DATA.balance.movement;
-  return cost > leastCost(from, goal) * detourFactor + detourSlack;
+  return cost > straightWay(from, goal) * detourFactor + detourSlack;
 }
 
 /**
@@ -1034,7 +1035,10 @@ export function paceOf(villager: Villager): number {
 function stepTicks(world: World, villager: Villager): number {
   const { walkTicksPerTile, hungrySpeed } = DATA.balance.movement;
   const diagonal = villager.toX !== villager.x && villager.toY !== villager.y;
-  const ground = tileSpeed(world.map, world.objects, villager.toX, villager.toY) || 1;
+  // Step 3.6: a trail is faster than grass, a road in the rain is mud.
+  const ground =
+    (tileSpeed(world.map, world.objects, villager.toX, villager.toY) || 1) *
+    mudFactor(world, villager.toX, villager.toY);
   // Step 2.8: an elder slows down year by year (./aging.ts).
   const elderMul = elderPace(villager, world.tick);
   const working = villager.action.kind === 'walk' && WORK_WALKS.has(villager.action.purpose);
@@ -1060,6 +1064,8 @@ function advance(world: World, villager: Villager, time: number): number {
   villager.x = villager.toX;
   villager.y = villager.toY;
   villager.progress = 0;
+  // Step 3.6: every step wears the ground down a little.
+  tread(world, villager.x, villager.y);
   return Math.max(0, time - left);
 }
 
@@ -1214,11 +1220,7 @@ function startPlan(
  * within `fire.sleepWalkTiles`; there already, or none near — lie down here.
  */
 function bed(world: World, villager: Villager): void {
-  // A freezing night (step 1.10): to the fire from afar, or one may freeze in one's sleep.
-  const { sleepWalkTiles, coldSleepWalkTiles } = DATA.balance.fire;
-  const found = hearthOf(world)
-    ? searchSeat(world, villager, isFreezing(world) ? coldSleepWalkTiles : sleepWalkTiles)
-    : null;
+  const found = hearthOf(world) ? searchSeat(world, villager, bedReach(world)) : null;
   if (found && found.path.length > 0) walkFor(world, villager, 'bed', found);
   else nextStep(world, villager);
 }

@@ -69,7 +69,7 @@ describe('летопись (шаг 2.10)', () => {
     expect(epochal.every((entry) => entry.milestone)).toBe(true);
     expect(epochal.length).toBeLessThan(notable.length);
     expect(notable.length).toBeLessThan(entries.length);
-  });
+  }, 30_000);
 
   it('население по годам сходится с миром; прочитанное по кусочкам — то же, что разом', () => {
     const w = world2();

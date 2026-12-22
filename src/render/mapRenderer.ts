@@ -27,6 +27,10 @@
  *   - Animals (step 3.7, ./animals.ts): among the objects by depth like the villagers, their shadows in the
  *     live layer; fish and circles on the water — right on the ground, under every shadow.
  *
+ * Trails (step 3.6, src/art/trails.ts): the cover of the map is compared with the one drawn whenever it
+ * changes (`coverVersion`, once a day at most) and only the tiles near the difference are composed
+ * again; flowers and grass trodden down (`TRODDEN`) are not drawn.
+ *
  * Seasons (step 1.10, src/art/seasons.ts): the ground of each season is its own set of chunk layers,
  * made when the season is first shown (the two last seasons are kept); objects are drawn with the
  * season's recolouring — autumn leaves (and leaves falling from the crowns, ./leaves.ts), snow on
@@ -42,11 +46,12 @@
 import { objectSwap, type SeasonId } from '../art/seasons.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
 import type { TerrainArt } from '../art/terrain.ts';
+import { COVER_REACH, troddenGround } from '../art/trails.ts';
 import { DATA } from '../data/index.ts';
 import { findDeceased } from '../sim/burial.ts';
 import { calendarAt, TIME } from '../sim/calendar.ts';
-import { chunkGrid, chunkRect, groundAt } from '../sim/map.ts';
-import { defOf, type MapObject } from '../sim/objects.ts';
+import { chunkGrid, chunkRect, coverVersion, groundAt } from '../sim/map.ts';
+import { defOf, type MapObject, TRODDEN } from '../sim/objects.ts';
 import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
 import { type AnimalPose, animalPoses } from './animals.ts';
@@ -177,6 +182,16 @@ export function createMapRenderer(
   const width = map.width * TILE_SIZE;
   const height = map.height * TILE_SIZE;
   const at = (x: number, y: number) => groundAt(map, x, y);
+  // Step 3.6: the look of the trodden ground of a tile, null — untouched.
+  const coverLooks = map.coverTypes.map((id) => DATA.covers.get(id).look);
+  const coverAt = (x: number, y: number) =>
+    x < 0 || y < 0 || x >= map.width || y >= map.height
+      ? null
+      : coverLooks[map.cover[y * map.width + x]!]!;
+  const trodden = troddenGround(coverAt);
+  /** The cover as drawn, and its version: what changed since is composed again. */
+  const drawnCover = map.cover.slice();
+  let drawnVersion = coverVersion(map);
 
   const grid = chunkGrid(map);
   const chunks: {
@@ -214,12 +229,36 @@ export function createMapRenderer(
     let layer = chunk.layers.get(season);
     if (!layer) {
       const { rect } = chunk;
-      layer = createTerrainLayer(arts[season], at, rect.width, rect.height, rect);
+      layer = createTerrainLayer(arts[season], at, rect.width, rect.height, rect, trodden);
       chunk.layers.set(season, layer);
     }
     return layer;
   };
   const chunkPx = map.chunkSize * TILE_SIZE;
+
+  /** Trails appeared or grew over since the last frame: the ground near them is out of date. */
+  function followCover(): void {
+    if (coverVersion(map) === drawnVersion) return;
+    drawnVersion = coverVersion(map);
+    const near = new Set<number>();
+    for (let index = 0; index < drawnCover.length; index++) {
+      if (map.cover[index] === drawnCover[index]) continue;
+      drawnCover[index] = map.cover[index]!;
+      const x = index % map.width;
+      const y = (index - x) / map.width;
+      for (let ny = Math.max(0, y - COVER_REACH); ny <= y + COVER_REACH; ny++) {
+        for (let nx = Math.max(0, x - COVER_REACH); nx <= x + COVER_REACH; nx++) {
+          if (nx < map.width && ny < map.height) near.add(ny * map.width + nx);
+        }
+      }
+    }
+    const tiles = [...near].map((index) => ({
+      x: index % map.width,
+      y: Math.floor(index / map.width),
+    }));
+    for (const tile of tiles) trodden.forget(tile.x, tile.y);
+    for (const chunk of chunks) for (const layer of chunk.layers.values()) layer.refresh(tiles);
+  }
 
   const shadows = document.createElement('canvas');
   shadows.width = width;
@@ -329,9 +368,11 @@ export function createMapRenderer(
   let shown: Shown[] = [];
   /** What the sorted list was built from: rebuild when objects appear or disappear. */
   let builtFor = '';
+  const builtOf = () => `${world.objects.nextId}/${world.objects.list.length}/${coverVersion(map)}`;
 
   function rebuild(): void {
-    const objects = world.objects.list;
+    // Flowers trodden down on a trail (step 3.6) are not there to be seen.
+    const objects = world.objects.list.filter((object) => object.state !== TRODDEN);
     const placements = objects.map(placementOf);
     shown = drawOrder(placements).map((index) => {
       const placement = placements[index]!;
@@ -351,7 +392,7 @@ export function createMapRenderer(
     for (const { placement } of shown) {
       sheet.drawShadow(shadowCtx, placement.sprite, placement.x, placement.y, { opaque: true });
     }
-    builtFor = `${world.objects.nextId}/${objects.length}`;
+    builtFor = builtOf();
     liveCtx.clearRect(0, 0, width, height);
     liveCtx.drawImage(shadows, 0, 0);
     patched = [];
@@ -395,7 +436,8 @@ export function createMapRenderer(
       }
     },
     draw(ctx, timeMs, view, tickAlpha = 1) {
-      if (builtFor !== `${world.objects.nextId}/${world.objects.list.length}`) rebuild();
+      if (builtFor !== builtOf()) rebuild();
+      followCover();
       ctx.imageSmoothingEnabled = false;
       const people = posesAt(tickAlpha);
       const things = itemsNear(view);

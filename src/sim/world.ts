@@ -37,6 +37,7 @@ import { createFireflies, type Fireflies, firefliesSystem } from './systems/fire
 import { traitsSystem } from './traits.ts';
 import { createVillagers, settleFirstPair, type Villagers, villagersSystem } from './villagers.ts';
 import { createWanderers, type Wanderers, wanderersSystem } from './wanderers.ts';
+import { wearSystem } from './wear.ts';
 import { createWeather, type Weather, weatherSystem } from './weather.ts';
 
 /**
@@ -73,7 +74,7 @@ export interface World {
   events: EventJournal;
   /** The night swarm of fireflies (ADR-018); see ./systems/fireflies.ts. */
   fireflies: Fireflies;
-  /** The map: ground and object layers (./map.ts), made from the seed by ./mapgen.ts. */
+  /** The map: ground, cover and object layers (./map.ts), made from the seed by ./mapgen.ts. */
   map: WorldMap;
   /** Trees, bushes, boulders… standing on the map (./objects.ts). */
   objects: MapObjects;
@@ -110,7 +111,8 @@ export interface System {
  * The weather (./weather.ts — step 1.10) changes first, after the calendar: life feels the
  * temperature of this tick. The crops (./harvest.ts — step 1.11) ripen and fall at the start of a
  * day, before anyone looks for food; stored food that has kept its time spoils then too (./items.ts
- * — step 1.11b). Life (needs, health, death — ./life.ts) goes before the villagers act, and old age
+ * — step 1.11b); trails appear and grow over (./wear.ts — step 3.6), before anyone chooses a way.
+ * Life (needs, health, death — ./life.ts) goes before the villagers act, and old age
  * (./aging.ts — step 2.8: once a day the old may die) right after it; the graves grow over
  * (./burial.ts — step 2.8) after the villagers have buried their dead;
  * the fire (./fire.ts — step 1.9) burns after they have fed it; litter (branches falling from trees,
@@ -127,6 +129,7 @@ export const SYSTEMS: readonly System[] = [
   weatherSystem,
   harvestSystem,
   spoilSystem,
+  wearSystem,
   firefliesSystem,
   lifeSystem,
   agingSystem,
