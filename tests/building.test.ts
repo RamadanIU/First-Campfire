@@ -22,6 +22,7 @@ import {
   ringTiles,
   stepOut,
 } from '../src/sim/building.ts';
+import { takeUp } from '../src/sim/burial.ts';
 import { TICKS_PER_YEAR, TIME } from '../src/sim/calendar.ts';
 import { quarriesOf } from '../src/sim/craft.ts';
 import { killVillager } from '../src/sim/life.ts';
@@ -224,6 +225,19 @@ describe('ночлег под крышей', () => {
     expect(tileSpeed(world.map, world.objects, one.x, one.y)).toBeGreaterThan(0);
     expect(ringTiles(home).some(({ x, y }) => x === one.x && y === one.y)).toBe(true);
   }, 60_000);
+
+  it('несущий умершего оставляет тело снаружи: под крышу его не вносят', () => {
+    const world = createWorld(2);
+    const home = put(world, 'hut', world.camp.x, world.camp.y - 5);
+    const [man, woman] = world.villagers.list as [Villager, Villager];
+    killVillager(world, woman, 'old_age', { kind: 'rule', rule: 'age' });
+    const body = world.dead.list[0]!;
+    takeUp(man, body);
+    const from = { x: man.x, y: man.y };
+    expect(enterShelter(world, man, home.id)).toBe(true);
+    expect(man.bearing).toBeNull();
+    expect(body.rest).toEqual({ kind: 'lying', ...from });
+  });
 
   it('умерший под крышей лежит у двери — его можно похоронить', () => {
     const world = createWorld(2);

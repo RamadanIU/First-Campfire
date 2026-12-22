@@ -28,6 +28,7 @@ import { DATA } from '../data/index.ts';
 import type { BuildingDef } from '../data/tables.ts';
 import { knows } from './abilities.ts';
 import { stir, workCause } from './board.ts';
+import { layDown } from './burial.ts';
 import { emit } from './events.ts';
 import { workTicks } from './family.ts';
 import { wearGear } from './gear.ts';
@@ -217,7 +218,7 @@ function isPlace(world: World, def: BuildingDef, x: number, y: number, steps: Ui
   });
   if (!free) return false;
   const graves = dead.ground === null ? [] : [dead.ground];
-  for (const { rest } of dead.list) if (rest.kind === 'buried') graves.push(rest);
+  for (const { rest } of dead.list) if (rest.kind !== 'carried') graves.push(rest);
   if (graves.some((grave) => straightWay(grave, { x, y }) < graveTiles)) return false;
   // The roof rises over the rows behind it: not over the pile or the workshop.
   return plotTiles(def, x, y - def.size.depth).every(
@@ -666,6 +667,8 @@ export function enterShelter(world: World, villager: Villager, id: number): bool
       ),
   );
   if (!bed) return false;
+  // The dead stay outside: a body on the plot could not be reached.
+  if (villager.bearing !== null) layDown(world, villager);
   villager.inside = id;
   moveTo(villager, bed);
   moveInfants(world, villager);
