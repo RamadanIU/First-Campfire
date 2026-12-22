@@ -1423,6 +1423,114 @@ function actionAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string
   };
 }
 
+/** Frames of making things (step 3.1): how long each lasts, ms — props are drawn in step with them. */
+export const CRAFT_FRAME_MS = {
+  knap: [300, 90, 160, 200],
+  weave: [240, 200, 240, 200],
+} as const;
+
+/**
+ * Making things squatting at the workshop (step 3.1), grown-ups only: `knap` — the near hand lifts
+ * the hammerstone and strikes the stone held at the knee; `weave` — both hands work by turns over
+ * what lies in the lap. What is being made is drawn over the figure (src/render/gear.ts).
+ */
+function craftAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string, AnimationDef> {
+  const sq = geo.squatLower;
+  const sy = geo.shoulderY + sq;
+  const lx = geo.armLeftX + 1;
+  const rx = geo.armRightX + 2;
+  const squatSide = { lower: sq, lean: 1, legs: 'squat' } as const;
+  const squat = {
+    lower: sq,
+    legs: geo.squatKnees,
+    legsY: geo.squatKneesY,
+    legsOver: true,
+  } as const;
+  const squatBack = { lower: sq, legs: geo.squatBackLegs, legsY: geo.squatBackLegsY } as const;
+  const four = (
+    name: 'knap' | 'weave',
+    side: readonly SideLayer[][],
+    front: readonly ActionFront[],
+    back: readonly ActionFront[],
+  ): Record<string, AnimationDef> => {
+    const frameMs = [...CRAFT_FRAME_MS[name]];
+    return {
+      [`${name}_e`]: { frames: side.map(facingRight), frameMs },
+      [`${name}_w`]: { frames: side.map((layers) => facingLeft(parts, layers)), frameMs },
+      [`${name}_s`]: { frames: front.map((pose) => actionFront(parts, geo, false, pose)), frameMs },
+      [`${name}_n`]: { frames: back.map((pose) => actionFront(parts, geo, true, pose)), frameMs },
+    };
+  };
+
+  // The hammer hand: up by the brow, half way, down on the stone, rebounding.
+  const swing = [
+    js([9, sy], [12, sy - 1], [13, sy - 6]),
+    js([9, sy], [12, sy + 1], [14, sy - 2]),
+    js([9, sy], [11, sy + 2], [13, sy + 2]),
+    js([9, sy], [11, sy + 2], [13, sy + 1]),
+  ];
+  const nods = [0, 0, 1, 0];
+  const knapE = swing.map((near, i) =>
+    actionSide(parts, geo, {
+      ...squatSide,
+      nod: nods[i]!,
+      near,
+      far: js([8, sy], [10, sy + 3], [12, sy + 4]),
+      nearOnTop: true,
+    }),
+  );
+  const hammer: readonly (readonly [Joint[], Arm['on']])[] = [
+    [js([lx, sy], [0, sy - 3], [1, sy - 7]), 'top'],
+    [js([lx, sy], [0, sy - 1], [2, sy - 3]), 'top'],
+    [js([lx, sy], [lx - 1, sy + 2], [5, sy + 3]), 'top'],
+    [js([lx, sy], [lx - 1, sy + 1], [4, sy + 1]), 'top'],
+  ];
+  const hold: Arm = { joints: js([rx, sy], [rx, sy + 3], [10, sy + 4]), side: 1, on: 'top' };
+  const knapS = hammer.map(
+    ([joints, on], i): ActionFront => ({
+      ...squat,
+      nod: nods[i]!,
+      arms: [{ joints, side: -1, on }, hold],
+    }),
+  );
+  const knapN = hammer.map(
+    ([joints], i): ActionFront => ({
+      ...squatBack,
+      nod: nods[i]!,
+      arms: [{ joints, side: -1, on: 'under' }],
+      hang: 'right',
+    }),
+  );
+
+  // The hands over the lap: one pulls a strip up, the other holds; then they change.
+  const lap = [
+    [js([9, sy], [11, sy + 2], [13, sy + 1]), js([8, sy], [10, sy + 2], [11, sy + 3])],
+    [js([9, sy], [12, sy + 1], [14, sy - 1]), js([8, sy], [10, sy + 2], [11, sy + 3])],
+    [js([9, sy], [11, sy + 2], [12, sy + 2]), js([8, sy], [11, sy + 2], [14, sy + 1])],
+    [js([9, sy], [11, sy + 2], [12, sy + 2]), js([8, sy], [11, sy + 1], [14, sy - 1])],
+  ] as const;
+  const weaveE = lap.map(([near, far]) =>
+    actionSide(parts, geo, { ...squatSide, nod: 1, near, far, nearOnTop: true }),
+  );
+  const hands: readonly (readonly [number, number])[] = [
+    [2, 1],
+    [0, 2],
+    [1, 2],
+    [2, 0],
+  ];
+  const twoHands = ([left, right]: readonly [number, number], on: Arm['on']): Arm[] => [
+    { joints: js([lx, sy], [lx - 1, sy + 2], [4, sy + left]), side: -1, on },
+    { joints: js([rx, sy], [rx + 1, sy + 2], [11, sy + right]), side: 1, on },
+  ];
+  const weaveS = hands.map(
+    (pair): ActionFront => ({ ...squat, nod: 1, arms: twoHands(pair, 'top') }),
+  );
+  const weaveN = hands.map(
+    (pair): ActionFront => ({ ...squatBack, nod: 1, arms: twoHands(pair, 'under') }),
+  );
+  return { ...four('knap', knapE, knapS, knapN), ...four('weave', weaveE, weaveS, weaveN) };
+}
+
 /** A profile frame facing right. */
 function facingRight(layers: readonly SideLayer[]): string {
   return composeFrame(W, H, layers);
@@ -1561,6 +1669,7 @@ export function personAnimations(
     carry_e: { frames: right(carryE), frameMs: WALK_FRAME_MS },
     carry_w: { frames: left(carryE), frameMs: WALK_FRAME_MS },
     ...actionAnimations(parts, geo),
+    ...(scale === 'adult' ? craftAnimations(parts, geo) : {}),
   };
 
   if (scale === 'child') {

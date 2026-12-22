@@ -32,6 +32,7 @@ import { DATA } from '../data/index.ts';
 import { elderWork } from './aging.ts';
 import { calendarAt, DAYS_PER_YEAR, TICKS_PER_SEASON, TICKS_PER_YEAR } from './calendar.ts';
 import { type Cause, emit } from './events.ts';
+import { carryFactor, toolSpeed } from './gear.ts';
 import { type Genome, hasHeredity, heredityFactor, inheritGenome } from './genetics.ts';
 import { inStore } from './items.ts';
 import { childGeneration, forbidden, frailChance, kinshipOf } from './kinship.ts';
@@ -395,8 +396,8 @@ export function isCarrying(world: World, villager: Villager): boolean {
   );
 }
 
-/** Heavy work: carrying branches to the pile, food to the store. */
-const HEAVY: ReadonlySet<Option> = new Set(['haul', 'store']);
+/** Heavy work: carrying branches to the pile, food to the store, raw materials to the workshop. */
+const HEAVY: ReadonlySet<Option> = new Set(['haul', 'store', 'supply']);
 /** Adult camp tasks children 3–7 never take on (fire, scouting, feeding others). */
 const ADULT_WORK: ReadonlySet<Option> = new Set(['kindle', 'stoke', 'scout', 'feed']);
 
@@ -444,24 +445,27 @@ export function workFactor(world: World, villager: Villager, activity: Option): 
 
 /**
  * How much of `resource` the villager's hands hold (steps 2.3–2.4): scaled by `workEfficiency`
- * (at least 1 when allowed to work).
+ * (at least 1 when allowed to work); with a basket on its back (step 3.1, ./gear.ts) — twice as much.
  */
 export function handsOf(world: World, villager: Villager, resource: string): number {
   const stack = DATA.resources.get(resource).stack;
   const eff = workEfficiency(world, villager);
-  if (eff >= 1) return stack;
-  return Math.max(1, Math.floor(stack * Math.max(eff, 0.1)));
+  const basket = carryFactor(villager);
+  if (eff >= 1) return stack * basket;
+  return Math.max(1, Math.floor(stack * Math.max(eff, 0.1)) * basket);
 }
 
 /**
  * How long work that takes `ticks` takes the villager (steps 2.3–2.4): divided by `workEfficiency`
  * (GDD §4.3: carrier 50 %, teen 30–60 %, child slower), by the factor of its mood (step 2.7, GDD
- * §4.2: ±25 %) and of its skill at the work of its plan (./skills.ts `skillSpeed`); at least a tick.
+ * §4.2: ±25 %) and of its skill at the work of its plan (./skills.ts `skillSpeed`), and of its tools
+ * (step 3.1, ./gear.ts `toolSpeed`); at least a tick.
  */
 export function workTicks(world: World, villager: Villager, ticks: number): number {
   const eff = Math.max(workEfficiency(world, villager), 0.1);
   const speed = eff * moodWork(villager, world.tick) * skillSpeed(villager);
-  return Math.max(1, Math.round(ticks / speed));
+  const tools = toolSpeed(villager, villager.plan.activity);
+  return Math.max(1, Math.round(ticks / (speed * tools)));
 }
 
 /** Names worn by the living. */

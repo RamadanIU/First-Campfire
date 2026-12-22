@@ -1,0 +1,6 @@
+[
+  { "id": "hand_axe", "slot": "hand", "carry": 1, "speed": 1.3, "activities": ["haul", "supply"], "uses": 50, "talent": null, "least": 0, "elders": true },
+  { "id": "bast_basket", "slot": "back", "carry": 2, "speed": 1, "activities": ["haul", "store", "supply"], "uses": 40, "talent": null, "least": 0, "elders": true },
+  { "id": "stone_knife", "slot": "hand", "carry": 1, "speed": 1.3, "activities": ["store", "feed", "supply"], "uses": 20, "talent": null, "least": 0, "elders": true },
+  { "id": "stake_spear", "slot": "hand", "carry": 1, "speed": 1, "activities": [], "uses": 100, "talent": "strength", "least": 6, "elders": false }
+]

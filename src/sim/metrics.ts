@@ -117,11 +117,25 @@ export const METRICS: readonly Metric[] = [
         world.items.burned +
         world.items.rotted +
         world.items.eaten +
-        world.items.spoiled -
+        world.items.spoiled +
+        world.items.used +
+        world.items.worn -
         world.items.made -
-        world.items.picked,
+        world.items.picked -
+        world.items.gathered -
+        world.items.crafted,
     ),
   ),
+  // Crafts (step 3.1): things made and worn out, who has a basket and a tool.
+  gauge('things_made', 'Сделано вещей (на конец)', (world) => world.items.crafted),
+  count('things_worn', 'Вещей износилось', 'gear_worn'),
+  gauge('fitted', 'У всех взрослых корзина и орудие: доля, % (на конец)', (world) => {
+    const grown = world.villagers.list.filter((villager) => isGrown(world, villager));
+    const fitted = grown.filter(
+      (villager) => hasSlot(villager, 'back') && hasSlot(villager, 'hand'),
+    );
+    return grown.length === 0 ? 0 : Math.round((100 * fitted.length) / grown.length);
+  }),
   // The campfire (step 1.9): lit from the pile, fed, goes out without wood.
   min('fire_first_day', 'Первый костёр, день', 'fire_lit', (e) => (e.first ? dayOf(e.tick) : null)),
   count('fires_lit', 'Костёр разведён, раз', 'fire_lit'),
@@ -443,6 +457,11 @@ function averageOf(villagers: readonly Villager[], read: (villager: Villager) =>
   return villagers.reduce((total, villager) => total + read(villager), 0) / villagers.length;
 }
 
+/** Has it a thing of its own of this kind (step 3.1): `back` — a basket, `hand` — a tool? */
+function hasSlot(villager: Villager, slot: 'back' | 'hand'): boolean {
+  return villager.gear.some((thing) => DATA.gear.get(thing.resource).slot === slot);
+}
+
 function foragingOf(villager: Villager): number {
   return skillOf(villager, 'foraging');
 }
@@ -452,8 +471,18 @@ function isGrown(world: { tick: number }, villager: Villager): boolean {
   return stage === 'adult' || stage === 'elder';
 }
 
-/** Work — what the villager does for the camp: wood, the fire, food for the store, scouting, burying the dead (2.8). */
-const WORK: ReadonlySet<Activity> = new Set(['haul', 'kindle', 'stoke', 'store', 'scout', 'bury']);
+/** Work — what the villager does for the camp: wood, the fire, food for the store, scouting, burying the dead (2.8), raw materials and things (3.1). */
+const WORK: ReadonlySet<Activity> = new Set([
+  'haul',
+  'kindle',
+  'stoke',
+  'store',
+  'scout',
+  'bury',
+  'supply',
+  'craft',
+  'equip',
+]);
 /** Meals — eating and drinking, the way to the food or water included. */
 const MEALS: ReadonlySet<Activity> = new Set(['eat', 'drink']);
 

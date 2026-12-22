@@ -191,6 +191,11 @@ export function createChronicle(): Chronicle {
         for (const _ of event.villagers) count(event, 1, 'came');
         return;
       }
+      case 'item_crafted':
+        if (event.first) {
+          add(event, 'first_item', event.villager, { item: DATA.recipes.get(event.recipe).first });
+        }
+        return;
       case 'fire_lit':
         add(event, event.first ? 'first_fire' : 'fire_lit', event.villager, {});
         return;
@@ -322,4 +327,5 @@ export const CHRONICLE_KINDS = [
   'skill',
   'skill_master',
   'population',
+  'first_item',
 ] as const;

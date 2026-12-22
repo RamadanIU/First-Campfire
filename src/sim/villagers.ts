@@ -65,6 +65,7 @@ import {
   takeUp,
 } from './burial.ts';
 import { calendarAt } from './calendar.ts';
+import { beginCraftwork, doCraftwork } from './craft.ts';
 import { type Cause, emit } from './events.ts';
 import { handsOf, hungryChildFor, isChild, tryUnite, workTicks } from './family.ts';
 import {
@@ -76,6 +77,7 @@ import {
   lightFire,
   WOOD,
 } from './fire.ts';
+import { buryGear, type Gear, wearGear } from './gear.ts';
 import { firstGenome, type Genome } from './genetics.ts';
 import {
   dropLoad,
@@ -140,6 +142,7 @@ import { firstSkills, gatherReach, noSkills, type Skills, skillSpeed } from './s
 import { changeRelation, meet, quarrelChance, talkDelta } from './social.ts';
 import { type Character, firstCharacter } from './traits.ts';
 import { isFreezing } from './weather.ts';
+import { isWorkshopTile, openWorkshop } from './workshop.ts';
 import type { System, World } from './world.ts';
 
 export const SEXES = ['male', 'female'] as const;
@@ -176,7 +179,11 @@ export type WalkPurpose =
   | 'feed'
   | 'body'
   | 'bear'
-  | 'mourn';
+  | 'mourn'
+  /** Step 3.1: to a source of raw materials, to a place at the workshop, to a ready thing there. */
+  | 'quarry'
+  | 'bench'
+  | 'ready';
 
 /** Walks that are a part of work (step 2.7): the skilled go about them nimbler. */
 const WORK_WALKS: ReadonlySet<WalkPurpose> = new Set([
@@ -185,6 +192,7 @@ const WORK_WALKS: ReadonlySet<WalkPurpose> = new Set([
   'pick',
   'fetch_food',
   'feed',
+  'quarry',
 ]);
 
 /**
@@ -207,7 +215,15 @@ export type Source =
   /** The body of one who died (step 2.8, ./burial.ts), lying on its tile. */
   | { kind: 'body'; dead: number; x: number; y: number }
   /** The plot or the grave of one who died (step 2.8): one stands beside it. */
-  | { kind: 'grave'; dead: number; x: number; y: number };
+  | { kind: 'grave'; dead: number; x: number; y: number }
+  /**
+   * Crafts (step 3.1, ./craft.ts): an object of the map to take `count` of raw material `resource`
+   * from, standing beside it; the workshop's middle, to make a thing by `recipe` at a bench beside
+   * it; thing `item` lying ready at the workshop, on its tile.
+   */
+  | { kind: 'quarry'; object: number; resource: string; count: number; x: number; y: number }
+  | { kind: 'bench'; recipe: string; x: number; y: number }
+  | { kind: 'ready'; item: number; resource: string; x: number; y: number };
 
 export type VillagerAction =
   /** Stands (breathes) until tick `until`, thinking now and then (./minds.ts); then strolls. */
@@ -288,6 +304,15 @@ export type VillagerAction =
    * `until`; visiting the grave — till `until`.
    */
   | { kind: 'mourn'; dead: number; x: number; y: number; until: number; funeral: boolean }
+  /**
+   * Gathers raw material `resource` from map object `object` beside it (step 3.1), till it holds
+   * `count`; the next unit at `next`.
+   */
+  | { kind: 'collect'; object: number; resource: string; count: number; next: number }
+  /** Makes a thing by `recipe` at the workshop it faces (step 3.1); done at tick `until`. */
+  | { kind: 'craft'; recipe: string; until: number }
+  /** Takes thing `item` lying ready on its tile for its own (step 3.1); done at tick `until`. */
+  | { kind: 'equip'; item: number; resource: string; until: number }
   /**
    * An infant (step 2.3, GDD §4.3): carried in a sling by `carrier` (./family.ts) — it does not walk
    * or think; it is where its carrier is.
@@ -392,6 +417,10 @@ export interface Villager {
   tooFar: PerNeed<number>;
   /** What it carries in its hands (step 1.7, ./items.ts): one stack at most, or nothing. */
   load: Stack | null;
+  /** Things of its own (step 3.1, ./gear.ts): a basket on the back, tools — in the order of data/gear.json. */
+  gear: Gear[];
+  /** The tick it last found nothing to do about the things people lack (step 3.1); 0 — none. */
+  noCraft: number;
   /** The tick of the last search in vain for something to carry to the pile; 0 — none. */
   noWork: number;
   /** The tick of the last search in vain for food to store (step 1.11b); 0 — none. */
@@ -474,6 +503,7 @@ export function removeVillager(world: World, id: number): void {
   const index = list.findIndex((villager) => villager.id === id);
   if (index < 0) return;
   dropLoad(world, list[index]!);
+  buryGear(world, list[index]!);
   if (list[index]!.bearing !== null) layDown(world, list[index]!);
   list.splice(index, 1);
 }
@@ -488,7 +518,8 @@ export function carries(plan: Plan): boolean {
     plan.activity === 'kindle' ||
     plan.activity === 'stoke' ||
     plan.activity === 'store' ||
-    plan.activity === 'feed'
+    plan.activity === 'feed' ||
+    plan.activity === 'supply'
   );
 }
 
@@ -664,6 +695,8 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile, made?: Newc
     load: null,
     noWork: 0,
     noStore: 0,
+    gear: [],
+    noCraft: 0,
     ...emptyMemory(world.map),
     plan: restPlan(world),
     thought: world.tick,
@@ -718,6 +751,8 @@ export function addNewborn(
     load: null,
     noWork: 0,
     noStore: 0,
+    gear: [],
+    noCraft: 0,
     ...emptyMemory(world.map),
     plan: { activity: 'rest', utility: 0, since: world.tick, steps: [] },
     thought: world.tick,
@@ -1159,6 +1194,16 @@ function startPlan(
     case 'visit':
       walkFor(world, villager, 'mourn', choice);
       return;
+    case 'supply':
+      if (villager.load) dropLoad(world, villager);
+      walkFor(world, villager, 'quarry', choice);
+      return;
+    case 'craft':
+      walkFor(world, villager, 'bench', choice);
+      return;
+    case 'equip':
+      walkFor(world, villager, 'ready', choice);
+      return;
     default:
       walkFor(world, villager, choice.kind, choice);
   }
@@ -1276,6 +1321,14 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
     case 'carry':
       carry(world, villager);
       return;
+    case 'collect':
+    case 'craft':
+    case 'equip': {
+      const work = source && beginCraftwork(world, villager, source);
+      if (work) villager.action = work;
+      else fail(world, villager, 0);
+      return;
+    }
     case 'go':
     case 'fetch':
     case 'fetch_wood':
@@ -1474,7 +1527,7 @@ function pickUp(
   if (world.tick < action.until) return;
   const item = findItem(world, action.item);
   if (item && item.place === 'ground' && item.x === villager.x && item.y === villager.y) {
-    takeItem(world, villager, item, item.count);
+    if (takeItem(world, villager, item, item.count) > 0) wearGear(world, villager, 'work');
   }
   if (!villager.load) fail(world, villager, 0);
   else nextStep(world, villager);
@@ -1559,6 +1612,7 @@ function pick(world: World, villager: Villager, action: Extract<VillagerAction, 
     const taken = takeFood(bush, unit);
     if (taken >= unit - 1e-9) {
       world.items.picked += 1;
+      wearGear(world, villager, 'work');
       if (load) {
         load.count += 1;
       } else {
@@ -1634,7 +1688,13 @@ function putDown(
       load.spoils,
     );
     load.count -= laid;
-    villager.brought += laid;
+    // Step 3.1: an armful in a basket is two stacks: what is carried on is a stack of its own.
+    if (load.count > 0 && findItem(world, load.id)) load.id = world.items.nextId++;
+    // Step 3.1: raw materials laid at the workshop — it is in use; they are not of the household.
+    if (!isWorkshopTile(world, villager.x, villager.y)) villager.brought += laid;
+    else if (laid > 0) openWorkshop(world);
+    // (With the rest still in it, the basket holds to the end of the way.)
+    if (laid > 0) wearGear(world, villager, 'carry', laid, load.count > 0);
     if (laid > 0 && isFood(load.resource)) {
       emit(
         world,
@@ -2026,6 +2086,14 @@ function decide(world: World, villager: Villager): boolean {
     case 'mourn':
       mourning(world, villager, action);
       break;
+    case 'collect':
+    case 'craft':
+    case 'equip': {
+      const how = doCraftwork(world, villager, action);
+      if (how === 'done') nextStep(world, villager);
+      else if (how === 'failed') fail(world, villager, 0);
+      break;
+    }
     case 'walk':
     case 'carried':
       break;

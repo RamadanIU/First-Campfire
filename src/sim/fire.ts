@@ -27,6 +27,7 @@
  * Plain data (docs/ARCHITECTURE.md, rule 7). No randomness.
  */
 import { DATA } from '../data/index.ts';
+import { knows } from './abilities.ts';
 import { calendarAt, PHASE_START, TIME } from './calendar.ts';
 import { emit } from './events.ts';
 import type { MapObject } from './objects.ts';
@@ -56,11 +57,11 @@ export function createFire(): Fire {
 }
 
 /**
- * Do the people know fire? Yes from the start for now: the technology «Огонь» (stage 4) will be the
- * one condition here (the stage notes of docs/roadmap/stage-01.md).
+ * Do the people know fire: the ability `fire` (step 3.1, ./abilities.ts) — from the start in epoch 0;
+ * the technology «Огонь» (stage 4) will be the one condition (the stage notes of docs/roadmap/stage-01.md).
  */
-export function knowsFire(_world: World): boolean {
-  return true;
+export function knowsFire(world: World): boolean {
+  return knows(world, 'fire');
 }
 
 /** The hearth, if built. */

@@ -287,7 +287,25 @@ export type EventBody =
    * A villager came to the grave of one close to it (step 2.8): `dead` — who lies there. The cause is
    * its decision to visit.
    */
-  | { type: 'grave_visited'; villager: number; dead: number; x: number; y: number };
+  | { type: 'grave_visited'; villager: number; dead: number; x: number; y: number }
+  /**
+   * A villager made a thing (step 3.1, ./craft.ts): `item` — its resource, by `recipe`; for itself
+   * (`own`) or for others; `first` — the first of its kind the people ever made. The cause is its
+   * decision to craft.
+   */
+  | {
+      type: 'item_crafted';
+      villager: number;
+      sex: Sex;
+      recipe: string;
+      item: string;
+      own: boolean;
+      first: boolean;
+      x: number;
+      y: number;
+    }
+  /** A thing of a villager's own wore out (step 3.1, ./gear.ts): the cause — the work it served. */
+  | { type: 'gear_worn'; villager: number; item: string; x: number; y: number };
 
 export type EventType = EventBody['type'];
 
@@ -319,6 +337,8 @@ export const ROUTINE_EVENTS = [
   'villagers_talked',
   'grave_visited',
   'need_ran_out',
+  'item_crafted',
+  'gear_worn',
 ] as const satisfies readonly EventType[];
 export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
 
@@ -336,6 +356,8 @@ export function isRoutine(event: WorldEvent): boolean {
   if (event.type === 'need_ran_out') {
     return event.need === 'social' || event.need === 'leisure' || event.need === 'sleep';
   }
+  // Step 3.1: the first thing of its kind is kept for the chronicle.
+  if (event.type === 'item_crafted') return !event.first;
   return ROUTINE_INDEX.has(event.type);
 }
 

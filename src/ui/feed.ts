@@ -21,6 +21,7 @@ import {
   burialText,
   type FeedWho,
   feedText,
+  firstItemText,
   quarrelText,
   skillLevelText,
   traitFormedText,
@@ -155,6 +156,19 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
           event.mourners.map((id) => people.get(id)),
         ),
       );
+    // Step 3.1: the first thing of its kind — the rest are everyday work.
+    case 'item_crafted':
+      return event.first
+        ? placed(
+            event,
+            event.villager,
+            firstItemText(
+              people.get(event.villager),
+              event.sex,
+              DATA.recipes.get(event.recipe).first,
+            ),
+          )
+        : null;
     case 'villager_fainted':
     case 'villager_nearly_died':
     case 'fire_lit':

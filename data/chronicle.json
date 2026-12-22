@@ -22,5 +22,6 @@
   { "id": "welcomed", "level": "daily", "milestone": false, "text": "Странни{к|ца} {name} приня{т|та} у костра" },
   { "id": "skill", "level": "daily", "milestone": false, "text": "{name} стал{|а} {level} {skill}" },
   { "id": "skill_master", "level": "notable", "milestone": false, "text": "{name} стал{|а} {level} {skill}" },
+  { "id": "first_item", "level": "notable", "milestone": false, "text": "{name} {сделал|сделала} {item} в роду" },
   { "id": "population", "level": "notable", "milestone": false, "text": "В роду уже {count}" }
 ]

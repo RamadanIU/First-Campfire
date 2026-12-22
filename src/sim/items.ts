@@ -20,11 +20,14 @@
  *     rots away before the next falls (step 1.10) or a load is let go on the ground (step 1.12) — so branches never stop falling near the camp
  *     while the far bank of a river is full of them.
  *
+ * Raw materials and things made (step 3.1) lie at the workshop (./workshop.ts) by the same rules.
+ *
  * Conservation (docs/ARCHITECTURE.md, rule 5): `made` counts every unit that ever appeared, `burned`
  * every unit put into the fire (step 1.9, ./fire.ts), `rotted` every unit that rotted away (step 1.10);
  * the items on tiles and in the hands always add up to the difference (`countAll`, tests/scenario.ts
  * `brokenRules`). Only falling makes things and only the fire and rot take them away; moving them
- * never changes the sum.
+ * never changes the sum. Crafts (step 3.1, ./craft.ts): raw materials `gathered` from the map become
+ * things (`used` → `crafted`), and those wear out (`worn`).
  *
  * Falls are not written to the journal: they happen several times a day and are of no news (the
  * tree beside the branches is their visible cause). Plain data (docs/ARCHITECTURE.md, rule 7).
@@ -40,6 +43,7 @@ import { defOf, type MapObject, type MapObjects, objectAt } from './objects.ts';
 import { type Tile, tileSpeed } from './path.ts';
 import { chance, intRange } from './rng.ts';
 import type { Villager } from './villagers.ts';
+import { chooseWorkshop, isKeptAtWorkshop, isShelf, isWorkshopTile, shelves } from './workshop.ts';
 import type { System, World } from './world.ts';
 
 /** Some of one resource: in the hands, or (as an `Item`) on a tile. */
@@ -83,6 +87,14 @@ export interface Items {
   eaten: number;
   /** Every unit of food that spoiled (step 1.11b): gone from the items, counted here. */
   spoiled: number;
+  /** Every unit of raw material taken from an object of the map (step 3.1, ./craft.ts). */
+  gathered: number;
+  /** Every thing made (step 3.1): it appeared, … */
+  crafted: number;
+  /** … and every unit of raw material that went into it: gone from the items. */
+  used: number;
+  /** Every thing of a villager's own that wore out or was buried with it (step 3.1, ./gear.ts). */
+  worn: number;
 }
 
 /**
@@ -94,6 +106,8 @@ export interface Camp {
   y: number;
   pile: Tile;
   store: Tile;
+  /** The middle of the workshop on the ground (step 3.1, ./workshop.ts); null — no room for one. */
+  workshop: Tile | null;
 }
 
 /** The four sides of a tile, in a fixed order: north, east, south, west. */
@@ -114,6 +128,10 @@ export function createItems(): Items {
     picked: 0,
     eaten: 0,
     spoiled: 0,
+    gathered: 0,
+    crafted: 0,
+    used: 0,
+    worn: 0,
   };
 }
 
@@ -215,7 +233,8 @@ export function createCamp(map: WorldMap, objects: MapObjects): Camp {
         // Off the places by the fire where one sits to warm up (its ring of tiles is left free).
         Math.max(Math.abs(x - middle.x), Math.abs(y - middle.y)) > storeRadius + 1,
     ) ?? pile;
-  return { x: middle.x, y: middle.y, pile, store };
+  const workshop = chooseWorkshop(map, objects, middle, [pile, store], apart + 1);
+  return { x: middle.x, y: middle.y, pile, store, workshop };
 }
 
 /** The item lying on tile (x, y), if any. */
@@ -256,6 +275,8 @@ function isStoreTile(world: World, x: number, y: number): boolean {
  * that can hold things, never the middle of the camp.
  */
 export function pileTiles(world: World, resource = 'branches'): Tile[] {
+  // Step 3.1: raw materials and things made lie at the workshop.
+  if (isKeptAtWorkshop(world, resource)) return shelves(world);
   const food = isFood(resource);
   const { camp } = world;
   const place = food ? camp.store : camp.pile;
@@ -279,7 +300,7 @@ export function pileTiles(world: World, resource = 'branches'): Tile[] {
  * it are kept at the camp (`place: 'pile'`).
  */
 export function isPileTile(world: World, x: number, y: number): boolean {
-  return isWoodTile(world, x, y) || isStoreTile(world, x, y);
+  return isWoodTile(world, x, y) || isStoreTile(world, x, y) || isWorkshopTile(world, x, y);
 }
 
 /**
@@ -292,6 +313,12 @@ export function roomAt(world: World, x: number, y: number, resource: string): nu
   // Food is kept in the store, branches in the pile (step 1.11b); loose — anywhere.
   if (isWoodTile(world, x, y) && isFood(resource)) return 0;
   if (isStoreTile(world, x, y) && !isFood(resource)) return 0;
+  // Step 3.1: the workshop's things lie on its outer ring, nothing else there.
+  if (isWorkshopTile(world, x, y)) {
+    if (!isShelf(world, x, y) || !isKeptAtWorkshop(world, resource)) return 0;
+  } else if (isKeptAtWorkshop(world, resource) && isWoodTile(world, x, y)) {
+    return 0;
+  }
   const item = itemAt(world, x, y);
   if (!item) return stackOf(resource);
   return item.resource === resource ? stackOf(resource) - item.count : 0;
@@ -429,14 +456,20 @@ export function dropLoad(world: World, villager: Villager): void {
   villager.load = null;
 }
 
-/** How many of every resource there are: on tiles and in the hands (the conservation law). */
+/** How many of every resource there are: on tiles, in the hands and of one's own (the conservation law). */
 export function countAll(world: World): Record<string, number> {
   const counts: Record<string, number> = {};
   const add = (stack: Stack) => {
     counts[stack.resource] = (counts[stack.resource] ?? 0) + stack.count;
   };
   for (const item of world.items.list) add(item);
-  for (const villager of world.villagers.list) if (villager.load) add(villager.load);
+  for (const villager of world.villagers.list) {
+    if (villager.load) add(villager.load);
+    // Step 3.1: things of one's own.
+    for (const thing of villager.gear) {
+      counts[thing.resource] = (counts[thing.resource] ?? 0) + 1;
+    }
+  }
   return counts;
 }
 

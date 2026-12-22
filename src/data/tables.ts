@@ -11,11 +11,13 @@
  *   data/heredity.json   rare marks and heritable features (step 2.5, GDD §4.4)
  *   data/traits.json     traits of character (step 2.6, GDD §4.5)
  *   data/skills.json     skills (step 2.7, GDD §4.6)
+ *   data/abilities.json, recipes.json, gear.json, materials.json — crafts (step 3.1, ./craftTables.ts)
  *   data/chronicle.json  kinds of entries of the chronicle: level, template (step 2.10, GDD §11.4)
  *
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
  */
+import { abilitiesSchema, gearSchema, materialsSchema, recipesSchema } from './craftTables.ts';
 import {
   bool,
   DataError,
@@ -681,6 +683,66 @@ const balanceSchema = obj({
       }),
     },
     { doc: 'Запас еды на стоянке (шаг 1.11b): что, сколько, как быстро собирают' },
+  ),
+  craft: obj(
+    {
+      utility: num({
+        min: 0.001,
+        max: 1,
+        doc: 'Полезность мастерить вещь, которой нет у самого, когда сырьё готово (× доступность): выше веток, ниже осенних запасов',
+      }),
+      supplyUtility: num({
+        min: 0.001,
+        max: 1,
+        doc: 'Полезность сходить за сырьём для вещи, которой нет у самого',
+      }),
+      equipUtility: num({
+        min: 0.001,
+        max: 1,
+        doc: 'Полезность взять в мастерской готовую вещь, которой нет у самого',
+      }),
+      othersFactor: num({
+        min: 0,
+        max: 1,
+        unit: '×',
+        doc: 'Во сколько раз реже мастерят и носят сырьё не для себя, а для других',
+      }),
+      woodFirst: int({
+        min: 0,
+        max: 100,
+        unit: 'веток',
+        doc: 'Сначала костёр: мастерят, когда он горит, а веток в куче и в огне не меньше стольких',
+      }),
+      fuelLeft: num({
+        min: 0,
+        max: 20,
+        unit: 'охапок',
+        doc: 'Дело начинают, если к его концу в костре останется не меньше стольких охапок',
+      }),
+      spiritLeft: num({
+        min: 0,
+        max: 100,
+        unit: 'очков',
+        doc: 'Мастерят, пока общение и досуг не ниже: сначала поговорить и отдохнуть душой',
+      }),
+      equipTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Сколько тиков — взять вещь' }),
+      workshopOffset: obj(
+        {
+          x: int({ min: -30, max: 30, unit: 'тайлов', doc: 'к востоку (минус — к западу)' }),
+          y: int({ min: -30, max: 30, unit: 'тайлов', doc: 'к югу (минус — к северу)' }),
+        },
+        {
+          doc: 'Где мастерская на земле: от середины стоянки; занято — ближайшее ровное место 5×5 в пределах workshopReach',
+        },
+      ),
+      workshopReach: int({
+        min: 3,
+        max: 40,
+        unit: 'тайлов',
+        doc: 'Не дальше стольких тайлов от костра; нет места — нет и мастерской',
+      }),
+    },
+    { doc: 'Мастерская на земле и вещи жителей (шаг 3.1, GDD §7.4)' },
   ),
   fire: obj(
     {
@@ -2254,6 +2316,9 @@ export const MIND_ACTIVITIES = [
   'bury',
   'mourn',
   'visit',
+  'supply',
+  'craft',
+  'equip',
 ] as const;
 export type MindActivity = (typeof MIND_ACTIVITIES)[number];
 
@@ -2408,6 +2473,7 @@ export const CHRONICLE_WORDS = [
   'level',
   'skill',
   'count',
+  'item',
 ] as const;
 
 /** A wrong `{…}` in a template, or null. */
@@ -2438,7 +2504,7 @@ const chronicleSchema = table(
     milestone: bool({ doc: 'Веха (GDD §11.5): запись выделена золотом' }),
     text: text({
       maxLength: 120,
-      doc: 'Шаблон: {name}, {other}, {names}, {parents}, {age}, {reason}, {need}, {note}, {mourners}, {level}, {skill}, {count}; {муж|жен} — слово по полу {name}',
+      doc: 'Шаблон: {name}, {other}, {names}, {parents}, {age}, {reason}, {need}, {note}, {mourners}, {level}, {skill}, {count}, {item}; {муж|жен} — слово по полу {name}',
     }),
   },
   {
@@ -2462,7 +2528,16 @@ export const TABLES = {
   traits: { file: 'data/traits.json', schema: traitsSchema },
   skills: { file: 'data/skills.json', schema: skillsSchema },
   chronicle: { file: 'data/chronicle.json', schema: chronicleSchema },
+  abilities: { file: 'data/abilities.json', schema: abilitiesSchema },
+  recipes: { file: 'data/recipes.json', schema: recipesSchema },
+  gear: { file: 'data/gear.json', schema: gearSchema(MIND_ACTIVITIES, TALENT_IDS) },
+  materials: { file: 'data/materials.json', schema: materialsSchema },
 } as const satisfies Record<string, TableSchema<unknown>>;
+
+export type Ability = Infer<typeof abilitiesSchema>[number];
+export type Recipe = Infer<typeof recipesSchema>[number];
+export type GearDef = Infer<(typeof TABLES)['gear']['schema']>[number];
+export type Material = Infer<typeof materialsSchema>[number];
 
 export type TableName = keyof typeof TABLES;
 /** Raw contents of the files, as parsed from JSON. */
@@ -2510,6 +2585,14 @@ export interface GameData {
   readonly skills: Table<SkillDef>;
   /** Kinds of entries of the chronicle: level and template (step 2.10, GDD §11.4). */
   readonly chronicle: Table<ChronicleKind>;
+  /** What the settlement can do (step 3.1; from stage 4 on — discovered). */
+  readonly abilities: Table<Ability>;
+  /** How things are made (step 3.1, GDD §7.4), in the order they are wanted. */
+  readonly recipes: Table<Recipe>;
+  /** What a thing carried by a villager gives it (step 3.1), by the id of its resource. */
+  readonly gear: Table<GearDef>;
+  /** Where raw materials come from (step 3.1), by the id of the resource. */
+  readonly materials: Table<Material>;
   /**
    * References to sprites and looks of the ground. src/data cannot check them (it does not
    * import src/art): tests/data.test.ts and the scene `data` do, with `checkExternalRefs`.
@@ -2536,6 +2619,10 @@ export function loadTables(raw: RawTables): GameData {
     traits: makeTable(values.traits, TABLES.traits.file),
     skills: makeTable(values.skills, TABLES.skills.file),
     chronicle: makeTable(values.chronicle, TABLES.chronicle.file),
+    abilities: makeTable(values.abilities, TABLES.abilities.file),
+    recipes: makeTable(values.recipes, TABLES.recipes.file),
+    gear: makeTable(values.gear, TABLES.gear.file),
+    materials: makeTable(values.materials, TABLES.materials.file),
     external: refs,
   });
 }

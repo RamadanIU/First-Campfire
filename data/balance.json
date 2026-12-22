@@ -141,6 +141,18 @@
     "utility": 0.45,
     "pickTicks": 15
   },
+  "craft": {
+    "utility": 0.42,
+    "supplyUtility": 0.4,
+    "equipUtility": 0.46,
+    "othersFactor": 0.75,
+    "woodFirst": 13,
+    "fuelLeft": 1,
+    "spiritLeft": 12,
+    "equipTicks": 10,
+    "workshopOffset": { "x": -6, "y": 1 },
+    "workshopReach": 9
+  },
   "fire": {
     "fuelPerDay": {
       "spring": 1,

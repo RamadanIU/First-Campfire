@@ -289,6 +289,42 @@ export function skillRows(data: GameData): SkillRow[] {
   }));
 }
 
+export interface ThingRow {
+  id: string;
+  name: string;
+  needs: string;
+  work: string;
+  helps: string;
+  uses: string;
+  ability: string;
+}
+
+/** Things people make (data/recipes.json) and what they help with (data/gear.json, step 3.1). */
+export function thingRows(data: GameData): ThingRow[] {
+  return data.recipes.records.map((recipe) => {
+    const gear = data.gear.records.find((record) => record.id === recipe.product);
+    const works = (gear?.activities ?? []).map((on) => DATA_SCENE.traitTargets[on]).join(', ');
+    return {
+      id: recipe.id,
+      name: data.resources.get(recipe.product).name,
+      needs: recipe.needs
+        .map(({ resource, count }) => DATA_SCENE.need(data.resources.get(resource).name, count))
+        .join(' + '),
+      work: withUnit(recipe.work, DATA_SCENE.unitTicks),
+      helps:
+        gear === undefined
+          ? DATA_SCENE.none
+          : gear.carry > 1
+            ? DATA_SCENE.thingCarry(formatNumber(gear.carry), works)
+            : gear.speed > 1
+              ? DATA_SCENE.thingSpeed(formatNumber(gear.speed), works)
+              : DATA_SCENE.none,
+      uses: gear === undefined ? DATA_SCENE.none : String(gear.uses),
+      ability: data.abilities.get(recipe.ability).name,
+    };
+  });
+}
+
 export interface TraitRow {
   id: string;
   name: string;
@@ -616,6 +652,25 @@ export function createDataScene({ canvas, ui, params }: SceneContext): Scene {
     ),
   );
   root.append(skills);
+
+  // Things people make (step 3.1).
+  const made = document.createElement('section');
+  made.innerHTML = `<h2>${DATA_SCENE.made(`${TABLES.recipes.file}, ${TABLES.gear.file}`)}</h2><p class="meta">${DATA_SCENE.madeMeta}</p>`;
+  made.append(
+    table(
+      DATA_SCENE.madeHeads,
+      thingRows(DATA).map((row) => [
+        named(row.name, row.id),
+        row.needs,
+        row.work,
+        row.helps,
+        row.uses,
+        row.ability,
+      ]),
+      ['name', '', 'number', '', 'number', ''],
+    ),
+  );
+  root.append(made);
 
   // Balance.
   const numbersSection = document.createElement('section');

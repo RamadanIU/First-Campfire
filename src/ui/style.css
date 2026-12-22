@@ -1248,6 +1248,30 @@ button.menu-card:focus-visible {
   grid-column: 1 / -1;
 }
 
+/* Things of its own (step 3.1): icon, name, how long it will serve. */
+.hud-card-thing {
+  display: grid;
+  grid-template-columns: 24px auto 1fr;
+  gap: 0 8px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.hud-card-thing-icon {
+  display: flex;
+  justify-content: center;
+}
+
+.hud-card-thing-wear,
+.hud-card-thing-none {
+  color: #b6b9c2;
+}
+
+.hud-card-thing-none {
+  margin: 0;
+  font-size: 11px;
+}
+
 .observer .hud-kin {
   padding: 0 3px;
   color: #ffe48f;
