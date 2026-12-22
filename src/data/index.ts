@@ -6,6 +6,7 @@
  * fetching and no file system. A broken table stops the start with a `DataError` naming the
  * file, record and field (main.ts shows it on the page).
  */
+import animals from '../../data/animals.json' with { type: 'json' };
 import balance from '../../data/balance.json' with { type: 'json' };
 import chronicle from '../../data/chronicle.json' with { type: 'json' };
 import heredity from '../../data/heredity.json' with { type: 'json' };
@@ -30,6 +31,7 @@ export const RAW_TABLES: RawTables = {
   traits,
   skills,
   chronicle,
+  animals,
 };
 
 export const DATA: GameData = loadTables(RAW_TABLES);

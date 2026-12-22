@@ -8,6 +8,7 @@
  * every system in the fixed order of SYSTEMS; systems see the new tick.
  */
 import { agingSystem } from './aging.ts';
+import { type Animals, animalsSystem, createAnimals, settleAnimals } from './animals.ts';
 import { burialSystem, createDead, type Dead } from './burial.ts';
 import { createJournal, type EventJournal, emit, journalSystem } from './events.ts';
 import { familySystem } from './family.ts';
@@ -58,6 +59,7 @@ export const RNG_STREAMS = [
   'aging',
   'kinship',
   'wanderers',
+  'animals',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
@@ -90,6 +92,8 @@ export interface World {
   dead: Dead;
   /** The wanderers (./wanderers.ts, step 2.9): when the last came, who is on the way to the camp. */
   wanderers: Wanderers;
+  /** Wild animals: herds, hares, shoals of fish (./animals.ts, step 3.7). */
+  animals: Animals;
 }
 
 /** A system updates one aspect of the world once per tick. */
@@ -109,7 +113,8 @@ export interface System {
  * the fire (./fire.ts — step 1.9) burns after they have fed it; litter (branches falling from trees,
  * ./items.ts — step 1.7) comes after them; social life (./social.ts — step 2.2: company and leisure come
  * back by what each one did, acquaintances, time together) follows; the wanderers (./wanderers.ts — step 2.9:
-the newcomers are taken in at the camp, new ones come out at the edge at the start of a day) after it; the family (./family.ts — step 2.3:
+ * the newcomers are taken in at the camp, new ones come out at the edge at the start of a day) after it; the wild
+ * animals (./animals.ts — step 3.7) look at where people are now and go about their own; the family (./family.ts — step 2.3:
  * conceptions at the start of a season, births, infants kept with their carriers) after it; memories (./profile.ts — step 2.1) are last: villagers remember the
  * events of the tick once every system has had its say; then the journal folds the routine events of
  * old years (./events.ts — step 2.10) at the start of a year.
@@ -128,6 +133,7 @@ export const SYSTEMS: readonly System[] = [
   litterSystem,
   socialSystem,
   wanderersSystem,
+  animalsSystem,
   familySystem,
   traitsSystem,
   skillsSystem,
@@ -167,11 +173,13 @@ export function createWorld(seed: number, options: WorldOptions = {}): World {
     relations: [],
     dead: createDead(),
     wanderers: createWanderers(),
+    animals: createAnimals(),
   };
   setCrops(world);
   const created = emit(world, { type: 'world_created', seed }, { kind: 'rule', rule: 'genesis' });
   settleFirstPair(world, { kind: 'event', event: created.id });
   scatterLitter(world);
+  settleAnimals(world);
   // The events of the creation are the first memories (no system runs on tick 0).
   recallTick(world);
   return world;

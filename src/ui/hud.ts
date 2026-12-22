@@ -153,6 +153,10 @@ function feedIcon(entry: FeedEntry, world: World): string {
     // Step 2.7: a skill's new level.
     case 'skill_level':
       return 'berries';
+    // Step 3.7: a species is gone from the land, or strays came again.
+    case 'animals_came':
+    case 'animals_gone':
+      return 'hare';
     // Step 2.8: a burial — the grave.
     case 'villager_buried':
       return 'grave';
