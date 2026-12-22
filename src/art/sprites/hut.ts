@@ -1,3 +1,4 @@
+import { usedLegend } from '../people.ts';
 import { HUT, hutFrames, SHELTER_LEGEND, shelterAnimations } from '../shelter.ts';
 import { defineSprite } from '../sprite.ts';
 
@@ -7,6 +8,8 @@ import { defineSprite } from '../sprite.ts';
  * animations: `marking`, `clearing`, `frame`, `covering` (../shelter.ts).
  */
 
+const animations = shelterAnimations(hutFrames());
+
 export default defineSprite({
   name: 'hut',
   title: 'Шалаш (стадии стройки)',
@@ -14,7 +17,7 @@ export default defineSprite({
   width: HUT.width,
   height: HUT.height,
   anchor: HUT.anchor,
-  legend: SHELTER_LEGEND,
-  animations: shelterAnimations(hutFrames()),
+  legend: usedLegend(SHELTER_LEGEND, animations),
+  animations,
   shadow: { width: 54, height: 16, x: 3, y: -7 },
 });

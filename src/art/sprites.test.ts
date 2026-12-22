@@ -166,6 +166,8 @@ describe('набор графики эпохи 0 (шаг 0.4)', () => {
         ),
         // Step 3.1: making things at the workshop.
         ...['knap', 'weave'].flatMap((action) => ['e', 'w', 's', 'n'].map((d) => `${action}_${d}`)),
+        // Step 3.3: cutting a tree down and building.
+        ...['chop', 'build'].flatMap((action) => ['e', 'w', 's', 'n'].map((d) => `${action}_${d}`)),
       ]);
       for (const d of directions) {
         expect(person.animations[`trudge_${d}`]!.frames).toHaveLength(8);
@@ -210,6 +212,8 @@ describe('набор графики эпохи 0 (шаг 0.4)', () => {
       ),
       ['knap_e', 'knap_w'],
       ['weave_e', 'weave_w'],
+      ['chop_e', 'chop_w'],
+      ['build_e', 'build_w'],
     ])(
       'влево — не зеркало вправо (%s): силуэт зеркальный, а свет остаётся слева-сверху',
       (right, left) => {

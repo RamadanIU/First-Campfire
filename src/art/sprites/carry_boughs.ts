@@ -26,7 +26,6 @@ export default defineSprite({
     m: 'leaf.2',
     l: 'leaf.3',
     h: 'leaf.4',
-    B: 'bark.1',
     C: 'bark.2',
     D: 'bark.3',
   },

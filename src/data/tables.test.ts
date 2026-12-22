@@ -55,6 +55,8 @@ describe('таблицы игры', () => {
       'gear',
       'materials',
       'animals',
+      // Step 3.3: what people build.
+      'buildings',
       'board',
     ]);
   });
