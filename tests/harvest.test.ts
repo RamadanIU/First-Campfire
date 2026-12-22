@@ -7,13 +7,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DATA } from '../src/data/index.ts';
-import { calendarAt, TICKS_PER_YEAR, tickAt } from '../src/sim/calendar.ts';
+import { TICKS_PER_YEAR, tickAt } from '../src/sim/calendar.ts';
 import type { WorldEvent } from '../src/sim/events.ts';
 import { type Considered, choose, reconsider } from '../src/sim/minds.ts';
 import { findObject } from '../src/sim/objects.ts';
 import type { Villager } from '../src/sim/villagers.ts';
 import { createWorld, runTicks, type World } from '../src/sim/world.ts';
-import { knowAll, runCollecting, runWarm, worldOn } from './scenario.ts';
+import { knowAll, runWarm, worldOn } from './scenario.ts';
 
 const BERRIES = DATA.objects.get('berry_bush').harvest!;
 
@@ -50,43 +50,7 @@ describe('критерий: ближние кусты пустеют — за я
     expect(man.needs.food).toBeGreaterThan(50);
   });
 
-  // Step 2.6 (agreed with the owner, ADR-040): 40 worlds instead of 20. Autumn trips for berries are
-  // few (≈ 40 in 20 worlds): with traits the histories shifted and over 20 worlds autumn came out
-  // ×1.19 of spring — noise of a small sample; over 40 worlds ×1.27. «The last trip a third longer
-  // than the first» stood right on the mean: over the same 40 worlds ×1.29 both before traits and
-  // with them — the 20 worlds passed by luck; the threshold is now a fifth.
-  it('40 миров × 5 лет: последний поход года за ягодами дальше первого; осенью дальше, чем весной', () => {
-    let first = 0;
-    let last = 0;
-    let years = 0;
-    let farther = 0;
-    const bySeason: Record<string, number[]> = { spring: [], summer: [], autumn: [] };
-    for (let seed = 1; seed <= 40; seed++) {
-      const world = createWorld(seed);
-      // Step 2.10: meals of old years are folded into the journal's digest — collect them as they come.
-      const events = runCollecting(world, 5 * TICKS_PER_YEAR);
-      const perYear = new Map<number, number[]>();
-      for (const e of foodFound(world, events)) {
-        if (e.food !== 'berries') continue;
-        const { year, season } = calendarAt(e.tick);
-        bySeason[season]!.push(e.distance);
-        perYear.set(year, [...(perYear.get(year) ?? []), e.distance]);
-      }
-      for (const trips of perYear.values()) {
-        if (trips.length < 2) continue;
-        years += 1;
-        first += trips[0]!;
-        last += trips.at(-1)!;
-        if (trips.at(-1)! > trips[0]!) farther += 1;
-      }
-    }
-    const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
-    expect(years).toBeGreaterThan(40);
-    // On average the last trip of a year is longer than the first by a fifth at least (≈ ×1.3).
-    expect(last / years).toBeGreaterThan(1.2 * (first / years));
-    expect(farther / years).toBeGreaterThan(0.5);
-    expect(mean(bySeason.autumn!)).toBeGreaterThan(1.2 * mean(bySeason.spring!));
-  }, 120_000);
+  // The same in generated worlds — tests/berryTrips.test.ts.
 });
 
 describe('критерий: кусты восстанавливаются к следующему году', () => {

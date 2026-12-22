@@ -1,8 +1,8 @@
 /**
- * Trips for berries of worlds `from`…`to` over five years (tests/harvest.test.ts): the first and the
- * last of every year, those of each season. A process of its own, so that many worlds are counted at
- * the same time: `node tests/berryTrips.ts 1 40` prints one line of JSON.
+ * A thread of tests/berryTrips.test.ts: the trips for berries of its worlds over five years — the
+ * first and the last of every year, those of each season.
  */
+import { parentPort, workerData } from 'node:worker_threads';
 import { calendarAt, TICKS_PER_YEAR } from '../src/sim/calendar.ts';
 import { createWorld } from '../src/sim/world.ts';
 import { runCollecting } from './scenario.ts';
@@ -18,9 +18,8 @@ export interface BerryTrips {
   seasons: Record<string, { trips: number; tiles: number }>;
 }
 
-const [from, to] = process.argv.slice(2).map(Number) as [number, number];
 const all: BerryTrips = { years: 0, farther: 0, first: 0, last: 0, seasons: {} };
-for (let seed = from; seed <= to; seed++) {
+for (const seed of workerData as number[]) {
   const world = createWorld(seed);
   const perYear = new Map<number, number[]>();
   // Step 2.10: meals of old years are folded into the journal's digest — collect them as they come.
@@ -40,4 +39,4 @@ for (let seed = from; seed <= to; seed++) {
     if (trips.at(-1)! > trips[0]!) all.farther += 1;
   }
 }
-console.log(JSON.stringify(all));
+parentPort!.postMessage(all);
