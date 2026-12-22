@@ -2580,22 +2580,31 @@ function arrive(world: World, villager: Villager, walk: Extract<VillagerAction, 
 }
 
 /**
- * No way round, and one who has nothing to do stands on `path` of `villager` — in a passage one tile
- * wide (step 3.2): it steps aside, to the nearest tile off that way, and `villager` waits for it. A
- * whole funeral party froze behind such a one, a lake away from the fire. False — nobody to ask, or
- * nowhere to step aside to.
+ * One who has nothing to do stands on `path` of `villager` where there is no good way round — in a
+ * passage one tile wide (step 3.2): it steps aside, to the nearest tile off that way, and `villager`
+ * waits for it. A whole funeral party froze behind such a one, a lake away from the fire. If others
+ * stand about it, it sets off through them and asks them in its turn. Asleep — woken only if there
+ * is no way at all (`noWay`). False — nobody to ask, or nowhere to step aside to.
  */
-function askWay(world: World, villager: Villager, path: readonly Tile[]): boolean {
-  const other = blockerOf(world, villager, path[0]!);
-  if (other?.action.kind !== 'idle' || isStepping(other)) return false;
+function askWay(world: World, villager: Villager, path: readonly Tile[], noWay: boolean): boolean {
+  const other = path[0] && blockerOf(world, villager, path[0]);
+  if (!other || isStepping(other)) return false;
+  const asleep = other.action.kind === 'sleep';
+  if (asleep ? !noWay : other.action.kind !== 'idle' || other.plan.activity !== 'rest')
+    return false;
   const { map, objects } = world;
   const { taken, busy } = occupancyFor(world, other);
   const onWay = (x: number, y: number) => path.some((tile) => tile.x === x && tile.y === y);
-  const aside = findNearest(map, objects, other, (x, y) => !onWay(x, y) && !busy(x, y), {
-    avoid: taken,
-    maxCost: DATA.balance.ai.sightTiles,
-  });
+  const free = (x: number, y: number) => !onWay(x, y) && !busy(x, y) && !taken(x, y);
+  const maxCost = DATA.balance.ai.sightTiles;
+  let aside = findNearest(map, objects, other, free, { avoid: taken, maxCost });
+  if (!aside.ok) {
+    const avoid = (x: number, y: number) =>
+      (x === villager.x && y === villager.y) || (x === villager.toX && y === villager.toY);
+    aside = findNearest(map, objects, other, free, { avoid, maxCost });
+  }
   if (!aside.ok || aside.path.length === 0) return false;
+  if (asleep) fail(world, other);
   other.action = {
     kind: 'walk',
     purpose: 'wander',
@@ -2622,9 +2631,11 @@ function replan(
       ? result.path
       : straighten(world, villager, walk.goal, result.path, result.cost);
     villager.action = { ...walk, path, waited: 0 };
+    // The way round is long, so it waits on — for one who may stand there for good.
+    askWay(world, villager, path, false);
   } else if (result.ok) {
     arrive(world, villager, walk);
-  } else if (next !== undefined && askWay(world, villager, walk.path)) {
+  } else if (askWay(world, villager, walk.path, true)) {
     walk.waited = 0;
   } else {
     fail(world, villager, DATA.balance.villagers.giveWayTicks);
