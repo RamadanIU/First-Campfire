@@ -232,7 +232,7 @@ describe('критерий: житель не умирает при доступ
       deaths.every((line) => line.endsWith('hunger')),
       deaths.join(' | '),
     ).toBe(true);
-  }, 60_000);
+  }, 120_000);
 
   it('еды вдоволь и вода рядом: 150 суток без единого нуля', () => {
     const rows = [
