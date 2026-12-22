@@ -989,6 +989,13 @@ export function comeToCamp(world: World, villager: Villager): boolean {
   return true;
 }
 
+/** A tile by the fire for one far from it who found no free way to a seat; null — it is there already. */
+function wayBarred(world: World, villager: Villager): Tile | null {
+  const { camp } = world;
+  const far = Math.max(Math.abs(villager.x - camp.x), Math.abs(villager.y - camp.y));
+  return far > DATA.balance.fire.crowdTiles ? freeTileNear(world, camp.x, camp.y, villager) : null;
+}
+
 /**
  * A beast is near (step 3.9, ./alarm.ts): `villager` drops what it was about and runs — to a place by
  * the fire, to tile `to`, or stands where it is (`here`). `anew` — a decision of its own; else it goes on
@@ -1003,23 +1010,33 @@ export function takeAlarm(
 ): void {
   const steps: PlanStep[] = [activity === 'defend' ? 'guard' : 'cower'];
   const plan: Plan = { activity, utility: 0, since: world.tick, steps };
-  if (anew) adopt(world, villager, plan, 'alarm');
-  else villager.plan.steps = steps;
+  if (anew) {
+    // Work is dropped at once: the task of the board is free again, the load lies where it was.
+    adopt(world, villager, plan, 'alarm');
+    if (villager.load) dropLoad(world, villager);
+  } else villager.plan.steps = steps;
   if (to === 'fire') {
     const found = searchSeat(world, villager);
-    if (found) walkFor(world, villager, activity, found);
-    else nextStep(world, villager);
-    return;
+    if (found) {
+      walkFor(world, villager, activity, found);
+      return;
+    }
   }
-  const way = to === 'here' ? null : planPath(world, villager, villager, to);
-  if (to === 'here' || !way?.ok || way.path.length === 0) {
+  const goal = to === 'fire' ? wayBarred(world, villager) : to === 'here' ? null : to;
+  // To the fire people alone bar the way: it runs up to them, and they let it pass (`askWay`).
+  const way =
+    goal &&
+    (to === 'fire'
+      ? findPath(world.map, world.objects, villager, goal)
+      : planPath(world, villager, villager, goal));
+  if (!goal || !way?.ok || way.path.length === 0) {
     nextStep(world, villager);
     return;
   }
   villager.action = {
     kind: 'walk',
     purpose: activity,
-    goal: { ...to },
+    goal: { ...goal },
     path: [...way.path],
     waited: 0,
     source: null,

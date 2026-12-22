@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DATA } from '../src/data/index.ts';
-import { hurt, reactionOf, safetyAt } from '../src/sim/alarm.ts';
+import { hurt, isReacting, reactionOf, safetyAt } from '../src/sim/alarm.ts';
 import {
   type Animal,
   addAnimal,
@@ -14,6 +14,7 @@ import {
   countAnimals,
   createAnimals,
 } from '../src/sim/animals.ts';
+import { bookTask } from '../src/sim/board.ts';
 import { PHASE_START, TICKS_PER_YEAR, TIME } from '../src/sim/calendar.ts';
 import { isBurning, lightFire } from '../src/sim/fire.ts';
 import { giveGear } from '../src/sim/gear.ts';
@@ -27,7 +28,7 @@ import {
 } from '../src/sim/predators.ts';
 import { addNewborn, placeVillager, type Villager } from '../src/sim/villagers.ts';
 import { stepWorld, type World } from '../src/sim/world.ts';
-import { worldOn } from './scenario.ts';
+import { brokenRules, meadow, worldOn } from './scenario.ts';
 
 const DAY = TIME.ticksPerDay;
 const WOLF = DATA.animals.get('wolf');
@@ -41,11 +42,13 @@ interface SceneOptions {
   /** Where the pack is at first, from the camp. */
   readonly from?: number;
   readonly wolves?: number;
+  /** The map; a meadow by default. */
+  readonly rows?: readonly string[];
 }
 
 /** A meadow, the pair at the campfire, no animals but a starving pack. */
-function scene({ fire, tick = WINTER_DUSK, from = 14, wolves = 4 }: SceneOptions) {
-  const world = worldOn(Array.from({ length: 48 }, () => '.'.repeat(48)));
+function scene({ fire, tick = WINTER_DUSK, from = 14, wolves = 4, rows }: SceneOptions) {
+  const world = worldOn(rows ?? meadow(48, 48));
   world.tick = tick;
   world.animals = createAnimals();
   world.predators = createPredators();
@@ -325,6 +328,73 @@ describe('раны, смерть и безопасность', () => {
     expect(alone).toBeGreaterThan(dark);
     expect(dark).toBeGreaterThan(beside);
     expect(beside).toBeLessThan(DATA.balance.danger.safety.scared);
+  });
+});
+
+describe('тревога и доска нужд (шаг 3.2)', () => {
+  // The alarm finds him at the middle of a step or between two: at every shift of the clock.
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+    'зверь рядом: дело с доски брошено сразу — бронь снята, ноша на земле (сдвиг %i)',
+    (shift) => {
+      const { world, man, beasts, pack } = scene({
+        fire: true,
+        tick: WINTER_DUSK + shift,
+        from: 11,
+      });
+      const { camp } = world;
+      // Far from the light, on the way to the pile with an armful — a task of the board.
+      placeVillager(world, man, camp.x + 9, camp.y);
+      man.plan = { activity: 'haul', utility: 0.4, since: world.tick, steps: ['put_down'] };
+      man.action = {
+        kind: 'walk',
+        purpose: 'carry',
+        goal: { x: camp.x + 2, y: camp.y },
+        path: Array.from({ length: 7 }, (_, i) => ({ x: camp.x + 8 - i, y: camp.y })),
+        waited: 0,
+        source: null,
+      };
+      man.load = { id: world.items.nextId++, resource: 'branches', count: 2, spoils: 0 };
+      // Two in hand and the one the scene lit the fire with.
+      world.items.made += 3;
+      bookTask(world, man, {
+        ...{ need: 'firewood', since: world.tick, count: 2, resource: 'branches', own: false },
+        ...{ have: 0, want: 10, voices: 1 },
+      });
+      expect(brokenRules(world)).toEqual([]);
+      sendToCamp(world, pack, beasts[0]!);
+      let reacted = 0;
+      run(world, 200, () => {
+        if (isReacting(man)) reacted += 1;
+        if (isReacting(man)) expect(man).toMatchObject({ task: null, load: null });
+        expect(brokenRules(world)).toEqual([]);
+      });
+      expect(reacted).toBeGreaterThan(0);
+      expect(world.board.dropped.firewood).toBe(1);
+    },
+  );
+
+  it('проход к огню занят человеком: бегущий не сжимается в темноте, а бежит, и его пропускают', () => {
+    const wall = `${'.'.repeat(30)}TTTTTT${'.'.repeat(12)}`;
+    const rows = Array.from({ length: 48 }, (_, y) => (y === 24 ? '.'.repeat(48) : wall));
+    const { world, man, woman, beasts, pack } = scene({ fire: true, from: 20, rows });
+    expect(world.camp).toMatchObject({ y: 24 });
+    trait(man, 'cowardly');
+    placeVillager(world, man, 37, 24);
+    // She stands in the passage: there is no way round her.
+    placeVillager(world, woman, 32, 24);
+    woman.action = { kind: 'idle', until: Number.MAX_SAFE_INTEGER };
+    sendToCamp(world, pack, beasts[0]!);
+    let fled = 0;
+    let huddled = 0;
+    run(world, 150, () => {
+      if (man.plan.activity !== 'hide') return;
+      fled += 1;
+      if (man.action.kind === 'cower' && man.x > 30) huddled += 1;
+    });
+    expect(fled).toBeGreaterThan(0);
+    expect(huddled).toBe(0);
+    expect(man.x).toBeLessThan(30);
+    expect(man.health).toBeGreaterThan(0);
   });
 });
 
