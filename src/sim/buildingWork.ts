@@ -22,7 +22,7 @@ import {
 import { calendarAt, PHASE_START } from './calendar.ts';
 import { quarriesOf } from './craft.ts';
 import { isChild } from './family.ts';
-import { burnPerTick, eveningStart, hearthOf, isBurning } from './fire.ts';
+import { burnPerTick, isBurning } from './fire.ts';
 import { besideTest, coldReach, type Found, searchLoose, sidesOf, TOWARDS_MOST } from './minds.ts';
 import { urgency, warmthPerTick } from './needs.ts';
 import { findNearest, type Tile } from './path.ts';
@@ -169,10 +169,10 @@ function searchTimber(world: World, villager: Villager, job: Job, maxCost: numbe
   };
 }
 
-/** Is it in time (home before the evening or the night), warm enough, and the fire fed meanwhile? */
-function isGoodTime(world: World, villager: Villager, away: number, till: number): boolean {
+/** Is it in time (done before the night), warm enough, and the fire fed meanwhile? */
+function isGoodTime(world: World, villager: Villager, away: number): boolean {
   const { tickOfDay } = calendarAt(world.tick);
-  if (tickOfDay + away > till) return false;
+  if (tickOfDay + away > PHASE_START.night) return false;
   const loss = -warmthPerTick(airTemperature(world));
   if (villager.needs.warmth - loss * away < DATA.balance.ai.reservePoints) return false;
   const { fuelLeft } = DATA.balance.craft;
@@ -188,7 +188,7 @@ function place(world: World, villager: Villager, job: Job, maxCost: number): Spo
     const found = searchSite(world, villager, site, reach);
     if (!found) return null;
     const away = found.cost * step + DATA.balance.building.shiftTicks;
-    const good = isGoodTime(world, villager, away, PHASE_START.night);
+    const good = isGoodTime(world, villager, away);
     return { found, purpose: 'site', context: good ? 1 : 0 };
   }
   const found = searchTimber(world, villager, job, reach);
@@ -196,9 +196,8 @@ function place(world: World, villager: Villager, job: Job, maxCost: number): Spo
   const { ticks, felled } = DATA.materials.get(job.resource!);
   const busy = found.source.kind === 'item' ? 0 : ticks * (felled ? 1 : job.count);
   const away = 2 * found.cost * step + busy + DATA.balance.building.unloadTicks;
-  const till = hearthOf(world) ? eveningStart(world.tick) : PHASE_START.night;
   const purpose = found.source.kind === 'item' ? 'fetch' : 'timber';
-  return { found, purpose, context: isGoodTime(world, villager, away, till) ? 1 : 0 };
+  return { found, purpose, context: isGoodTime(world, villager, away) ? 1 : 0 };
 }
 
 /** The record of the need `shelter`; `first` — why the fire goes before it (./boardNeeds.ts). */
@@ -217,7 +216,11 @@ export function shelterWork(first: (world: World) => Tally['blocked']): NeedWork
     voice(world, villager) {
       const people = Math.max(1, sleepersOf(world));
       const homeless = Math.max(0, people - bedsOf(world)) / people;
-      return homeless * (1 + DATA.balance.board.coldVoice * urgency(villager.needs.warmth));
+      // In autumn — the food for the winter first (step 3.2).
+      const store = world.board.needs.find((need) => need.id === 'food_store');
+      const busy = store !== undefined && store.blocked === null && store.have < store.want;
+      const quiet = busy ? DATA.balance.building.autumnVoice : 1;
+      return quiet * homeless * (1 + DATA.balance.board.coldVoice * urgency(villager.needs.warmth));
     },
     offer,
     place,

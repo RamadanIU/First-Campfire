@@ -34,7 +34,7 @@ import { wearGear } from './gear.ts';
 import { canHold, type Item, isPileTile, spoilsAt } from './items.ts';
 import { inside } from './map.ts';
 import { defOf, findObject, objectAt, placeObject, removeObject } from './objects.ts';
-import { reachableFrom, straightWay, type Tile, tileSpeed } from './path.ts';
+import { straightWay, type Tile, tileSpeed } from './path.ts';
 import { changeRelation } from './social.ts';
 import { facingOf, isTaken, type Source, type Villager, type VillagerAction } from './villagers.ts';
 import { tooWornToBuild } from './wear.ts';
@@ -165,11 +165,47 @@ function crow(dx: number, dy: number): number {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
-/** Is (x, y) good for the door of a building of `def`? `region` — the land one can walk to. */
-function isPlace(world: World, def: BuildingDef, x: number, y: number, region: Uint8Array) {
+/**
+ * How many steps along the sides of tiles it is from the camp to every tile, no farther than `reach`;
+ * 0 — farther, or no way.
+ */
+function stepsFromCamp(world: World, reach: number): Uint16Array {
+  const { camp, map, objects } = world;
+  const steps = new Uint16Array(map.width * map.height);
+  let edge: Tile[] = [{ x: camp.x, y: camp.y }];
+  for (let far = 1; far <= reach && edge.length > 0; far++) {
+    const next: Tile[] = [];
+    for (const { x, y } of edge) {
+      for (const [dx, dy] of [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+      ] as const) {
+        const tile = { x: x + dx, y: y + dy };
+        if (!inside(map, tile.x, tile.y) || tileSpeed(map, objects, tile.x, tile.y) <= 0) continue;
+        const at = tile.y * map.width + tile.x;
+        if (steps[at] !== 0) continue;
+        steps[at] = far;
+        next.push(tile);
+      }
+    }
+    edge = next;
+  }
+  return steps;
+}
+
+/** The way to a plot is at most this much longer than the straight one: not across a river. */
+const DETOUR = { factor: 1.4, tiles: 4 } as const;
+
+/** Is (x, y) good for the door of a building of `def`? `steps` — from the camp (`stepsFromCamp`). */
+function isPlace(world: World, def: BuildingDef, x: number, y: number, steps: Uint16Array) {
   const { camp, dead, map } = world;
   const { plotFrom, graveTiles } = DATA.balance.building;
-  if (!canTake(world, x, y) || region[y * map.width + x] !== 1) return false;
+  const way = steps[y * map.width + x]!;
+  const straight = Math.abs(x - camp.x) + Math.abs(y - camp.y);
+  if (way === 0 || way > straight * DETOUR.factor + DETOUR.tiles) return false;
+  if (!canTake(world, x, y)) return false;
   const plot = plotTiles(def, x, y);
   if (plot.some((tile) => crow(tile.x - camp.x, tile.y - camp.y) < plotFrom)) return false;
   if (plot.some((tile) => !canTake(world, tile.x, tile.y) || tooWornToBuild(map, tile.x, tile.y)))
@@ -191,9 +227,9 @@ function isPlace(world: World, def: BuildingDef, x: number, y: number, region: U
 
 /** The best plot for `def` near the camp (see the comment at the top); null — none. */
 export function choosePlot(world: World, def: BuildingDef): Tile | null {
-  const { camp, map, objects } = world;
+  const { camp } = world;
   const { plotReach, southPenalty } = DATA.balance.building;
-  const region = reachableFrom(map, objects, camp);
+  const steps = stepsFromCamp(world, 3 * plotReach);
   const middle = (def.size.depth - 1) / 2;
   let best: Tile | null = null;
   let least = Number.POSITIVE_INFINITY;
@@ -201,7 +237,7 @@ export function choosePlot(world: World, def: BuildingDef): Tile | null {
     for (let x = camp.x - plotReach; x <= camp.x + plotReach; x++) {
       const dy = y - middle - camp.y;
       const far = crow(x - camp.x, dy) + (dy > 0 ? southPenalty : 0);
-      if (far >= least || far > plotReach || !isPlace(world, def, x, y, region)) continue;
+      if (far >= least || far > plotReach || !isPlace(world, def, x, y, steps)) continue;
       best = { x, y };
       least = far;
     }
