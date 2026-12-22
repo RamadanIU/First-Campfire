@@ -43,7 +43,7 @@ describe('лента событий', () => {
     feed.update(world);
     const [man, woman] = world.villagers.list;
     const at = { building: 1, def: 'hut', x: 10, y: 12 };
-    const cause = { kind: 'rule', rule: 'building' } as const;
+    const cause = { kind: 'rule', rule: 'calendar' } as const;
     emit(world, { type: 'building_begun', villager: man!.id, ...at }, cause);
     feed.update(world);
     expect(feed.entries[0]!.text).toBe(`${man!.name} разметил место под шалаш`);
