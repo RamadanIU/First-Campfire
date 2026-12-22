@@ -274,8 +274,7 @@ describe('беременность: три сезона, видна со вто�
 
 describe('роды и младенец', () => {
   it('ребёнок — новый житель на руках у матери; в родне и памяти обоих родителей', () => {
-    // World 2 (step 3.2: in world 1 a wanderer is taken in meanwhile — the mouths are not three).
-    const world = firstBirth(2);
+    const world = firstBirth(1);
     const born = events(world, 'villager_born')[0]!;
     const child = findVillager(world, born.villager)!;
     const mother = findVillager(world, born.mother)!;
@@ -306,7 +305,8 @@ describe('роды и младенец', () => {
   });
 
   it('младенец там же, где мать, тайла не занимает, ни в чём не нуждается; мать ест за двоих и работает вполсилы', () => {
-    const world = firstBirth(1);
+    // World 2 (step 3.2: in world 1 a wanderer is taken in meanwhile — the mouths are not three).
+    const world = firstBirth(2);
     const born = events(world, 'villager_born')[0]!;
     const child = findVillager(world, born.villager)!;
     const mother = findVillager(world, born.mother)!;

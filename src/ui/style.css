@@ -1385,7 +1385,7 @@ button.menu-card:focus-visible {
 
 .hud-scale {
   display: grid;
-  grid-template-columns: 72px 1fr 26px;
+  grid-template-columns: 82px 1fr 26px;
   align-items: center;
   gap: 6px;
   font-size: 11px;

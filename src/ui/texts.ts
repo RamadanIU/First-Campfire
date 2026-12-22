@@ -572,9 +572,11 @@ export const BEAST_TEXT = {
   /** «волка копьём», «волков». */
   struck: (species: string, killed: boolean) =>
     killed ? `${beast(species).acc} копьём` : beast(species).many,
-  /** The line of the card about a wound: «Рана от волка — затянется дня через 3». */
-  wound: (species: string, days: number) =>
-    `Рана от ${beast(species).gen} — затянется дня через ${Math.max(1, Math.round(days))}`,
+  /** The line of the card about a wound: «Рана от волка — затянется за 3 дня». */
+  wound: (species: string, days: number) => {
+    const left = Math.max(1, Math.round(days));
+    return `Рана от ${beast(species).gen} — затянется за ${left} ${plural(left, ['день', 'дня', 'дней'])}`;
+  },
 } as const;
 
 /** «от голода» — what a villager nearly died of (step 2.1). */
