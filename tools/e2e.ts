@@ -858,8 +858,8 @@ try {
 
   // Step 1.6: the observer's panel. Seed 1 at tick 0: the man at (28, 27), the woman at (30, 27).
   await scenario('Семья (шаг 2.3): дети в карточке матери, карточка младенца', async (page) => {
-    // World 1, year 3, summer: Vesana carries her daughter born a season ago.
-    await open(page, '?scene=world&seed=1&ticks=11300&speed=0&zoom=2&select=2');
+    // World 1, year 3, autumn: Vesana carries her child born the same day (step 3.2: born later).
+    await open(page, '?scene=world&seed=1&ticks=12300&speed=0&zoom=2&select=2');
     const villagers = await page.evaluate<VillagerState[]>('window.__fc.world.villagers()');
     const child = villagers.find((v) => v.action === 'carried');
     const mother = villagers.find((v) => v.id === 2)!;
@@ -1056,6 +1056,22 @@ try {
       (await page.isVisible('.hud-menu')) &&
         (await text(page, '.world-panel-camera')).startsWith('масштаб ×2'),
       `меню «Мир» открывается: ${await text(page, '.world-panel-clock')}`,
+    );
+
+    // The window «Нужды поселения» (step 3.2): opens by its button in place of the chronicle, names
+    // who is busy with what; a click on a person opens its card.
+    await page.click('.hud-history-button');
+    await page.click('.hud-needs-button');
+    const people = await page.evaluate<number>("document.querySelectorAll('.needs-person').length");
+    const named = await text(page, '.needs-person b');
+    const swapped = (await page.isVisible('.needs')) && (await page.isHidden('.history'));
+    await page.click('.needs-person');
+    await page.waitForTimeout(150);
+    const card = await text(page, '.hud-card-title');
+    await page.click('.needs-close');
+    check(
+      swapped && people === 2 && named === card && (await page.isHidden('.needs')),
+      `окно «Нужды поселения»: ${people} жителя, щелчок по «${named}» — карточка «${card}», «×» закрывает`,
     );
 
     // Thought bubbles (step 1.12): on by default; the button in the menu and the key B switch them.

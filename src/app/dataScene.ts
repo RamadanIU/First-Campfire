@@ -390,6 +390,25 @@ export function thingRows(data: GameData): ThingRow[] {
   });
 }
 
+export interface NeedRow {
+  id: string;
+  name: string;
+  why: string;
+  work: string;
+  worth: string;
+}
+
+/** The needs of the settlement (data/board.json, step 3.2): what answers them and how much it is worth. */
+export function needRows(data: GameData): NeedRow[] {
+  return data.board.records.map(({ id, name, why, work, worth }) => ({
+    id,
+    name,
+    why,
+    work: work.map(({ activity }) => DATA_SCENE.traitTargets[activity]).join(', '),
+    worth: `${formatNumber(worth.least)}…${formatNumber(worth.most)}`,
+  }));
+}
+
 export interface TraitRow {
   id: string;
   name: string;
@@ -823,6 +842,18 @@ export function createDataScene({ canvas, ui, params }: SceneContext): Scene {
     ),
   );
   root.append(made);
+
+  // The needs of the settlement (step 3.2).
+  const needs = document.createElement('section');
+  needs.innerHTML = `<h2>${DATA_SCENE.needs(TABLES.board.file)}</h2><p class="meta">${DATA_SCENE.needsMeta}</p>`;
+  needs.append(
+    table(
+      DATA_SCENE.needsHeads,
+      needRows(DATA).map((row) => [named(row.name, row.id), row.why, row.work, row.worth]),
+      ['name', '', '', 'number'],
+    ),
+  );
+  root.append(needs);
 
   // Balance.
   const numbersSection = document.createElement('section');

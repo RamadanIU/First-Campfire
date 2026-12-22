@@ -20,7 +20,9 @@ describe('лента событий', () => {
   });
 
   it('ход времени (сутки, сезоны, светлячки) — не новость; каждое событие читается один раз', () => {
-    const world = createWorld(1);
+    // World 7: there the first things are not made in these days (step 3.2: in world 1 four kinds
+    // are, and with the fire they push the arrivals out of the five lines of the feed).
+    const world = createWorld(7);
     const feed = createFeed();
     feed.update(world);
     const before = feed.entries;

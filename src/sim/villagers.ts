@@ -54,6 +54,7 @@
  */
 import { DATA } from '../data/index.ts';
 import { elderPace } from './aging.ts';
+import { bookTask, releaseTask, stir, type Task, workCause } from './board.ts';
 import {
   bodyOf,
   type Deceased,
@@ -64,7 +65,7 @@ import {
   plotFor,
   takeUp,
 } from './burial.ts';
-import { calendarAt } from './calendar.ts';
+import { calendarAt, PHASE_START } from './calendar.ts';
 import { beginCraftwork, doCraftwork } from './craft.ts';
 import { type Cause, emit } from './events.ts';
 import { handsOf, hungryChildFor, isChild, tryUnite, workTicks } from './family.ts';
@@ -131,7 +132,9 @@ import { findObject, hasFood, objectAt, takeFood } from './objects.ts';
 import {
   canStep,
   DIAGONAL,
+  findNearest,
   findPath,
+  isShutIn,
   type PathResult,
   straightWay,
   type Tile,
@@ -420,12 +423,10 @@ export interface Villager {
   load: Stack | null;
   /** Things of its own (step 3.1, ./gear.ts): a basket on the back, tools — in the order of data/gear.json. */
   gear: Gear[];
-  /** The tick it last found nothing to do about the things people lack (step 3.1); 0 — none. */
-  noCraft: number;
-  /** The tick of the last search in vain for something to carry to the pile; 0 — none. */
-  noWork: number;
-  /** The tick of the last search in vain for food to store (step 1.11b); 0 — none. */
-  noStore: number;
+  /** The task it took from the board of needs (step 3.2, ./board.ts): held as long as its plan; or null. */
+  task: Task | null;
+  /** By a need of the board: it found nothing to do about it and does not ask till this tick. */
+  declined: Record<string, number>;
   /**
    * The land it explored (step 1.11b, ./memory.ts): a cell of `ai.cellTiles` per entry, row by row —
    * 1 once it was in sight whole, else 0.
@@ -694,10 +695,9 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile, made?: Newc
     nowhere: perNeed(0),
     tooFar: perNeed(0),
     load: null,
-    noWork: 0,
-    noStore: 0,
+    task: null,
+    declined: {},
     gear: [],
-    noCraft: 0,
     ...emptyMemory(world.map),
     plan: restPlan(world),
     thought: world.tick,
@@ -750,10 +750,9 @@ export function addNewborn(
     nowhere: perNeed(0),
     tooFar: perNeed(0),
     load: null,
-    noWork: 0,
-    noStore: 0,
+    task: null,
+    declined: {},
     gear: [],
-    noCraft: 0,
     ...emptyMemory(world.map),
     plan: { activity: 'rest', utility: 0, since: world.tick, steps: [] },
     thought: world.tick,
@@ -895,9 +894,15 @@ function planPath(
   goal: Tile,
   limit?: number,
 ): PathResult {
-  return findPath(world.map, world.objects, from, goal, {
+  const { map, objects } = world;
+  const avoid = occupancyFor(world, villager).taken;
+  // Shut in by people or trees (step 3.2): told at once, not by searching the land about.
+  if (tileSpeed(map, objects, goal.x, goal.y) > 0 && isShutIn(map, objects, goal, from, avoid)) {
+    return { ok: false, reason: 'unreachable', explored: 0 };
+  }
+  return findPath(map, objects, from, goal, {
     ...(limit === undefined ? {} : { limit }),
-    avoid: occupancyFor(world, villager).taken,
+    avoid,
   });
 }
 
@@ -1096,6 +1101,10 @@ function adopt(
   ahead: Option | null = null,
 ): void {
   const from = villager.plan.activity;
+  // Step 3.2: the task lasts as long as the plan (`startPlan` books the new one).
+  releaseTask(world, villager, why === 'done' || why === 'failed' ? why : 'dropped');
+  // Wood was taken for the fire: the board counts the pile again.
+  if (from === 'kindle' || from === 'stoke') stir(world);
   villager.plan = plan;
   remember(villager, {
     tick: world.tick,
@@ -1136,16 +1145,19 @@ function startPlan(
     bar,
     'ahead' in choice ? (choice.ahead ?? null) : null,
   );
+  if ('task' in choice && choice.task) bookTask(world, villager, choice.task);
+  if ('purpose' in choice) {
+    // Work from the board (step 3.2): hands free of anything else, to the place it is done at.
+    if (villager.load && villager.load.resource !== choice.task.resource) dropLoad(world, villager);
+    walkFor(world, villager, choice.purpose, choice);
+    return;
+  }
   switch (choice.kind) {
     case 'rest':
       rest(world, villager);
       return;
     case 'sleep':
       bed(world, villager);
-      return;
-    case 'haul':
-      if (villager.load && isFood(villager.load.resource)) dropLoad(world, villager);
-      walkFor(world, villager, 'fetch', choice);
       return;
     case 'kindle':
     case 'stoke':
@@ -1161,10 +1173,6 @@ function startPlan(
     case 'sit':
     case 'warm':
       walkFor(world, villager, 'sit', choice);
-      return;
-    case 'store':
-      if (villager.load && !isFood(villager.load.resource)) dropLoad(world, villager);
-      walkFor(world, villager, 'pick', choice);
       return;
     case 'talk':
       invite(world, villager, choice.partner, choice.seated, choice.utility);
@@ -1199,16 +1207,6 @@ function startPlan(
     case 'mourn':
     case 'visit':
       walkFor(world, villager, 'mourn', choice);
-      return;
-    case 'supply':
-      if (villager.load) dropLoad(world, villager);
-      walkFor(world, villager, 'quarry', choice);
-      return;
-    case 'craft':
-      walkFor(world, villager, 'bench', choice);
-      return;
-    case 'equip':
-      walkFor(world, villager, 'ready', choice);
       return;
     default:
       walkFor(world, villager, choice.kind, choice);
@@ -1249,7 +1247,8 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
   const step = villager.plan.steps.shift();
   switch (step) {
     case undefined:
-      settle(world, villager, 'done');
+      // From common work (step 3.2) one looks at once what else there is to do; else a rest.
+      settle(world, villager, 'done', villager.task === null ? undefined : 0);
       return;
     case 'stand':
       rest(world, villager);
@@ -1536,9 +1535,20 @@ function pickUp(
 }
 
 /**
+ * How much farther the villager may go for one more thing to its armful and still be home before the
+ * night falls (step 3.2; there and back over the straight way): caught by the night far from the pile,
+ * one either throws the load down or loses the sleep.
+ */
+function daylightReach(world: World, villager: Villager): number {
+  const left = PHASE_START.night - calendarAt(world.tick).tickOfDay;
+  return Math.max(0, (left / paceOf(villager) - straightWay(villager, world.camp)) / 2);
+}
+
+/**
  * Gathering an armful: while the hands are not full and more of it lies near (`items.gatherTiles`
  * of the way, farther for the skilled — step 2.7, ./skills.ts `gatherReach`; in the cold — step
- * 1.10 — no farther than `coldReach`; in the evening — not at all), go for that too — fetch and
+ * 1.10 — no farther than `coldReach`; in the evening — not at all; step 3.2 — while it can be home by
+ * the night, `daylightReach`), go for that too — fetch and
  * pick up again; otherwise on to the pile.
  */
 function gather(world: World, villager: Villager): void {
@@ -1556,7 +1566,11 @@ function gather(world: World, villager: Villager): void {
     // In the cold (step 1.10) no farther than one's warmth lasts on the way home.
     const more = searchLoose(world, villager, {
       resource: load.resource,
-      maxCost: Math.min(gatherReach(villager), coldReach(world, villager)),
+      maxCost: Math.min(
+        gatherReach(villager),
+        coldReach(world, villager),
+        daylightReach(world, villager),
+      ),
     });
     if (more) {
       villager.plan.steps.unshift('pick_up', 'gather');
@@ -1577,7 +1591,7 @@ function gatherFood(world: World, villager: Villager, load: Stack): void {
     const more = searchPick(
       world,
       villager,
-      Math.min(gatherReach(villager), coldReach(world, villager)),
+      Math.min(gatherReach(villager), coldReach(world, villager), daylightReach(world, villager)),
     );
     if (
       more?.source.kind === 'bush' &&
@@ -1708,11 +1722,7 @@ function putDown(
           x: villager.x,
           y: villager.y,
         },
-        {
-          kind: 'decision',
-          villager: villager.id,
-          activity: villager.plan.activity,
-        },
+        workCause(villager),
       );
     }
     if (load.count === 0) villager.load = null;
@@ -2465,6 +2475,43 @@ function arrive(world: World, villager: Villager, walk: Extract<VillagerAction, 
   nextStep(world, villager, walk.source);
 }
 
+/**
+ * One who has nothing to do stands on `path` of `villager` where there is no good way round — in a
+ * passage one tile wide (step 3.2): it steps aside, to the nearest tile off that way, and `villager`
+ * waits for it. A whole funeral party froze behind such a one, a lake away from the fire. If others
+ * stand about it, it sets off through them and asks them in its turn. Asleep — woken only if there
+ * is no way at all (`noWay`). False — nobody to ask, or nowhere to step aside to.
+ */
+function askWay(world: World, villager: Villager, path: readonly Tile[], noWay: boolean): boolean {
+  const other = path[0] && blockerOf(world, villager, path[0]);
+  if (!other || isStepping(other)) return false;
+  const asleep = other.action.kind === 'sleep';
+  if (asleep ? !noWay : other.action.kind !== 'idle' || other.plan.activity !== 'rest')
+    return false;
+  const { map, objects } = world;
+  const { taken, busy } = occupancyFor(world, other);
+  const onWay = (x: number, y: number) => path.some((tile) => tile.x === x && tile.y === y);
+  const free = (x: number, y: number) => !onWay(x, y) && !busy(x, y) && !taken(x, y);
+  const maxCost = DATA.balance.ai.sightTiles;
+  let aside = findNearest(map, objects, other, free, { avoid: taken, maxCost });
+  if (!aside.ok) {
+    const avoid = (x: number, y: number) =>
+      (x === villager.x && y === villager.y) || (x === villager.toX && y === villager.toY);
+    aside = findNearest(map, objects, other, free, { avoid, maxCost });
+  }
+  if (!aside.ok || aside.path.length === 0) return false;
+  if (asleep) fail(world, other);
+  other.action = {
+    kind: 'walk',
+    purpose: 'wander',
+    goal: aside.tile,
+    path: aside.path,
+    waited: 0,
+    source: null,
+  };
+  return true;
+}
+
 /** A new path to the same goal around the others; none — give up: the plan fails. */
 function replan(
   world: World,
@@ -2480,8 +2527,12 @@ function replan(
       ? result.path
       : straighten(world, villager, walk.goal, result.path, result.cost);
     villager.action = { ...walk, path, waited: 0 };
+    // The way round is long, so it waits on — for one who may stand there for good.
+    askWay(world, villager, path, false);
   } else if (result.ok) {
     arrive(world, villager, walk);
+  } else if (askWay(world, villager, walk.path, true)) {
+    walk.waited = 0;
   } else {
     fail(world, villager, DATA.balance.villagers.giveWayTicks);
   }

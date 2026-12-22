@@ -147,6 +147,26 @@ export interface NeedsTick {
   empty: Need[];
 }
 
+const NONE: Need[] = [];
+
+/** What a tick takes and gives, worked out once for everybody (step 3.2). */
+export interface Rates {
+  falls: Readonly<Record<Exclude<Need, 'warmth'>, number>>;
+  sleep: number;
+  heal: number;
+}
+
+export function ratesPerTick(): Rates {
+  const falls = {
+    food: fallPerTick('food'),
+    water: fallPerTick('water'),
+    sleep: fallPerTick('sleep'),
+    social: fallPerTick('social'),
+    leisure: fallPerTick('leisure'),
+  };
+  return { falls, sleep: sleepPerTick(), heal: healPerTick() };
+}
+
 /**
  * One tick of the needs of one villager: the scales fall (sleep rises instead while `asleep`;
  * warmth follows the temperature `felt`, degrees — by default comfortable), a need of food, water
@@ -159,31 +179,51 @@ export function liveTick(
   asleep = false,
   felt: number = DATA.balance.needs.warmth.comfort,
   foodFactor = 1,
+  rates: Rates = ratesPerTick(),
 ): NeedsTick & { health: number } {
-  const ranOut: Need[] = [];
-  const empty: Need[] = [];
+  // Nothing is short on almost every tick: the short way (step 3.2), the same numbers as below.
+  const { falls } = rates;
+  const food = needs.food - falls.food * foodFactor;
+  const water = needs.water - falls.water;
+  const rested = asleep ? Math.min(FULL, needs.sleep + rates.sleep) : needs.sleep - falls.sleep;
+  const warmth = needs.warmth + warmthPerTick(felt);
+  const social = needs.social - falls.social;
+  const leisure = needs.leisure - falls.leisure;
+  if (food > 0 && water > 0 && rested > 0 && warmth > 0 && social > 0 && leisure > 0) {
+    needs.food = food;
+    needs.water = water;
+    needs.sleep = rested;
+    needs.warmth = Math.min(FULL, warmth);
+    needs.social = social;
+    needs.leisure = leisure;
+    const healed = Math.min(FULL, Math.max(0, health + rates.heal));
+    return { ranOut: NONE, empty: NONE, health: healed };
+  }
+  // Nothing runs out on almost every tick: the lists are made only when something does (step 3.2).
+  let ranOut: Need[] = NONE;
+  let empty: Need[] = NONE;
   for (const need of NEEDS) {
     const before = needs[need];
     if (need === 'sleep' && asleep) {
-      needs.sleep = Math.min(FULL, before + sleepPerTick());
+      needs.sleep = Math.min(FULL, before + rates.sleep);
       continue;
     }
     const after =
       need === 'warmth'
         ? Math.min(FULL, Math.max(0, before + warmthPerTick(felt)))
-        : Math.max(0, before - fallPerTick(need) * (need === 'food' ? foodFactor : 1));
+        : Math.max(0, before - rates.falls[need] * (need === 'food' ? foodFactor : 1));
     needs[need] = after;
     if (after === 0) {
-      empty.push(need);
-      if (before > 0) ranOut.push(need);
+      empty = [...empty, need];
+      if (before > 0) ranOut = [...ranOut, need];
     }
   }
   let next = health;
-  const harmful = empty.filter(isDeadly);
+  const harmful = empty === NONE ? [] : empty.filter(isDeadly);
   if (harmful.length > 0) {
     for (const need of harmful) next -= harmPerTick(need);
   } else {
-    next += healPerTick();
+    next += rates.heal;
   }
   return { ranOut, empty, health: Math.min(FULL, Math.max(0, next)) };
 }

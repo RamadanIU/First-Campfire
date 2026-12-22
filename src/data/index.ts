@@ -9,6 +9,7 @@
 import abilities from '../../data/abilities.json' with { type: 'json' };
 import animals from '../../data/animals.json' with { type: 'json' };
 import balance from '../../data/balance.json' with { type: 'json' };
+import board from '../../data/board.json' with { type: 'json' };
 import chronicle from '../../data/chronicle.json' with { type: 'json' };
 import covers from '../../data/covers.json' with { type: 'json' };
 import gear from '../../data/gear.json' with { type: 'json' };
@@ -42,6 +43,7 @@ export const RAW_TABLES: RawTables = {
   gear,
   materials,
   animals,
+  board,
 };
 
 export const DATA: GameData = loadTables(RAW_TABLES);

@@ -61,9 +61,11 @@ export function noSkills(): Skills {
   return skills;
 }
 
+const ACTIVE = DATA.skills.records.filter((record) => record.activities.length > 0);
+
 /** Skills some activity practises now (the others wait for their systems). */
 export function activeSkills(): readonly SkillDef[] {
-  return DATA.skills.records.filter((record) => record.activities.length > 0);
+  return ACTIVE;
 }
 
 /** Where the talent of a skill stands between its least and its most, 0…1. */

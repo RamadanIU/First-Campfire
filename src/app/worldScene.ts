@@ -87,6 +87,7 @@ export function createWorldScene(context: SceneContext): Scene {
         hide: () => view.setLayer(null),
         colors: (layer) => MAP_LENSES[layer].colors,
       },
+      needsOpen: params.needs,
       history: { tab: params.history, level: params.level, lens: params.lens },
     });
     panel = createWorldPanel(hud, world, view, autosave, origin, warnings);

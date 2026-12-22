@@ -11,7 +11,7 @@
  *     `ai.halfAvailabilityTiles` tiles of grass — nearer sources win; character — what the
  *     villager's traits put on it (step 2.6, ./traits.ts: a hard worker works more); context — the phase of the day for sleep; the family (step 2.3,
  *     ./family.ts `workFactor`) — work at half with an infant in arms, no heavy work near one's term. Rest has a constant
- *     utility, `ai.restUtility`; work — `ai.haulUtility`.
+ *     utility, `ai.restUtility`; work — the board of needs (step 3.2).
  *   - A little randomness keeps the two from acting like robots: every option's utility is
  *     multiplied by 1 ± `ai.jitterPercent` %, one draw per option from the stream `minds`, always
  *     the same number of draws whatever is chosen.
@@ -34,11 +34,11 @@
  *     `ai.logSize`): the options with their scores, the plan given up and the bar it set — any act
  *     can be explained by it (the debug view `debug=mind`).
  *
- * Work (step 1.7): carrying things lying loose to the pile at the camp — `ai.haulUtility` ×
- * availability of the nearest loose item whose resource has room in the pile. It beats rest, so
- * free time goes to work, and loses to a pressing need. The need of wood (step 1.9) makes it worth
- * more while the pile holds less than `fire.woodReserve` branches. In the cold (step 1.10) one does
- * not go farther for work than one's warmth lasts there and back (`coldReach`).
+ * Work (steps 1.7, 1.11b, 3.1) — carrying branches and nuts home, storing, crafting — comes from the
+ * board of needs since step 3.2 (./board.ts, `askBoard`): one more option of the choice, worth what
+ * the need is worth to the settlement. It beats rest, so free time goes to work, and loses to a
+ * pressing need. In the cold (step 1.10) one does not go farther for work than one's warmth lasts
+ * there and back (`coldReach`).
  *
  * The fire (step 1.9, ./fire.ts): `kindle` — light it when it does not burn and the pile holds
  * branches enough (worth more than work); `stoke` — feed it, the more urgent the less wood is left
@@ -56,6 +56,8 @@
  * the goal another one is walking to.
  */
 import { DATA } from '../data/index.ts';
+import { WORK_ACTIVITIES } from '../data/tables.ts';
+import { askBoard, type Task, type Work } from './board.ts';
 import {
   anyUnburied,
   canBury,
@@ -66,26 +68,9 @@ import {
   unburied,
 } from './burial.ts';
 import { calendarAt, PHASE_START } from './calendar.ts';
+import { lacksOf } from './craft.ts';
+import { guardianOf, hungryChildFor, isCarrying, isChild, workFactor } from './family.ts';
 import {
-  type Craftwork,
-  chooseCraft,
-  isCrafter,
-  lacksOf,
-  quarriesOf,
-  readyThings,
-} from './craft.ts';
-import {
-  canDoErrands,
-  guardianOf,
-  handsOf,
-  hungryChildFor,
-  isCarrying,
-  isChild,
-  mouthsOf,
-  workFactor,
-} from './family.ts';
-import {
-  burnPerTick,
   eveningStart,
   fireRoom,
   fuelTillMorning,
@@ -97,11 +82,9 @@ import {
   tendedByOther,
   WOOD,
 } from './fire.ts';
-import { toolSpeed } from './gear.ts';
 import {
   type Item,
   inPile,
-  inStore,
   isFood,
   isPileTile,
   itemAt,
@@ -111,6 +94,7 @@ import {
 } from './items.ts';
 import { inside, isWater } from './map.ts';
 import { believedFood, believesFood, searchFrontier } from './memory.ts';
+import { leastWayTo, towardsWater } from './nearness.ts';
 import {
   FULL,
   fallPerTick,
@@ -129,6 +113,7 @@ import {
   DIAGONAL,
   findNearest,
   findPath,
+  isShutIn,
   leastCost,
   straightWay,
   type Tile,
@@ -146,7 +131,6 @@ import {
   type Villager,
 } from './villagers.ts';
 import { airTemperature, isFreezing, isRaining } from './weather.ts';
-import { BENCHES } from './workshop.ts';
 import type { World } from './world.ts';
 
 /** The four sides of a tile, in a fixed order: north, east, south, west. */
@@ -200,10 +184,10 @@ function sourceBeside(
  * Up to how many bushes a search heads for them (A*, ./path.ts `towards`); more — it floods the map
  * in rings (each step of A* weighs every side of every bush).
  */
-const TOWARDS_MOST = 12;
+export const TOWARDS_MOST = 12;
 
 /** The tiles beside `bushes` (their four sides inside the map). */
-function sidesOf(world: World, bushes: readonly MapObject[]): Tile[] {
+export function sidesOf(world: World, bushes: readonly MapObject[]): Tile[] {
   const tiles: Tile[] = [];
   for (const object of bushes) {
     for (const [dx, dy] of SIDES) {
@@ -223,7 +207,7 @@ let marks: { size: number; stamp: number; at: Uint32Array } | null = null;
  * looks at. Water: the four sides by the ground's code. Food: the sides of every bush in `bushes`
  * are marked once, before the search (a map has a couple of dozen bushes).
  */
-function besideTest(
+export function besideTest(
   world: World,
   need: Meal,
   bushes: readonly MapObject[],
@@ -309,6 +293,7 @@ export function searchSource(
       ...(occupied ? { avoid: occupied.taken } : {}),
       ...(maxCost === undefined ? {} : { maxCost }),
       ...(towards === null ? {} : { towards }),
+      ...(need === 'water' ? { atLeast: towardsWater(world.map) } : {}),
     },
   );
   if (!result.ok)
@@ -442,15 +427,18 @@ let looseMarks: { size: number; stamp: number; at: Uint32Array } | null = null;
 export interface LooseOptions {
   /** Only items of this resource (gathering an armful); otherwise any with room in the pile. */
   resource?: string;
+  /** Of those, only these (step 3.2: things let go on the way — wood has needs of its own). */
+  only?: (item: Item) => boolean;
   /** Do not look farther than this, tiles of grass. */
   maxCost?: number;
 }
 
-/** Does anything lie loose on the ground that the pile has room for? */
-export function anyLoose(world: World): boolean {
+/** Does anything (of `resource`, if given) lie loose on the ground that the pile has room for? */
+export function anyLoose(world: World, resource?: string): boolean {
   const room = new Map<string, boolean>();
   for (const item of world.items.list) {
     if (item.place !== 'ground') continue;
+    if (resource !== undefined && item.resource !== resource) continue;
     let fits = room.get(item.resource);
     if (fits === undefined) {
       fits = pileHasRoom(world, item.resource);
@@ -469,7 +457,7 @@ export function anyLoose(world: World): boolean {
 export function searchLoose(
   world: World,
   villager: Villager,
-  { resource, maxCost }: LooseOptions = {},
+  { resource, only, maxCost }: LooseOptions = {},
 ): Found | null {
   const { map } = world;
   const size = map.width * map.height;
@@ -479,10 +467,11 @@ export function searchLoose(
   looseMarks.stamp += 1;
   const { stamp, at } = looseMarks;
   const room = new Map<string, boolean>();
-  let any = false;
+  const loose: Tile[] = [];
   for (const item of world.items.list) {
     if (item.place !== 'ground') continue;
     if (resource !== undefined && item.resource !== resource) continue;
+    if (only && !only(item)) continue;
     let fits = room.get(item.resource);
     if (fits === undefined) {
       fits = pileHasRoom(world, item.resource);
@@ -490,9 +479,9 @@ export function searchLoose(
     }
     if (!fits) continue;
     at[item.y * map.width + item.x] = stamp;
-    any = true;
+    loose.push(item);
   }
-  if (!any) return null;
+  if (loose.length === 0) return null;
   const occupied = occupancyFor(world, villager);
   const result = findNearest(
     world.map,
@@ -502,6 +491,8 @@ export function searchLoose(
     {
       avoid: occupied.taken,
       ...(maxCost === undefined ? {} : { maxCost }),
+      // A few things (step 3.2): straight to them, or «too far» at once — not a flood of the map.
+      ...(loose.length <= TOWARDS_MOST ? { towards: loose } : {}),
     },
   );
   if (!result.ok) return null;
@@ -697,11 +688,43 @@ function passageKeeper(
     if (!before[index]) return true;
     let keeps = verdict.get(index);
     if (keeps === undefined) {
-      keeps = reach(index) === open - 1;
+      keeps = isBypassed(free, side, index) || reach(index) === open - 1;
       verdict.set(index, keeps);
     }
     return keeps;
   };
+}
+
+/** The eight tiles round one, in turn; the odd ones share a side with it. */
+const ROUND = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+] as const;
+
+/**
+ * Can one get from any free side of tile `index` to any other by the eight tiles round it (step
+ * 3.2)? Then nobody needs the tile itself to pass — told at a glance, without the flood.
+ */
+function isBypassed(free: Uint8Array, side: number, index: number): boolean {
+  const i = index % side;
+  const j = (index - i) / side;
+  if (i === 0 || j === 0 || i === side - 1 || j === side - 1) return false;
+  const at = (k: number) => free[index + ROUND[k % 8]![0] + ROUND[k % 8]![1] * side] === 1;
+  // Going round: every side after the first is joined to the one before it, or a gap is counted.
+  let sides = 0;
+  let joints = 0;
+  for (let k = 1; k < 8; k += 2) {
+    if (!at(k)) continue;
+    sides += 1;
+    if (at(k + 1) && at(k + 2)) joints += 1;
+  }
+  return joints >= sides - 1;
 }
 
 /**
@@ -907,6 +930,12 @@ function pressingSoul(need: Soul): (world: World, villager: Villager) => number 
   };
 }
 
+/**
+ * Work handed out by the board of needs (step 3.2, ./board.ts): it is not weighed by itself — the
+ * board says what it is worth when the villager asks, and a begun one holds on with that.
+ */
+const byBoard = () => 0;
+
 /** Every activity, described. */
 export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
   rest: {
@@ -940,7 +969,7 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
   haul: {
     id: 'haul',
     need: null,
-    utility: (world) => DATA.balance.ai.haulUtility * woodNeed(world),
+    utility: byBoard,
     hold: 'firm',
     steps: ['fetch', 'pick_up', 'gather', 'carry', 'put_down'],
   },
@@ -982,7 +1011,7 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
   store: {
     id: 'store',
     need: null,
-    utility: (world, villager) => storeWorth(world, villager),
+    utility: byBoard,
     hold: 'firm',
     steps: ['go', 'pick', 'gather', 'carry', 'put_down'],
   },
@@ -1055,23 +1084,21 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
   supply: {
     id: 'supply',
     need: null,
-    utility: (world, villager) =>
-      isCrafter(world, villager) ? DATA.balance.craft.supplyUtility : 0,
+    utility: byBoard,
     hold: 'firm',
     steps: ['go', 'collect', 'carry', 'put_down'],
   },
   craft: {
     id: 'craft',
     need: null,
-    utility: (world, villager) => (isCrafter(world, villager) ? DATA.balance.craft.utility : 0),
+    utility: byBoard,
     hold: 'firm',
     steps: ['go', 'craft'],
   },
   equip: {
     id: 'equip',
     need: null,
-    utility: (world, villager) =>
-      isCrafter(world, villager) ? DATA.balance.craft.equipUtility : 0,
+    utility: byBoard,
     hold: 'firm',
     steps: ['go', 'equip'],
   },
@@ -1091,17 +1118,6 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
     steps: ['go'],
   },
 };
-
-/**
- * The context of work (step 1.9): the need of wood — 1 while the pile holds `fire.woodReserve`
- * branches or more, up to 1 + `fire.woodBoost` when it is empty (and the people know fire).
- */
-export function woodNeed(world: World): number {
-  const { woodReserve, woodBoost } = DATA.balance.fire;
-  if (!knowsFire(world) || woodReserve <= 0) return 1;
-  const shortage = Math.max(0, 1 - inPile(world, WOOD) / woodReserve);
-  return 1 + woodBoost * shortage;
-}
 
 /**
  * The evening context of work (step 1.9): `fire.eveningWork` for a trip that would end in the
@@ -1165,46 +1181,6 @@ export function lateTrip(world: World, cost: number, busy: number): number {
 }
 
 /**
- * Store food for the winter (step 1.11b): `stores.utility` × how much the store lacks of
- * `stores.reserveRations` per mouth (step 2.3: an infant — `family.nursingRations` of one; a unit of
- * food — `eating.biteRations` rations); 0 when it holds as much.
- * Children 5–7 (`canDoErrands`) gather nearby berries for the camp store while berries are in season.
- */
-export function storeWorth(world: World, villager?: Villager): number {
-  if (villager && canDoErrands(world, villager)) {
-    return berriesInSeason(world) && childBerryRoom(world) ? DATA.balance.ai.haulUtility * 1.05 : 0;
-  }
-  const { reserveRations, utility } = DATA.balance.stores;
-  // Step 2.3: a reserve for every mouth at the camp.
-  const reserve = reserveRations * mouthsOf(world);
-  if (reserve <= 0) return 0;
-  const stored = inStore(world) * DATA.balance.eating.biteRations;
-  return utility * Math.max(0, 1 - stored / reserve);
-}
-
-/** Is a berry bush in season right now (children 5–7 gather berries for the camp store)? */
-function berriesInSeason(world: World): boolean {
-  const { season } = calendarAt(world.tick);
-  for (const def of DATA.objects.records) {
-    if (
-      def.harvest?.food === 'berries' &&
-      (def.harvest.seasons as readonly string[]).includes(season)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Is there room in the camp store for fresh berries brought by children? */
-function childBerryRoom(world: World): boolean {
-  return (
-    pileHasRoom(world, 'berries') &&
-    inPile(world, 'berries') < Math.max(2, Math.ceil(mouthsOf(world)))
-  );
-}
-
-/**
  * Utility for an adult to fetch food from the camp store (or nearest bush) and feed a hungry
  * child (3–7) in person: 0.48 when the child dips below `childFeedPoints`, rising to 0.95 at zero.
  */
@@ -1260,7 +1236,7 @@ export function searchPick(world: World, villager: Villager, maxCost?: number): 
 }
 
 /** `searchPick` with why nothing was found: no such food known at all, or none near enough. */
-function pickSearch(world: World, villager: Villager, maxCost?: number): SourceSearch {
+export function pickSearch(world: World, villager: Villager, maxCost?: number): SourceSearch {
   const child = isChild(world, villager);
   const unit = DATA.balance.eating.biteRations;
   const only = (object: MapObject) => {
@@ -1273,20 +1249,6 @@ function pickSearch(world: World, villager: Villager, maxCost?: number): SourceS
     only,
     ...(maxCost === undefined ? {} : { maxCost }),
   });
-}
-
-/**
- * Could food that keeps be on bushes now (step 1.11b): the season is one of the harvest seasons of
- * an object whose food keeps — in autumn and winter hazel bears nuts.
- */
-function storableInSeason(world: World): boolean {
-  const { season } = calendarAt(world.tick);
-  for (const def of DATA.objects.records) {
-    const harvest = def.harvest;
-    if (harvest === null || !keeps(harvest.food)) continue;
-    if ((harvest.seasons as readonly string[]).includes(season)) return true;
-  }
-  return false;
 }
 
 /**
@@ -1390,8 +1352,7 @@ export type Choice =
   | { kind: 'sleep'; utility: number }
   | Trip
   | Scout
-  | Haul
-  | Stock
+  | Work
   | Tend
   | Chat
   | Roam
@@ -1399,8 +1360,7 @@ export type Choice =
   | Follow
   | Feed
   | Bury
-  | Mourn
-  | Crafting;
+  | Mourn;
 
 /** A child's choice to play near camp or another playing child (step 2.4). */
 export type Play = { kind: 'play'; utility: number } & Found;
@@ -1414,9 +1374,6 @@ export type Follow = { kind: 'follow'; utility: number; guardian: number } & Fou
  */
 export type Bury = { kind: 'bury'; utility: number; dead: number } & Found;
 export type Mourn = { kind: 'mourn' | 'visit'; utility: number; dead: number } & Found;
-
-/** A choice about a thing someone lacks (step 3.1): what it goes for is in the found source. */
-export type Crafting = { kind: Craftwork['kind']; utility: number } & Found;
 
 /** An adult's choice to fetch food (from the camp store or a bush) and feed a hungry child in person. */
 export type Feed = { kind: 'feed'; utility: number; child: number } & Found;
@@ -1439,10 +1396,9 @@ export type Scout = {
   need: 'food';
   utility: number;
   ahead?: Ahead;
+  /** Looking for food to store: a task of the board (step 3.2). */
+  task?: Task;
 } & Found;
-
-/** A choice to pick food that keeps and carry it to the store (step 1.11b). */
-export type Stock = { kind: 'store'; utility: number } & Found;
 
 /**
  * A choice at the fire (step 1.9): `kindle` and `stoke` walk to wood in the pile first (the found
@@ -1453,9 +1409,6 @@ export type Tend = {
   utility: number;
   ahead?: Ahead;
 } & Found;
-
-/** A choice to walk to a loose item and carry it to the pile (step 1.7). */
-export type Haul = { kind: 'haul'; utility: number } & Found;
 
 /**
  * A choice to walk to a source and eat or drink there; `ahead` — chosen ahead of that trip, by
@@ -1578,6 +1531,9 @@ export function holdOf(
   }
 }
 
+/** Work the board hands out (step 3.2). */
+const WORK: ReadonlySet<Activity> = new Set(WORK_ACTIVITIES);
+
 /**
  * The best option for `villager` now. `bar` — what an option has to beat besides the others (the
  * hold of the plan under way; 0 — none): no source is looked for farther than it could beat it,
@@ -1619,7 +1575,8 @@ function weigh(
   const sleep = score('sleep');
   note({ kind: 'sleep', utility: sleep, searched: false, nowhere: false });
   if (sleep > best.utility) best = { kind: 'sleep', utility: sleep };
-  const work = score('haul');
+  // Work of the settlement (step 3.2): one draw for whatever the board offers.
+  const roll = 1 + floatRange(rng, -jitter, jitter);
   // The fire (step 1.9): drawn after the others, so their numbers stay as they were.
   const tending = FIRE_ACTIVITIES.map((id) => ({ id, ceiling: score(id) }));
   // What an option must beat to be of use: the best so far, and the plan under way.
@@ -1666,6 +1623,18 @@ function weigh(
         ? DATA.balance.family.childReachTiles
         : Number.POSITIVE_INFINITY;
     const maxCost = Math.min(reachFor(option.ceiling, beat()), childCap);
+    // Even over open ground it would not be worth the way, or it would be too late in the day (step
+    // 3.2): no search. No food known at all — a search tells, and scouting follows.
+    const least = leastWayTo(world, villager, option.need);
+    const most =
+      least > maxCost
+        ? 0
+        : option.ceiling * availability(least) * mealContext(world, villager, option.need, least);
+    if (least < Number.POSITIVE_INFINITY && most <= beat()) {
+      note({ kind: option.id, utility: most, searched: true, nowhere: false });
+      villager.tooFar[option.need] = world.tick;
+      continue;
+    }
     // What it has to beat, before this option changes the best.
     const bound = beat();
     const vainFar = vainIfFar();
@@ -1697,7 +1666,10 @@ function weigh(
       utility = scouted.utility;
       if (scouted.choice) best = scouted.choice;
     }
-    const inVain = nowhere || (!search.ok && utility === 0 && vainFar);
+    // Found, but too long a way for what is left of the day (step 3.2): it will not get shorter till
+    // the morning.
+    const tooLate = search.ok && utility === 0 && vainFar;
+    const inVain = nowhere || tooLate || (!search.ok && utility === 0 && vainFar);
     villager.nowhere[option.need] = inVain ? world.tick : 0;
     // Found, but not worth the way yet, or nothing near enough to beat the plan under way.
     villager.tooFar[option.need] = !inVain && utility <= bound ? world.tick : 0;
@@ -1720,20 +1692,20 @@ function weigh(
     note({ kind: id, utility, searched: true, nowhere: found === null });
     if (found && utility > best.utility) best = { kind: id, utility, ...found };
   }
-  // The store (step 1.11b): drawn after the fire, so the numbers before stay as they were.
-  const storing = score('store');
   // Social life (step 2.2): drawn last.
   const talking = score('talk');
   const roaming = score('roam');
-  if (current === 'store') {
-    note({ kind: 'store', utility: bar, searched: false, nowhere: false });
+  // The board of needs (step 3.2): one with a task goes on with it, the others may ask for one.
+  const working = current !== null && current !== 'scout' && WORK.has(current);
+  if (villager.task !== null || working) {
+    note({
+      kind: (current ?? villager.plan.activity) as Option,
+      utility: bar,
+      searched: false,
+      nowhere: false,
+    });
   } else {
-    best = stock(world, villager, storing, best, beat(), note) ?? best;
-  }
-  if (current === 'haul') {
-    note({ kind: 'haul', utility: bar, searched: false, nowhere: false });
-  } else {
-    best = haul(world, villager, work, best, beat(), vainIfFar(), note) ?? best;
+    best = askBoard(world, villager, roll, beat(), !vainIfFar(), note) ?? best;
   }
   if (current === 'talk') {
     note({ kind: 'talk', utility: bar, searched: false, nowhere: false });
@@ -1800,139 +1772,7 @@ function weigh(
         graveOption(world, villager, 'visit', grave.dead, visiting, best, beat(), note) ?? best;
     }
   }
-  // Crafts (step 3.1): drawn only when there is something to do about the things people lack.
-  if (current === 'supply' || current === 'craft' || current === 'equip') {
-    note({ kind: current, utility: bar, searched: false, nowhere: false });
-  } else if (mayCraft(world, villager, beat())) {
-    const work = chooseCraft(world, villager);
-    if (work === null) villager.noCraft = world.tick;
-    else best = crafting(world, villager, work, score(work.kind), best, beat(), note) ?? best;
-  }
   return best;
-}
-
-/** Is it worth asking what to craft: no better plan under way, and not in vain a moment ago? */
-function mayCraft(world: World, villager: Villager, beat: number): boolean {
-  const { equipUtility, spiritLeft } = DATA.balance.craft;
-  if (world.camp.workshop === null || !isCrafter(world, villager)) return false;
-  // One who longs for company or for a rest of the soul is no crafter now.
-  if (Math.min(villager.needs.social, villager.needs.leisure) < spiritLeft) return false;
-  if (equipUtility * character(world, villager, 'craft') * 1.2 <= beat) return false;
-  const vain = villager.noCraft;
-  if (vain !== 0 && world.tick - vain < DATA.balance.ai.workRetryTicks) return false;
-  return woodAtHand(world);
-}
-
-/** The fire comes first (step 3.1): it burns, and there is wood for it — or none to be gathered. */
-function woodAtHand(world: World): boolean {
-  if (!knowsFire(world)) return true;
-  if (!isBurning(world)) return false;
-  const wood = inPile(world, 'branches') + world.fire.fuel;
-  return wood >= DATA.balance.craft.woodFirst || !anyLoose(world);
-}
-
-/**
- * Crafts (step 3.1): walk to a ready thing, to a free place at the workshop, or to the nearest
- * object raw materials are taken from — `ceiling` (less for others' things) × availability; only if
- * it is done before the evening and one's warmth lasts. Null — not chosen; asked again later.
- */
-function crafting(
-  world: World,
-  villager: Villager,
-  work: Craftwork,
-  ceiling: number,
-  best: Choice,
-  beat: number,
-  note: (entry: Omit<Considered, 'current'>) => void,
-): Crafting | null {
-  const worth = work.own ? ceiling : ceiling * DATA.balance.craft.othersFactor;
-  if (worth <= beat) {
-    note({ kind: work.kind, utility: worth, searched: false, nowhere: false });
-    return null;
-  }
-  const maxCost = Math.min(reachFor(worth, beat), coldReach(world, villager));
-  const found = craftPlace(world, villager, work, maxCost);
-  const busy =
-    work.kind === 'craft'
-      ? DATA.recipes.get(work.recipe).work
-      : work.kind === 'supply'
-        ? DATA.materials.get(work.resource).ticks * work.count
-        : DATA.balance.craft.equipTicks;
-  // The workshop is by the camp: the thing is done before the night; raw materials are at home
-  // before the evening at the hearth, there and back.
-  const { tickOfDay } = calendarAt(world.tick);
-  const walk = (found?.cost ?? 0) * DATA.balance.movement.walkTicksPerTile;
-  const evening =
-    work.kind === 'supply' && hearthOf(world) ? eveningStart(world.tick) : PHASE_START.night;
-  const away = (work.kind === 'supply' ? 2 : 1) * walk + busy;
-  const inTime = tickOfDay + away <= evening;
-  const loss = -warmthPerTick(airTemperature(world));
-  const warm = villager.needs.warmth - loss * busy >= DATA.balance.ai.reservePoints;
-  // Nor will the fire go out meanwhile: it is fed first.
-  const { fuelLeft } = DATA.balance.craft;
-  const burning = !isBurning(world) || world.fire.fuel - burnPerTick(world) * away >= fuelLeft;
-  const utility = found && inTime && warm && burning ? worth * availability(found.cost) : 0;
-  const useful = found !== null && utility > best.utility;
-  villager.noCraft = useful ? 0 : world.tick;
-  note({ kind: work.kind, utility, searched: true, nowhere: found === null });
-  return useful ? { kind: work.kind, utility, ...found } : null;
-}
-
-/** Where `villager` goes for `work`, and the way there; null — none within `maxCost`. */
-function craftPlace(
-  world: World,
-  villager: Villager,
-  work: Craftwork,
-  maxCost: number,
-): Found | null {
-  const occupied = occupancyFor(world, villager);
-  /** The way to the nearest free tile of `goals` and the source there. */
-  const walk = (
-    isGoal: (x: number, y: number) => boolean,
-    towards: Tile[] | null,
-    sourceAt: (tile: Tile) => Source,
-  ): Found | null => {
-    const result = findNearest(
-      world.map,
-      world.objects,
-      { x: villager.x, y: villager.y },
-      (x, y) => isGoal(x, y) && !occupied.busy(x, y),
-      { avoid: occupied.taken, maxCost, ...(towards === null ? {} : { towards }) },
-    );
-    if (!result.ok) return null;
-    const { tile, path, cost } = result;
-    return { source: sourceAt(tile), goal: tile, path, cost };
-  };
-  if (work.kind === 'supply') {
-    const quarries = quarriesOf(world, work.resource);
-    if (quarries.length === 0) return null;
-    const beside = besideTest(world, 'food', quarries);
-    const near = quarries.length <= TOWARDS_MOST ? sidesOf(world, quarries) : null;
-    return walk(beside, near, (tile) => {
-      const object = quarries.find(
-        (quarry) => Math.abs(quarry.x - tile.x) + Math.abs(quarry.y - tile.y) === 1,
-      )!;
-      const { resource, count } = work;
-      return { kind: 'quarry', object: object.id, resource, count, x: object.x, y: object.y };
-    });
-  }
-  if (work.kind === 'craft') {
-    const place = world.camp.workshop!;
-    const benches = BENCHES.map(([dx, dy]) => ({ x: place.x + dx, y: place.y + dy }));
-    return walk(
-      (x, y) => benches.some((bench) => bench.x === x && bench.y === y),
-      benches,
-      () => ({ kind: 'bench', recipe: work.recipe, x: place.x, y: place.y }),
-    );
-  }
-  const things = readyThings(world, villager, work.resource);
-  if (things.length === 0) return null;
-  const at = (x: number, y: number) => things.find((thing) => thing.x === x && thing.y === y);
-  return walk(
-    (x, y) => at(x, y) !== undefined,
-    things.map(({ x, y }) => ({ x, y })),
-    ({ x, y }) => ({ kind: 'ready', item: at(x, y)!.id, resource: work.resource, x, y }),
-  );
 }
 
 /**
@@ -2411,8 +2251,10 @@ export function roamGoal(world: World, villager: Villager, maxCost: number): Fou
   }
   places.sort((a, b) => b.beauty - a.beauty);
   for (const place of places) {
+    const { taken } = occupancyFor(world, villager);
+    if (isShutIn(map, objects, place.tile, villager, taken)) continue;
     const result = findPath(map, objects, { x: villager.x, y: villager.y }, place.tile, {
-      avoid: occupancyFor(world, villager).taken,
+      avoid: taken,
     });
     if (!result.ok || result.cost > maxCost) continue;
     return {
@@ -2498,96 +2340,8 @@ function warmEnough(world: World, villager: Villager, goal: Tile, cost: number):
  * evening — they count the way there and back): legs follow one another farther from the camp,
  * and the way back is to the camp — the longer of the leg and the way from its end to the camp.
  */
-function scoutReach(world: World, goal: Tile, cost: number): number {
+export function scoutReach(world: World, goal: Tile, cost: number): number {
   return Math.max(cost, straightWay(goal, world.camp));
-}
-
-/**
- * Storing food for the winter (step 1.11b): pick food that keeps from a bush one knows of and carry
- * it to the store, if it beats `best` and `beat` — `ceiling` (the utility of storing with its
- * jitter) × availability of the nearest such bush × the evening. Searched only if it could win,
- * no farther than one's warmth lasts (`coldReach`), and not again for `ai.workRetryTicks` after a
- * search in vain. Null — not chosen.
- */
-function stock(
-  world: World,
-  villager: Villager,
-  ceiling: number,
-  best: Choice,
-  beat: number,
-  note: (entry: Omit<Considered, 'current'>) => void,
-): Stock | Scout | null {
-  if (ceiling <= beat) {
-    note({ kind: 'store', utility: ceiling, searched: false, nowhere: false });
-    return null;
-  }
-  const child = isChild(world, villager);
-  const vain = villager.noStore;
-  const ripened = dayOf(vain) !== dayOf(world.tick);
-  const inSeason = child
-    ? berriesInSeason(world) && childBerryRoom(world)
-    : storableInSeason(world);
-  // Out of the seasons of food that keeps (spring, summer for adults) there is nothing to store.
-  if (!inSeason || (vain > 0 && !ripened && world.tick - vain < DATA.balance.ai.retryTicks)) {
-    note({ kind: 'store', utility: 0, searched: false, nowhere: true });
-    return null;
-  }
-  const maxCost = Math.min(
-    reachFor(ceiling, beat),
-    coldReach(world, villager),
-    child ? DATA.balance.family.childErrandTiles : Number.POSITIVE_INFINITY,
-  );
-  const search = pickSearch(world, villager, maxCost);
-  // Picking takes time too: a handful every `stores.pickTicks`, an armful in the hands.
-  const picking =
-    (DATA.balance.stores.pickTicks / toolSpeed(villager, 'store')) *
-    handsOf(world, villager, child ? 'berries' : 'nuts');
-  const utility = search.ok
-    ? ceiling * availability(search.cost) * lateTrip(world, search.cost, picking)
-    : 0;
-  const useful = search.ok && utility > best.utility;
-  note({
-    kind: 'store',
-    utility,
-    searched: true,
-    nowhere: !search.ok && search.reason === 'nowhere',
-  });
-  if (search.ok) {
-    // Storing is no pressing matter: not worth it now — not looked into again for a while.
-    villager.noStore = useful ? 0 : world.tick;
-    if (!useful) return null;
-    const { ok: _, ...found } = search;
-    return { kind: 'store', utility, ...found };
-  }
-  // No food that keeps known while it could be on bushes: go and look for some (scouting).
-  // Children 5–7 stay near camp and do not scout.
-  if (search.reason === 'nowhere' && !child) {
-    const top = ceiling * DATA.balance.ai.scoutFactor;
-    const frontier =
-      top > beat ? searchFrontier(world, villager, busyFor(world, villager), maxCost) : null;
-    if (frontier?.ok) {
-      const worth =
-        top *
-        availability(frontier.cost) *
-        lateTrip(world, scoutReach(world, frontier.tile, frontier.cost), 0);
-      note({ kind: 'scout', utility: worth, searched: true, nowhere: false });
-      if (worth > best.utility) {
-        villager.noStore = 0;
-        return {
-          kind: 'scout',
-          need: 'food',
-          utility: worth,
-          source: { kind: 'spot', x: frontier.tile.x, y: frontier.tile.y },
-          goal: frontier.tile,
-          path: frontier.path,
-          cost: frontier.cost,
-        };
-      }
-    }
-  }
-  // Scouting for food to store is no pressing matter: not looked into again for a while.
-  villager.noStore = world.tick;
-  return null;
 }
 
 /** Tiles another villager than `self` stands on or walks to. */
@@ -2597,58 +2351,6 @@ function busyFor(world: World, self: Villager): (x: number, y: number) => boolea
 
 /** Activities at the fire, in the order of their jitter draws (after all the others; `warm` — 1.10). */
 const FIRE_ACTIVITIES: readonly FireActivity[] = ['kindle', 'stoke', 'sit', 'warm'];
-
-/**
- * Work (step 1.7): carry a loose item to the pile, if it beats `best` and `beat` — `ceiling` (the
- * utility of work with its jitter) × availability of the nearest such item. Searched only if it
- * could win, and not again for `ai.workRetryTicks` after a search in vain (`vainIfFar` — is
- * nothing near enough a search in vain, or only not worth it against the plan under way). Null —
- * not chosen.
- */
-function haul(
-  world: World,
-  villager: Villager,
-  ceiling: number,
-  best: Choice,
-  beat: number,
-  vainIfFar: boolean,
-  note: (entry: Omit<Considered, 'current'>) => void,
-): Haul | null {
-  if (ceiling <= beat) {
-    note({ kind: 'haul', utility: ceiling, searched: false, nowhere: false });
-    return null;
-  }
-  const vain = villager.noWork;
-  if (!anyLoose(world)) {
-    // Nothing lies loose that the pile has room for: no work at all, nothing to search.
-    note({ kind: 'haul', utility: 0, searched: false, nowhere: true });
-    return null;
-  }
-  if (vain > 0 && world.tick - vain < DATA.balance.ai.workRetryTicks) {
-    note({ kind: 'haul', utility: 0, searched: false, nowhere: true });
-    return null;
-  }
-  // Work that would last into the evening is worth less (step 1.9): if that is too little to win,
-  // only work done by the evening is worth looking for — a shorter search.
-  let maxCost = Math.min(
-    reachFor(ceiling, beat),
-    isChild(world, villager) ? DATA.balance.family.childErrandTiles : Number.POSITIVE_INFINITY,
-  );
-  if (hearthOf(world) && ceiling * DATA.balance.fire.eveningWork <= beat) {
-    maxCost = Math.min(
-      maxCost,
-      untilEvening(world.tick) / (2 * DATA.balance.movement.walkTicksPerTile),
-    );
-  }
-  maxCost = Math.min(maxCost, coldReach(world, villager));
-  const found = searchLoose(world, villager, { maxCost });
-  const utility = found ? ceiling * availability(found.cost) * eveningWork(world, found.cost) : 0;
-  const useful = found !== null && utility > best.utility;
-  villager.noWork = useful || !vainIfFar ? 0 : world.tick;
-  note({ kind: 'haul', utility, searched: true, nowhere: found === null });
-  if (!found || !useful) return null;
-  return { kind: 'haul', utility, ...found };
-}
 
 /**
  * How far one may go for work in the cold (step 1.10), tiles of grass: to the item, from it to the

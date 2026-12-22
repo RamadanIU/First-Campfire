@@ -1270,6 +1270,12 @@ button.menu-card:focus-visible {
   color: #c7bea9;
 }
 
+.hud-card-task {
+  margin-top: -4px;
+  color: #f9c98a;
+}
+
+.hud-card-task[hidden],
 .hud-card-scales[hidden] {
   display: none;
 }
@@ -1489,7 +1495,8 @@ button.menu-card:focus-visible {
 
 .observer .history-tab.active,
 .observer .history-chip.active,
-.observer .hud-history-button.open {
+.observer .hud-history-button.open,
+.observer .hud-needs-button.open {
   color: #15131b;
   background: #f9aa3c;
   border-color: #f9aa3c;
@@ -1503,6 +1510,7 @@ button.menu-card:focus-visible {
   line-height: 1;
 }
 
+.hud-needs-button,
 .hud-history-button {
   height: 24px;
   white-space: nowrap;
@@ -1791,6 +1799,218 @@ button.menu-card:focus-visible {
 }
 
 /*
+ * The window «Нужды поселения» (step 3.2): at the right, the map with the people at work beside it.
+ */
+.needs {
+  position: absolute;
+  top: 48px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: calc(100% - 16px);
+  padding: 6px 8px 8px;
+  box-sizing: border-box;
+  pointer-events: auto;
+  background: #15131b;
+  border: 2px solid #6b4a33;
+  box-shadow: 0 0 0 1px #2b1d16;
+}
+
+.needs[hidden],
+.needs-quiet[hidden] {
+  display: none;
+}
+
+.needs-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.needs-title,
+.needs-subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: bold;
+  color: #f9aa3c;
+}
+
+.observer .needs-close {
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.needs-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.needs-summary,
+.needs-quiet {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #c7bea9;
+}
+
+.needs-list,
+.needs-people {
+  padding: 0;
+  margin: 0 0 6px;
+  list-style: none;
+}
+
+.needs-row {
+  display: flex;
+  gap: 10px;
+  padding: 8px 4px;
+  border-top: 1px solid rgba(240, 233, 214, 0.14);
+}
+
+.needs-icon {
+  display: flex;
+  flex: 0 0 48px;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  height: 48px;
+  background: rgba(240, 233, 214, 0.06);
+  border: 1px solid rgba(240, 233, 214, 0.16);
+}
+
+.needs-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.needs-row-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 14px;
+  color: #f0e9d6;
+}
+
+.needs-urgency {
+  flex: none;
+  padding: 0 6px;
+  font-size: 11px;
+  border: 1px solid currentColor;
+}
+
+.needs-urgent {
+  color: #ff8f74;
+}
+
+.needs-needed {
+  color: #ffd166;
+}
+
+.needs-later {
+  color: #a8d08d;
+}
+
+.needs-waits {
+  color: #9db4c0;
+}
+
+.needs-count {
+  margin-top: 2px;
+  color: #f0e9d6;
+}
+
+.needs-bar {
+  display: flex;
+  height: 8px;
+  margin: 4px 0;
+  background: rgba(240, 233, 214, 0.1);
+  border: 1px solid rgba(240, 233, 214, 0.3);
+}
+
+.needs-have {
+  background: #f9aa3c;
+}
+
+/* On its way: stripes. */
+.needs-coming {
+  background: repeating-linear-gradient(90deg, #a8703a 0 3px, transparent 3px 6px);
+}
+
+.needs-blocked {
+  color: #9db4c0;
+}
+
+.needs-why {
+  font-size: 11px;
+  color: #c7bea9;
+}
+
+.needs-workers {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #c7bea9;
+}
+
+.observer .needs-worker {
+  padding: 1px 6px;
+  margin: 0 4px 2px 0;
+  color: #ffe48f;
+}
+
+.needs-subtitle {
+  padding-top: 8px;
+  margin-bottom: 4px;
+  border-top: 1px solid rgba(240, 233, 214, 0.14);
+}
+
+.observer .needs-person {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 3px 4px;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+}
+
+.observer .needs-person:hover {
+  border-color: #f9aa3c;
+}
+
+.needs-portrait {
+  flex: 0 0 40px;
+  height: 40px;
+  overflow: hidden;
+}
+
+.needs-face {
+  width: 40px;
+  height: 40px;
+}
+
+.needs-person-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.needs-sake {
+  color: #9c937f;
+}
+
+.at-work .needs-sake {
+  color: #f9c98a;
+}
+
+/*
  * Phones (and narrow windows): the bar wraps into two rows — the date and the people above, the
  * speeds and the menu below; the feed keeps its newest lines; the card goes to the bottom.
  */
@@ -1809,16 +2029,21 @@ button.menu-card:focus-visible {
   .hud-controls {
     width: 100%;
     justify-content: space-between;
+    gap: 4px;
     margin-left: 0;
   }
 
   .hud-speed-button {
-    min-width: 38px;
+    min-width: 33px;
+    padding: 0 4px;
     height: 30px;
   }
 
-  .hud-menu-button {
+  .hud-menu-button,
+  .hud-needs-button,
+  .hud-history-button {
     height: 30px;
+    padding: 0 6px;
   }
 
   .hud-menu,
@@ -1846,8 +2071,13 @@ button.menu-card:focus-visible {
   }
 
   /* Over the bar too (it wraps to two or three rows): the window has its own «×». */
-  .history {
+  .history,
+  .needs {
     top: 8px;
     left: 8px;
+  }
+
+  .needs {
+    width: auto;
   }
 }

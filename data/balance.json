@@ -113,7 +113,6 @@
     "reservePoints": 25,
     "retryTicks": 400,
     "farRetryTicks": 100,
-    "haulUtility": 0.25,
     "workRetryTicks": 100,
     "keepMargin": 0.5,
     "sleepHold": 0.1,
@@ -138,17 +137,20 @@
   "stores": {
     "keepDays": 6,
     "reserveRations": 1,
-    "utility": 0.45,
     "pickTicks": 15
   },
+  "board": {
+    "nearDays": 10,
+    "tidyTiles": 24,
+    "winterSpare": 4,
+    "coldVoice": 1,
+    "hungryVoice": 1,
+    "skillWeight": 0.4,
+    "spiritLeft": 25,
+    "outbid": 1.1
+  },
   "craft": {
-    "utility": 0.42,
-    "supplyUtility": 0.4,
-    "equipUtility": 0.46,
-    "othersFactor": 0.75,
-    "woodFirst": 13,
     "fuelLeft": 1,
-    "spiritLeft": 12,
     "equipTicks": 10,
     "workshopOffset": { "x": -6, "y": 1 },
     "workshopReach": 9
@@ -185,9 +187,7 @@
     "heat": 35,
     "rainOutTicks": 150,
     "heatRadius": 6,
-    "heatFullTiles": 3,
-    "woodReserve": 20,
-    "woodBoost": 0.2
+    "heatFullTiles": 3
   },
   "social": {
     "talkTicks": {

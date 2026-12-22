@@ -11,6 +11,7 @@ import {
   isStepping,
   isTrudging,
   orderWalk,
+  placeVillager,
   positionOf,
   type Villager,
   villagersSystem,
@@ -234,6 +235,53 @@ describe('двое не стоят в одном тайле', () => {
     // The path already goes round the one who stands in the way.
     expect(result.ok && result.path).not.toContainEqual({ x: 4, y: 1 });
     ticksToReach(world, man, { x: 8, y: 1 });
+  });
+
+  it('праздный в узком проходе уступает дорогу: отходит, где не мешает', () => {
+    const world = worldOn(
+      ['TTTTTTTTT', '.........', 'TTTTTT.TT'],
+      [
+        { x: 0, y: 1 },
+        { x: 6, y: 2 },
+      ],
+    );
+    const [man, woman] = world.villagers.list as [Villager, Villager];
+    hold(woman);
+    orderWalk(world, man, { x: 8, y: 1 });
+    // The woman comes into the passage and stands there: there is no way round her.
+    orderWalk(world, woman, { x: 4, y: 1 });
+    ticksToReach(world, woman, { x: 4, y: 1 });
+    hold(woman);
+    expect(ticksToReach(world, man, { x: 8, y: 1 })).toBeLessThan(25 * WALK);
+    expect(woman).toMatchObject({ x: 6, y: 2 });
+  });
+
+  it('за праздным в проходе стоит ещё один: отходят оба, дорога свободна', () => {
+    const world = worldOn(
+      ['TTTTTTTTTT', '..........', 'TTTTTTTT..'],
+      [
+        { x: 0, y: 1 },
+        { x: 4, y: 1 },
+      ],
+    );
+    const [man, first] = world.villagers.list as [Villager, Villager];
+    const second = structuredClone(first);
+    second.id = 900;
+    world.villagers.list.push(second);
+    placeVillager(world, second, 5, 1);
+    hold(first);
+    hold(second);
+    // He is on his way when they come to stand there; the first is shut in by the second.
+    orderWalk(world, man, { x: 3, y: 1 });
+    man.action = {
+      kind: 'walk',
+      purpose: 'order',
+      goal: { x: 9, y: 1 },
+      path: Array.from({ length: 9 }, (_, i) => ({ x: i + 1, y: 1 })),
+      waited: 0,
+      source: null,
+    };
+    expect(ticksToReach(world, man, { x: 9, y: 1 })).toBeLessThan(60 * WALK);
   });
 
   it('тот, кто встал на путь позже, — житель ждёт, потом обходит', () => {

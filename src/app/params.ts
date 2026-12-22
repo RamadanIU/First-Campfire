@@ -114,6 +114,8 @@ export interface LaunchParams {
    * `population`; null — closed.
    */
   history: HistoryTab | null;
+  /** The window «Нужды поселения» open at the start (step 3.2): `needs=1`. */
+  needs: boolean;
   /** The chronicle's filter (step 2.10): `level=daily` (all), `notable` (the default), `epochal`. */
   level: ChronicleLevel;
   /** The tree's lens (step 2.10): `lens=hair`, `eyes`, `kin`; none by default. */
@@ -149,6 +151,7 @@ export const DEFAULT_PARAMS: LaunchParams = {
   bubbles: null,
   layer: null,
   history: null,
+  needs: false,
   level: 'notable',
   lens: 'none',
   worldFromUrl: false,
@@ -253,6 +256,7 @@ export function parseParams(search: string): LaunchParams {
     bubbles: query.get('bubbles') === '0' ? false : query.get('bubbles') === '1' ? true : null,
     layer: parseWord(query.get('layer'), MAP_LAYERS),
     history: parseWord(query.get('history'), HISTORY_TABS),
+    needs: query.get('needs') === '1',
     level: parseWord(query.get('level'), ['daily', 'notable', 'epochal'] as const) ?? 'notable',
     lens: parseWord(query.get('lens'), TREE_LENSES) ?? 'none',
     worldFromUrl: (seed !== null || ticks !== null) && slot === null,

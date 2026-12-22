@@ -15,6 +15,7 @@
  */
 
 import type { LookGene } from '../data/tables.ts';
+import type { Blocked } from '../sim/board.ts';
 import type { CalendarDate, DayPhase, Season } from '../sim/calendar.ts';
 import type { Cause, DeathReason, WorldEvent } from '../sim/events.ts';
 import type { Talent } from '../sim/genetics.ts';
@@ -27,6 +28,7 @@ import type { TraitOrigin, TraitSource } from '../sim/traits.ts';
 import type { Plan, Sex, Villager } from '../sim/villagers.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import type { MapLayer } from './mapLayers.ts';
+import type { Urgency } from './needsView.ts';
 
 // ── Numbers and plural forms ─────────────────────────────────────────────────────────────────
 
@@ -679,13 +681,19 @@ export function temperatureText(degrees: number): string {
 
 /**
  * The cause of an event in words; `source` — the event it points to, already in words
- * (`describeEvent`), when the cause is an event.
+ * (`describeEvent`), when the cause is an event; `needName` — the name of a need of the settlement.
  */
-export function describeCause(cause: Cause, source: string | null): string {
+export function describeCause(
+  cause: Cause,
+  source: string | null,
+  needName: (id: string) => string = (id) => id,
+): string {
   if (cause.kind === 'rule') return RULE_CAUSE[cause.rule];
   if (cause.kind === 'need') return `у жителя ${cause.villager} ${NEED_GONE[cause.need]}`;
   if (cause.kind === 'decision') {
-    return `решение жителя ${cause.villager}: ${ACTIVITY_NAME[cause.activity]}`;
+    // Step 3.2: work for the settlement names the need it is for (data/board.json).
+    const need = cause.need === undefined ? '' : ` (нужда «${needName(cause.need)}»)`;
+    return `решение жителя ${cause.villager}: ${ACTIVITY_NAME[cause.activity]}${need}`;
   }
   return source === null ? `#${cause.event}` : `#${cause.event} ${source}`;
 }
@@ -954,6 +962,77 @@ export const CHRONICLE_WORDS = {
 } as const;
 
 /** The window of history: the chronicle, the family tree, the population (step 2.10). */
+/** «из 13 веток», «из 21 ветки» — the genitive after a number; `forms` as in data/board.json. */
+export function genitive(n: number, forms: readonly string[]): string {
+  return n % 10 === 1 && n % 100 !== 11 ? forms[1]! : forms[2]!;
+}
+
+/** The window «Нужды поселения» (step 3.2): its needs are named in data/board.json. */
+export const NEEDS = {
+  button: 'Нужды',
+  buttonTitle: 'Чего не хватает поселению и кто чем занят',
+  title: 'Нужды поселения',
+  close: 'Закрыть',
+  why: 'Зачем',
+  workers: 'Заняты',
+  people: 'Кто чем занят',
+  goTo: (name: string) => `${name}: показать на карте`,
+  urgency: {
+    urgent: 'срочно',
+    needed: 'нужно',
+    later: 'терпит',
+    waits: 'ждёт',
+    met: 'хватает',
+    idle: 'не нужно',
+  } satisfies Record<Urgency, string>,
+  /** Why nothing can be done about a need now. */
+  blocked: {
+    season: 'Сейчас не взять: орехи поспеют осенью',
+    no_wood: 'Сухих веток поблизости не осталось — ждут, пока нападают новые',
+    wood_first: 'Сначала — дрова: в куче их слишком мало',
+    no_fire: 'Сначала — огонь: костёр не горит',
+  } satisfies Record<Blocked, string>,
+  /** «есть 3 из 13 веток, ещё 10 несут»; `left` — «осталось 3 вещи». */
+  count(
+    need: { have: number; want: number; coming: number },
+    unit: readonly string[],
+    shows: 'stock' | 'left',
+  ): string {
+    const { have, want, coming } = need;
+    if (shows === 'left') {
+      return `Лежит на земле: ${countOf(want, unit as unknown as Forms)}${coming > 0 ? `, за ${coming} уже идут` : ''}`;
+    }
+    return `Есть ${have} из ${want} ${genitive(want, unit)}${coming > 0 ? `, ещё ${coming} на подходе` : ''}`;
+  },
+  voices: (voices: number, people: number) =>
+    voices === people
+      ? 'Просят все'
+      : `${plural(voices, ['Просит', 'Просят', 'Просят'])} ${voices} из ${people}`,
+  summary(open: number, busy: number): string {
+    if (open === 0) return 'Всего хватает — можно и отдохнуть.';
+    const needs = `${countOf(open, ['нужда', 'нужды', 'нужд'])} ${plural(open, ['не закрыта', 'не закрыты', 'не закрыто'])}`;
+    const work =
+      busy === 0
+        ? 'за общее дело сейчас никто не взялся'
+        : `за общим делом ${countOf(busy, FORMS.person)}`;
+    return `${needs}, ${work}. Вождя ещё нет: чем громче просят люди, тем срочнее нужда.`;
+  },
+  quiet(met: readonly string[], idle: readonly string[]): string {
+    const parts = [];
+    if (met.length > 0) parts.push(`Хватает: ${met.join(', ')}.`);
+    if (idle.length > 0) parts.push(`Сейчас не нужно: ${idle.join(', ')}.`);
+    return parts.join(' ');
+  },
+  forNeed: (short: string) => `общее дело: ${short}`,
+  own: (villager: Villager) =>
+    villager.plan.activity === 'kindle' || villager.plan.activity === 'stoke'
+      ? 'общее дело: огонь в костре'
+      : 'свои дела',
+  /** The line of the card: for whose sake the villager works. */
+  task: (short: string, have: number, want: number, voices: number) =>
+    `Ради чего: ${short} — было ${have} из ${want}, ${plural(voices, ['просил', 'просили', 'просили'])} ${countOf(voices, FORMS.person)}`,
+};
+
 export const HISTORY = {
   button: 'Летопись',
   buttonTitle: 'Летопись, родословное древо и население по годам (клавиша L)',
@@ -1098,7 +1177,7 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
     case 'rest':
       return decision.why === 'failed'
         ? 'задуманное не вышло — отдыхает и думает, что дальше'
-        : 'нужды утолены, дел у стоянки нет';
+        : 'свои нужды утолены, посильного дела сейчас нет';
     case 'sleep':
       return night
         ? 'ночь — время спать'
@@ -1108,7 +1187,9 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
     case 'drink':
       return `хочет пить — жажда ${value('water')}${before}`;
     case 'haul':
-      return 'под деревьями лежат ветки — их нужно снести в кучу для костра';
+      return villager.task?.need === 'scattered'
+        ? 'на земле лежит брошенное — пропадёт, если не прибрать'
+        : 'под деревьями лежат ветки — их нужно снести в кучу для костра';
     case 'kindle':
       return 'костёр не горит, а в куче есть дрова';
     case 'stoke':
@@ -1705,6 +1786,10 @@ export const DATA_SCENE = {
   madeMeta:
     'GDD §5.2, шаг 3.1: вещи делают на мастерской у стоянки из сырья, собранного с валунов и деревьев (data/materials.json). Вещь служит заданное число раз — ходок или собранных порций — и изнашивается; что поселение умеет делать, — в data/abilities.json.',
   madeHeads: ['Изделие · id', 'Из чего', 'Работа', 'Помогает', 'Служит, раз', 'Нужно умение'],
+  needs: (file: string) => `Нужды поселения — ${file}`,
+  needsMeta:
+    'Доска нужд (GDD §2.3, шаг 3.2): чего не хватает стоянке. Срочность — сумма жалоб жителей; чем она громче, тем ближе ценность работы ко второму числу. Рядом: голод и жажда растут до 1, отдых — 0,15.',
+  needsHeads: ['Нужда · id', 'Зачем', 'Какой работой закрывают', 'Ценность работы'],
   need: (name: string, count: number) => (count > 1 ? `${name} ×${count}` : name),
   thingCarry: (times: string, works: string) => `ноша ×${times}: ${works}`,
   thingSpeed: (times: string, works: string) => `быстрее ×${times}: ${works}`,

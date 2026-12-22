@@ -188,12 +188,19 @@ export function isSpeaking(villager: Villager, tick: number): boolean {
 /** Are the two spending time together now (not talking: a talk counts by itself)? */
 function together(a: Villager, b: Villager): boolean {
   const near = DATA.balance.social.togetherTiles;
-  if (Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > near) return false;
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  if (dx > near || dx < -near || dy > near || dy < -near) return false;
   if (a.action.kind === 'talk' && b.action.kind === 'talk') return false;
   if (isSeated(a) && isSeated(b)) return true;
   if (a.action.kind === 'play' && b.action.kind === 'play') return true;
   if (a.plan.activity === 'follow' || b.plan.activity === 'follow') return true;
   return WORK.has(a.plan.activity) && WORK.has(b.plan.activity);
+}
+
+/** Is one about something `together` can hold for: at the fire, at play, at work? */
+function isShared(villager: Villager): boolean {
+  return isSeated(villager) || villager.action.kind === 'play' || WORK.has(villager.plan.activity);
 }
 
 /** Points a need of the soul gains in a tick of something that fills it in `days`. */
@@ -241,12 +248,16 @@ export const socialSystem: System = {
     const { sightTiles, thinkTicks } = DATA.balance.ai;
     const looking = world.tick % thinkTicks === 0;
     const perTick = DATA.balance.social.togetherPerDay / DATA.balance.time.ticksPerDay;
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i]!;
-      if (a.action.kind === 'carried') continue;
-      for (let j = i + 1; j < list.length; j++) {
-        const b = list[j]!;
-        if (b.action.kind === 'carried') continue;
+    // Between the looks only those busy with something shared can be together (step 3.2) — unless a
+    // child follows someone: whoever it is near.
+    const all = looking || list.some((villager) => villager.plan.activity === 'follow');
+    const people = list.filter(
+      (villager) => villager.action.kind !== 'carried' && (all || isShared(villager)),
+    );
+    for (let i = 0; i < people.length; i++) {
+      const a = people[i]!;
+      for (let j = i + 1; j < people.length; j++) {
+        const b = people[j]!;
         if (looking) {
           const dx = a.x - b.x;
           const dy = a.y - b.y;

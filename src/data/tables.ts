@@ -20,6 +20,7 @@
  * A new table: a schema here, an entry in TABLES, an import in ./index.ts. A new record of an
  * existing table needs no code at all.
  */
+import { boardSchema } from './boardTables.ts';
 import { abilitiesSchema, gearSchema, materialsSchema, recipesSchema } from './craftTables.ts';
 import {
   bool,
@@ -544,11 +545,6 @@ const balanceSchema = obj({
         unit: 'тиков',
         doc: 'Искал, где утолить нужду, а ближе, чем стоило бы бросить начатое, ничего нет, — снова ищет не раньше чем через столько (шаг 1.11: ближние кусты обобраны, поиск уходит далеко)',
       }),
-      haulUtility: num({
-        min: 0.001,
-        max: 1,
-        doc: 'Полезность работы «отнести в кучу» (шаг 1.7): работа × доступность (до предмета) против отдыха и нужд; выше отдыха — в свободное время носят',
-      }),
       workRetryTicks: int({
         min: 1,
         max: 4000,
@@ -676,11 +672,6 @@ const balanceSchema = obj({
         unit: 'рационов',
         doc: 'Сколько еды держать в запасе у стоянки на каждого едока (младенец — family.nursingRations едока; шаг 2.3): пока меньше — свободное время идёт на заготовку',
       }),
-      utility: num({
-        min: 0.001,
-        max: 1,
-        doc: 'Полезность заготовки впрок при пустом запасе (× нехватка запаса × доступность): выше работы с ветками — осенью сначала носят орехи',
-      }),
       pickTicks: int({
         min: 1,
         max: 400,
@@ -690,46 +681,63 @@ const balanceSchema = obj({
     },
     { doc: 'Запас еды на стоянке (шаг 1.11b): что, сколько, как быстро собирают' },
   ),
-  craft: obj(
+  board: obj(
     {
-      utility: num({
-        min: 0.001,
-        max: 1,
-        doc: 'Полезность мастерить вещь, которой нет у самого, когда сырьё готово (× доступность): выше веток, ниже осенних запасов',
+      nearDays: int({
+        min: 1,
+        max: 12,
+        unit: 'суток',
+        doc: 'Дрова «на ближайшие дни»: на столько суток горения вперёд (и на розжиг)',
       }),
-      supplyUtility: num({
-        min: 0.001,
-        max: 1,
-        doc: 'Полезность сходить за сырьём для вещи, которой нет у самого',
-      }),
-      equipUtility: num({
-        min: 0.001,
-        max: 1,
-        doc: 'Полезность взять в мастерской готовую вещь, которой нет у самого',
-      }),
-      othersFactor: num({
+      winterSpare: num({
         min: 0,
-        max: 1,
+        max: 10,
         unit: '×',
-        doc: 'Во сколько раз реже мастерят и носят сырьё не для себя, а для других',
+        doc: 'Дрова «на зиму»: во сколько раз больше, чем костёр сожжёт за зиму',
       }),
-      woodFirst: int({
-        min: 0,
+      tidyTiles: int({
+        min: 1,
         max: 100,
-        unit: 'веток',
-        doc: 'Сначала костёр: мастерят, когда он горит, а веток в куче и в огне не меньше стольких',
+        unit: 'тайлов',
+        doc: 'Брошенное подбирают, если оно не дальше от стоянки',
       }),
-      fuelLeft: num({
+      coldVoice: num({
         min: 0,
-        max: 20,
-        unit: 'охапок',
-        doc: 'Дело начинают, если к его концу в костре останется не меньше стольких охапок',
+        max: 10,
+        doc: 'Насколько громче просит дров замёрзший: жалоба × (1 + это × холод 0…1)',
+      }),
+      hungryVoice: num({
+        min: 0,
+        max: 10,
+        doc: 'Насколько громче просит запасов голодный: жалоба × (1 + это × голод 0…1)',
+      }),
+      skillWeight: num({
+        min: 0,
+        max: 2,
+        doc: 'Насколько охотнее берётся умелый: полезность × (1 + это × (навык − 50) / 100)',
       }),
       spiritLeft: num({
         min: 0,
         max: 100,
         unit: 'очков',
-        doc: 'Мастерят, пока общение и досуг не ниже: сначала поговорить и отдохнуть душой',
+        doc: 'За общее дело берутся, пока общение и досуг не ниже: сначала поговорить и отдохнуть душой (дров на розжиг нет — берутся всё равно)',
+      }),
+      outbid: num({
+        min: 1,
+        max: 10,
+        unit: '×',
+        doc: 'Дело уступают свободному соседу, если ему оно подходит больше во столько раз (навык, расстояние, характер)',
+      }),
+    },
+    { doc: 'Доска нужд поселения (GDD §2.3, шаг 3.2): сколько запасать и кто берётся за дело' },
+  ),
+  craft: obj(
+    {
+      fuelLeft: num({
+        min: 0,
+        max: 20,
+        unit: 'охапок',
+        doc: 'Дело начинают, если к его концу в костре останется не меньше стольких охапок',
       }),
       equipTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Сколько тиков — взять вещь' }),
       workshopOffset: obj(
@@ -879,17 +887,6 @@ const balanceSchema = obj({
         max: 10,
         unit: 'тайлов',
         doc: 'Полный жар костра — до стольких тайлов от огня (шаг 2.11: 3 — все три ряда у огня греются одинаково, иначе дальние ряды зимой замерзали сидя у огня; ADR-045)',
-      }),
-      woodReserve: int({
-        min: 0,
-        max: 200,
-        unit: 'веток',
-        doc: 'Если в куче веток меньше, работа «отнести в кучу» полезнее — нужда в дровах',
-      }),
-      woodBoost: num({
-        min: 0,
-        max: 10,
-        doc: 'Насколько полезнее работа при пустой куче: × (1 + это × нехватка), нехватка 0…1',
       }),
     },
     { doc: 'Костёр: дрова, огонь, вечер у огня (GDD §7.4, §13.3, шаг 1.9)' },
@@ -2447,6 +2444,17 @@ export const MIND_ACTIVITIES = [
 ] as const;
 export type MindActivity = (typeof MIND_ACTIVITIES)[number];
 
+/** Those of them the board of needs hands out (step 3.2, src/sim/board.ts): work for the settlement. */
+export const WORK_ACTIVITIES = [
+  'haul',
+  'store',
+  'scout',
+  'supply',
+  'craft',
+  'equip',
+] as const satisfies readonly MindActivity[];
+export type WorkActivity = (typeof WORK_ACTIVITIES)[number];
+
 /**
  * What a trait weighs (step 2.6): the utility of an activity of src/sim/minds.ts (`character` —
  * the factor «character» of GDD §2.3), or `roam_reach` — how far one strolls; with step 2.7 —
@@ -2758,12 +2766,20 @@ export const TABLES = {
   gear: { file: 'data/gear.json', schema: gearSchema(MIND_ACTIVITIES, TALENT_IDS) },
   materials: { file: 'data/materials.json', schema: materialsSchema },
   animals: { file: 'data/animals.json', schema: animalsSchema },
+  board: {
+    file: 'data/board.json',
+    schema: boardSchema(
+      WORK_ACTIVITIES,
+      external(EXTERNAL_KINDS.sprite, 'спрайт', { doc: 'Значок в окне' }),
+    ),
+  },
 } as const satisfies Record<string, TableSchema<unknown>>;
 
 export type Ability = Infer<typeof abilitiesSchema>[number];
 export type Recipe = Infer<typeof recipesSchema>[number];
 export type GearDef = Infer<(typeof TABLES)['gear']['schema']>[number];
 export type Material = Infer<typeof materialsSchema>[number];
+export type NeedDef = Infer<(typeof TABLES)['board']['schema']>[number];
 
 export type TableName = keyof typeof TABLES;
 /** Raw contents of the files, as parsed from JSON. */
@@ -2823,6 +2839,8 @@ export interface GameData {
   readonly materials: Table<Material>;
   /** Species of wild animals (step 3.7, GDD §3.2). */
   readonly animals: Table<AnimalSpecies>;
+  /** Needs of the settlement (step 3.2, GDD §2.3), in the order the board counts them. */
+  readonly board: Table<NeedDef>;
   /**
    * References to sprites and looks of the ground. src/data cannot check them (it does not
    * import src/art): tests/data.test.ts and the scene `data` do, with `checkExternalRefs`.
@@ -2855,6 +2873,7 @@ export function loadTables(raw: RawTables): GameData {
     gear: makeTable(values.gear, TABLES.gear.file),
     materials: makeTable(values.materials, TABLES.materials.file),
     animals: makeTable(values.animals, TABLES.animals.file),
+    board: makeTable(values.board, TABLES.board.file),
     external: refs,
   });
 }
