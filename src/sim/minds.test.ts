@@ -16,7 +16,6 @@ import {
   remember,
   searchSource,
   sleepWish,
-  woodNeed,
 } from './minds.ts';
 import { objectAt, takeFood } from './objects.ts';
 
@@ -97,7 +96,7 @@ describe('источник', () => {
 });
 
 describe('упрямство: начатое бросают только ради заметно лучшего (шаг 1.8)', () => {
-  const { keepMargin, sleepHold, haulUtility, logSize } = DATA.balance.ai;
+  const { keepMargin, sleepHold, logSize } = DATA.balance.ai;
   const ROWS = ['......', '....B.', '......', '~~~~~~'];
 
   it('держится: работа и еда — оценкой при выборе (или нуждой сейчас, если выросла) × 1,5', () => {
@@ -105,11 +104,9 @@ describe('упрямство: начатое бросают только рад�
     const villager = world.villagers.list[0]!;
     villager.needs.food = 80;
     const firm = 1 + keepMargin;
-    // Work is worth its utility now, if more than when chosen: with an empty pile the need of wood
-    // (step 1.9) raises it by `fire.woodBoost`.
-    expect(woodNeed(world)).toBeCloseTo(1 + DATA.balance.fire.woodBoost, 12);
+    // Work is worth what the board of needs gave for it when it was taken (step 3.2).
     expect(holdOf(world, villager, { activity: 'haul', utility: 0.18 })).toBeCloseTo(
-      haulUtility * woodNeed(world) * firm,
+      0.18 * firm,
       12,
     );
     expect(holdOf(world, villager, { activity: 'eat', utility: 0.3 })).toBeCloseTo(0.3 * firm, 12);

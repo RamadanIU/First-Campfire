@@ -10,6 +10,7 @@
 import { agingSystem } from './aging.ts';
 import { alarmSystem } from './alarm.ts';
 import { type Animals, animalsSystem, createAnimals, settleAnimals } from './animals.ts';
+import { type Board, boardSystem, createBoard } from './board.ts';
 import { burialSystem, createDead, type Dead } from './burial.ts';
 import { type Crafts, createCrafts } from './craft.ts';
 import { createJournal, type EventJournal, emit, journalSystem } from './events.ts';
@@ -91,6 +92,8 @@ export interface World {
   fire: Fire;
   /** Crafts (step 3.1, ./craft.ts): what the settlement can do and has made. */
   crafts: Crafts;
+  /** The board of needs (./board.ts, step 3.2): what the settlement lacks, how loudly it is asked for. */
+  board: Board;
   /** The weather now (./weather.ts, step 1.10); the temperature follows from it and the calendar. */
   weather: Weather;
   /** Relations of acquaintances (./social.ts, step 2.2), sorted by the pair. */
@@ -118,7 +121,8 @@ export interface System {
  * day, before anyone looks for food; stored food that has kept its time spoils then too (./items.ts
  * — step 1.11b); trails appear and grow over (./wear.ts — step 3.6), before anyone chooses a way.
  * Life (needs, health, death — ./life.ts) goes before the villagers act, and old age
- * (./aging.ts — step 2.8: once a day the old may die) right after it; the graves grow over
+ * (./aging.ts — step 2.8: once a day the old may die) right after it; the board of needs
+ * (./board.ts — step 3.2) is counted right before the villagers act; the graves grow over
  * (./burial.ts — step 2.8) after the villagers have buried their dead;
  * the fire (./fire.ts — step 1.9) burns after they have fed it; litter (branches falling from trees,
  * ./items.ts — step 1.7) comes after them; social life (./social.ts — step 2.2: company and leisure come
@@ -139,6 +143,7 @@ export const SYSTEMS: readonly System[] = [
   firefliesSystem,
   lifeSystem,
   agingSystem,
+  boardSystem,
   villagersSystem,
   burialSystem,
   fireSystem,
@@ -184,6 +189,7 @@ export function createWorld(seed: number, options: WorldOptions = {}): World {
     items: createItems(),
     fire: createFire(),
     crafts: createCrafts(),
+    board: createBoard(),
     weather: createWeather(rng.weather),
     relations: [],
     dead: createDead(),

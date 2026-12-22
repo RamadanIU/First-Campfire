@@ -1,4 +1,5 @@
 import { PALETTE } from '../art/palette.ts';
+import { DATA } from '../data/index.ts';
 import { brightness, daylightAt, lit, skyAt } from '../render/lighting.ts';
 import { calendarAt, DAY_PHASES, PHASE_START, TIME } from '../sim/calendar.ts';
 import { type Cause, findEvent } from '../sim/events.ts';
@@ -89,7 +90,11 @@ function clockTime(dayProgress: number): string {
 
 function causeOf(world: World, cause: Cause): string {
   const source = cause.kind === 'event' ? findEvent(world, cause.event) : undefined;
-  return describeCause(cause, source ? describeEvent(source) : null);
+  return describeCause(
+    cause,
+    source ? describeEvent(source) : null,
+    (id) => DATA.board.get(id).short,
+  );
 }
 
 function escapeHtml(text: string): string {

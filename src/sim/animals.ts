@@ -330,8 +330,12 @@ interface Field {
   x: number;
   y: number;
   zone: number;
-  /** Steps to the place from every tile, `FAR` — no way. */
+  /** Steps to the place from the tiles reached so far; `FAR` — not yet, or no way. */
   steps: Uint16Array;
+  /** The tiles reached, in the order of their steps: `at` — the next to spread from, `end` — of them all. */
+  queue: Int32Array;
+  at: number;
+  end: number;
 }
 
 /** Fields of the herds walking now; follow from the state, so they are not a part of it. */
@@ -346,8 +350,11 @@ function isShore(world: World, land: Habitat, x: number, y: number): boolean {
   );
 }
 
-/** Steps of the way to the group's place from every tile, round the camp. */
-function fieldOf(world: World, group: AnimalGroup, species: AnimalSpecies): Uint16Array {
+/**
+ * The way to the group's place from every tile, round the camp: spread only as far as somebody asks
+ * (step 3.2, `stepsFrom`).
+ */
+function fieldOf(world: World, group: AnimalGroup, species: AnimalSpecies): Field {
   let known = fields.get(world);
   if (!known) {
     known = new Map();
@@ -365,14 +372,14 @@ function fieldOf(world: World, group: AnimalGroup, species: AnimalSpecies): Uint
     kept.y === y &&
     kept.zone === zone
   ) {
-    return kept.steps;
+    return kept;
   }
   const { width, height } = world.map;
   const land = habitatOf(world, species.habitat);
   const steps =
     kept?.steps.length === width * height ? kept.steps : new Uint16Array(width * height);
   steps.fill(FAR);
-  const queue = new Int32Array(width * height);
+  const queue = kept?.steps === steps ? kept.queue : new Int32Array(width * height);
   let end = 0;
   const start = (tx: number, ty: number) => {
     const index = ty * width + tx;
@@ -390,22 +397,30 @@ function fieldOf(world: World, group: AnimalGroup, species: AnimalSpecies): Uint
       }
     }
   }
-  for (let at = 0; at < end; at++) {
-    const index = queue[at]!;
-    const tx = index % width;
-    const ty = (index - tx) / width;
+  const field: Field = { version, plan, x, y, zone, steps, queue, at: 0, end };
+  known.set(group.id, field);
+  return field;
+}
+
+/** Steps to the place of the `field` from tile `index`; `FAR` — no way. */
+function stepsFrom(world: World, land: Habitat, field: Field, index: number): number {
+  const { steps, queue, zone } = field;
+  const { width } = world.map;
+  while (steps[index] === FAR && field.at < field.end) {
+    const from = queue[field.at++]!;
+    const tx = from % width;
+    const ty = (from - tx) / width;
     for (let side = 0; side < 4; side++) {
       const nx = tx + STEPS[side]![0];
       const ny = ty + STEPS[side]![1];
       if (pieceAt(world, land, nx, ny) === 0) continue;
       const next = ny * width + nx;
       if (steps[next] !== FAR || inCamp(world, zone, nx, ny)) continue;
-      steps[next] = steps[index]! + 1;
-      queue[end++] = next;
+      steps[next] = steps[from]! + 1;
+      queue[field.end++] = next;
     }
   }
-  known.set(group.id, { version, plan, x, y, zone, steps });
-  return steps;
+  return steps[index]!;
 }
 
 // ── Groups ─────────────────────────────────────────────────────────────────────────────────
@@ -674,12 +689,12 @@ function approach(
   const habitat = habitatOf(world, species.habitat);
   const { width } = world.map;
   if (species.group.max > 1 && species.habitat === 'land') {
-    const steps = fieldOf(world, group, species);
-    const here = steps[animal.y * width + animal.x]!;
+    const field = fieldOf(world, group, species);
+    const here = stepsFrom(world, habitat, field, animal.y * width + animal.x);
     if (here !== FAR) {
       if (here <= near) return false;
       const went = bestStep(world, animal, habitat, false, -FAR, (x, y) => {
-        const there = steps[y * width + x]!;
+        const there = stepsFrom(world, habitat, field, y * width + x);
         return there > here ? -FAR : here - there;
       });
       if (!went) pause(world, animal, 'stand', intRange(world.rng.animals, 4, 10));

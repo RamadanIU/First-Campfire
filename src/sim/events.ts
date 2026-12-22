@@ -48,9 +48,10 @@ export type Cause =
   | { kind: 'need'; villager: number; need: Need }
   /**
    * A decision of a villager (step 1.9): what its mind set itself to do — its journal of decisions
-   * (./minds.ts `Decision`) says why.
+   * (./minds.ts `Decision`) says why; `need` (step 3.2) — the need of the settlement the work was
+   * for (data/board.json, ./board.ts).
    */
-  | { kind: 'decision'; villager: number; activity: Activity };
+  | { kind: 'decision'; villager: number; activity: Activity; need?: string };
 
 /**
  * What a villager died of — the one list of causes of death (GDD §4.3): hunger, thirst (step 1.4),

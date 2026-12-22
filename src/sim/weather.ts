@@ -73,9 +73,17 @@ export function airTemperatureAt(tick: number, kind: WeatherKind): number {
   return seasonTemp[season] + phaseTemp[phase] + kindTemp[kind];
 }
 
+/** The last answer of `airTemperature`: asked many times a tick (step 3.2), always the same. */
+const last = { tick: -1, kind: '', degrees: 0 };
+
 /** The temperature of the air in the world now, degrees. */
-export function airTemperature(world: World): number {
-  return airTemperatureAt(world.tick, world.weather.kind);
+export function airTemperature({ tick, weather }: Pick<World, 'tick' | 'weather'>): number {
+  if (last.tick !== tick || last.kind !== weather.kind) {
+    last.degrees = airTemperatureAt(tick, weather.kind);
+    last.tick = tick;
+    last.kind = weather.kind;
+  }
+  return last.degrees;
 }
 
 /** What one feels on tile (x, y): the air plus the heat of a burning campfire nearby, degrees. */

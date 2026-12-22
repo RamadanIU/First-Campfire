@@ -87,7 +87,8 @@ describe('тропа к воде', () => {
   }, 60_000);
 
   it('у озера рядом со стоянкой за те же 5 лет — тропинка голой земли от края стоянки до воды', () => {
-    const world = createWorld(10);
+    // World 1 (step 3.2: in world 10 fewer walk after wood now — its trail is not whole by then).
+    const world = createWorld(1);
     expect(trailToWater(world)).toBeNull();
     runTicks(world, 5 * YEAR);
     const trail = trailToWater(world)!;

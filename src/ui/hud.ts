@@ -44,6 +44,7 @@ import { dateOf, shortDateOf } from './dates.ts';
 import { createFeed, type FeedEntry } from './feed.ts';
 import { createHistory, type HistorySource, personById } from './history.ts';
 import type { MapLayer } from './mapLayers.ts';
+import { createNeeds } from './needs.ts';
 import {
   BEAST_TEXT,
   CARD,
@@ -54,6 +55,7 @@ import {
   HUD,
   LAYERS,
   memoryText,
+  NEEDS,
   SCALE_NAME,
   speedName,
   TALENT_NAME,
@@ -231,6 +233,8 @@ export interface HudSource {
   };
   /** The window of history at the start (step 2.10): tab, the chronicle's filter, the tree's lens. */
   history: Pick<HistorySource, 'tab' | 'level' | 'lens'>;
+  /** The window «Нужды поселения» is open at the start (step 3.2). */
+  needsOpen: boolean;
 }
 
 export interface Hud {
@@ -302,7 +306,17 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   const historyButton = button('hud-history-button', HISTORY.buttonTitle, HISTORY.button);
   const menuButton = button('hud-menu-button', HUD.menuTitle, HUD.menu);
   menuButton.setAttribute('aria-haspopup', 'true');
-  const controls = h('div', 'hud-controls', speeds, lagging, historyButton, menuButton);
+  // Step 3.2: the window of the needs of the settlement — the board and who is busy with what.
+  const needsButton = button('hud-needs-button', NEEDS.buttonTitle, NEEDS.button);
+  const controls = h(
+    'div',
+    'hud-controls',
+    speeds,
+    lagging,
+    needsButton,
+    historyButton,
+    menuButton,
+  );
   const bar = h('div', 'hud-bar', when, people, controls);
 
   const menu = h('div', 'hud-menu world-panel');
@@ -372,6 +386,8 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   // Step 3.9: a wound from a beast, while it heals.
   const cardWound = h('div', 'hud-card-wound');
   const cardWhy = h('div', 'hud-card-why');
+  // Step 3.2: the need of the settlement it works for.
+  const cardTask = h('div', 'hud-card-why hud-card-task');
   const scales = SCALES.map((key) => {
     const fill = h('i', 'hud-scale-fill');
     const value = h('span', 'hud-scale-value');
@@ -457,6 +473,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     cardDoing,
     cardWound,
     cardWhy,
+    cardTask,
     cardScales,
     cardThings,
     cardFamily,
@@ -495,15 +512,35 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     rampColor: source.rampColor,
     ...source.history,
   });
+  const needs = createNeeds({
+    world,
+    goTo: (id) => {
+      source.select(id);
+      source.flyToVillager(id);
+    },
+    icon: source.icon,
+    portrait: source.portrait,
+    open: source.needsOpen && !history.open,
+  });
   const syncHistory = () => {
     historyButton.classList.toggle('open', history.open);
     historyButton.setAttribute('aria-expanded', String(history.open));
+    needsButton.classList.toggle('open', needs.open);
+    needsButton.setAttribute('aria-expanded', String(needs.open));
   };
+  // The two windows take the same place: one at a time.
   historyButton.addEventListener('click', () => {
+    needs.show(false);
     history.show(history.open ? null : 'chronicle');
     syncHistory();
   });
+  needsButton.addEventListener('click', () => {
+    history.show(null);
+    needs.show(!needs.open);
+    syncHistory();
+  });
   history.element.querySelector('.history-close')?.addEventListener('click', syncHistory);
+  needs.element.querySelector('.needs-close')?.addEventListener('click', syncHistory);
   syncHistory();
 
   // The legend of the layer of the map (step 3.6): its name, its steps, «×».
@@ -531,7 +568,18 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     );
   };
 
-  const root = h('div', 'observer', bar, menu, feedBox, card, history.element, legend, debug);
+  const root = h(
+    'div',
+    'observer',
+    bar,
+    menu,
+    feedBox,
+    card,
+    needs.element,
+    history.element,
+    legend,
+    debug,
+  );
   // A button clicked with the mouse or a finger does not keep the focus: Space must stay the
   // pause key (src/app/controls.ts), not «press the last button again».
   root.addEventListener('click', (event) => {
@@ -902,6 +950,12 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       const days = (wound.points / 10) * DATA.balance.danger.woundDays;
       setText(cardWound, BEAST_TEXT.wound(wound.species, days));
     }
+    const { task } = villager;
+    cardTask.hidden = task === null;
+    if (task) {
+      const { short } = DATA.board.get(task.need);
+      setText(cardTask, NEEDS.task(short, task.have, task.want, task.voices));
+    }
     for (const scale of scales) {
       const value = Math.round(
         scale.key === 'health' || scale.key === 'safety'
@@ -927,6 +981,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   const showLiving = (living: boolean) => {
     for (const part of [cardWhy, cardScales, cardRelations]) part.hidden = !living;
     if (!living) cardWound.hidden = true;
+    if (!living) cardTask.hidden = true;
   };
 
   /**
@@ -1013,6 +1068,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       updateCard();
       updateLayer();
       history.update();
+      needs.update();
     },
   };
 }
