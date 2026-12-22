@@ -10,6 +10,7 @@ import { checkDataRefs } from '../src/app/dataRefs.ts';
 import {
   animalRows,
   balanceGroups,
+  coverRows,
   objectRows,
   resourceGroups,
   terrainRows,
@@ -19,6 +20,7 @@ import { TERRAIN_LOOKS } from '../src/art/terrain.ts';
 import { DATA, RAW_TABLES } from '../src/data/index.ts';
 import { formatIssue } from '../src/data/schema.ts';
 import { loadTables, type RawTables } from '../src/data/tables.ts';
+import { TRODDEN } from '../src/sim/objects.ts';
 
 type Json = Record<string, unknown>;
 
@@ -46,6 +48,8 @@ describe('таблицы данных целиком', () => {
         piles +
         carried +
         DATA.terrain.records.length +
+        // Covers of the ground that show (step 3.6).
+        DATA.covers.records.filter((cover) => cover.look !== null).length +
         DATA.objects.records.length +
         DATA.looks.records.filter((variant) => variant.ramp !== null).length +
         // Every species of animals: a male, a female, a young one (step 3.7).
@@ -59,9 +63,10 @@ describe('таблицы данных целиком', () => {
       const sprite = sprites.get(def.sprite)!;
       expect(sprite.kind, def.id).toBe('object');
       // A state is shown by the animation of the same name; one state may use the default one.
-      if (def.states.length > 1) {
-        for (const state of def.states)
-          expect(Object.keys(sprite.animations), def.id).toContain(state);
+      // Trodden down (step 3.6) — not drawn at all.
+      const shown = def.states.filter((state) => state !== TRODDEN);
+      if (shown.length > 1) {
+        for (const state of shown) expect(Object.keys(sprite.animations), def.id).toContain(state);
       }
     }
   });
@@ -195,6 +200,16 @@ describe('сцена data показывает таблицы как есть', 
     ]);
   });
 
+  it('тропы: где бывают, порог износа, скорость посуху и в дождь (шаг 3.6, GDD §6.1)', () => {
+    expect(coverRows(DATA).map((r) => [r.id, r.place, r.from, r.speed, r.wetSpeed])).toEqual([
+      ['untouched', 'везде', '0', '×1', '×1'],
+      ['trampled', 'везде', '20', '×1,05', '×1,05'],
+      ['trail', 'вне стоянки', '60', '×1,15', '×1,15'],
+      ['road', 'вне стоянки', '150', '×1,3', '×0,8'],
+      ['yard', 'на стоянке', '60', '×1,05', '×1,05'],
+    ]);
+  });
+
   it('объекты карты: проходимость, состояния, место генератора', () => {
     const rows = objectRows(DATA);
     expect(rows.map((r) => r.id)).toEqual(DATA.objects.records.map((d) => d.id));
@@ -262,6 +277,7 @@ describe('сцена data показывает таблицы как есть', 
       'Странники (GDD §2.5, §4.9, шаг 2.9): приходят с края карты к костру, приносят новую кровь',
       'Журнал событий (шаг 2.10, ADR-044): вехи жизни хранятся всегда, будни — сводкой',
       'Настроение (GDD §4.2, шаг 2.7): из потребностей и воспоминаний; влияет на скорость работы и учения',
+      'Износ земли и тропы (шаг 3.6, GDD §6.1); стадии покрытия — data/covers.json',
       'Погода и температура (GDD §3.2, шаг 1.10): температура = сезон + время суток + погода',
       'Карта (GDD §2.2, §3.1, §3.3)',
     ]);

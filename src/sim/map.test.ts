@@ -14,7 +14,7 @@ import {
 } from './map.ts';
 
 describe('карта', () => {
-  it('создаётся пустой: всё — первый тип земли из таблицы, объектов нет, скрытых полей нет', () => {
+  it('создаётся пустой: всё — первый тип земли из таблицы, объектов нет, износа нет', () => {
     const map = createMap(64, 32, 32);
     expect([map.width, map.height, map.chunkSize]).toEqual([64, 32, 32]);
     expect(map.groundTypes).toEqual(DATA.terrain.records.map((t) => t.id));
@@ -22,7 +22,12 @@ describe('карта', () => {
     expect(map.ground.length).toBe(64 * 32);
     expect(map.object).toBeInstanceOf(Uint32Array);
     expect(map.object.every((id) => id === 0)).toBe(true);
-    expect(map.fields).toEqual({});
+    // Step 3.6: untouched land, no wear anywhere.
+    expect(map.coverTypes).toEqual(DATA.covers.records.map((cover) => cover.id));
+    expect(map.cover.length).toBe(64 * 32);
+    expect(Object.keys(map.fields)).toEqual(['wear']);
+    expect(map.fields.wear.length).toBe(64 * 32);
+    expect([...map.cover, ...map.fields.wear].every((value) => value === 0)).toBe(true);
     expect(groundCounts(map)[map.groundTypes[0]!]).toBe(64 * 32);
   });
 

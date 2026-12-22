@@ -1,7 +1,7 @@
 import { PALETTE, toHex } from '../art/palette.ts';
 import { SPRITES } from '../art/registry.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
-import { TERRAIN_LOOKS } from '../art/terrain.ts';
+import { prepareTerrain, TERRAIN_LOOKS } from '../art/terrain.ts';
 import { DATA } from '../data/index.ts';
 import { type Field, formatIssue, formatNumber } from '../data/schema.ts';
 import {
@@ -13,6 +13,7 @@ import {
   TABLES,
 } from '../data/tables.ts';
 import { createSpriteSheet, type SpriteSheet } from '../render/spriteSheet.ts';
+import { createTerrainLayer } from '../render/terrainLayer.ts';
 import { DAYS_PER_YEAR, TICKS_PER_SEASON, TICKS_PER_YEAR } from '../sim/calendar.ts';
 import { namesOf } from '../sim/names.ts';
 import { DATA_SCENE, FORMS, GENE_NAME, plural, SEASON_NAME, TALENT_NAME } from '../ui/texts.ts';
@@ -115,6 +116,30 @@ export function terrainRows(data: GameData): TerrainRow[] {
       terrain.speed === null
         ? DATA_SCENE.none
         : withUnit(Math.round((walk / terrain.speed) * 10) / 10, DATA_SCENE.unitTicks),
+  }));
+}
+
+export interface CoverRow {
+  readonly id: string;
+  readonly name: string;
+  /** An id of COVER_LOOKS; null — the ground as it is. */
+  readonly look: string | null;
+  readonly place: string;
+  readonly from: string;
+  readonly speed: string;
+  readonly wetSpeed: string;
+}
+
+/** The covers of trodden ground (step 3.6, GDD §6.1). */
+export function coverRows(data: GameData): CoverRow[] {
+  return data.covers.records.map((cover) => ({
+    id: cover.id,
+    name: cover.name,
+    look: cover.look,
+    place: DATA_SCENE.coverPlaces[cover.place],
+    from: String(cover.from),
+    speed: withUnit(cover.speed, '×'),
+    wetSpeed: withUnit(cover.wetSpeed, '×'),
   }));
 }
 
@@ -405,6 +430,21 @@ function groundTile(sheet: SpriteSheet, look: string): HTMLCanvasElement {
   return canvas;
 }
 
+/** Trodden ground as it is on the map (step 3.6): a bend of it across the grass. */
+function coverPicture(look: string | null): HTMLCanvasElement {
+  const art = prepareTerrain(TERRAIN_LOOKS, SPRITES, PALETTE);
+  const [width, height] = [5, 2];
+  const bend = (x: number, y: number) => (y === (x < 3 ? 1 : 0) ? look : null);
+  const layer = createTerrainLayer(art, () => 'grass', width, height, { x: 0, y: 0 }, bend);
+  const canvas = document.createElement('canvas');
+  canvas.width = width * TILE_SIZE * 2;
+  canvas.height = height * TILE_SIZE * 2;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(layer.canvasAt(0), 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 /** An object of the map standing on grass, at a smaller scale (a tree is two tiles tall). */
 function objectPicture(sheet: SpriteSheet, sprite: string, animation: string): HTMLCanvasElement {
   const scale = 2;
@@ -562,6 +602,25 @@ export function createDataScene({ canvas, ui, params }: SceneContext): Scene {
     ),
   );
   root.append(ground);
+
+  // Trodden ground (step 3.6).
+  const trodden = document.createElement('section');
+  trodden.innerHTML = `<h2>${DATA_SCENE.covers(TABLES.covers.file)}</h2><p class="meta">${DATA_SCENE.coversMeta}</p>`;
+  trodden.append(
+    table(
+      DATA_SCENE.coverHeads,
+      coverRows(DATA).map((row) => [
+        coverPicture(row.look),
+        named(row.name, row.id),
+        row.place,
+        row.from,
+        row.speed,
+        row.wetSpeed,
+      ]),
+      ['picture', 'name', '', 'number', 'number', 'number'],
+    ),
+  );
+  root.append(trodden);
 
   // Objects of the map.
   const things = document.createElement('section');

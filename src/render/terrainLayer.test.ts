@@ -16,9 +16,11 @@ interface FakeCanvas {
 }
 
 let created = 0;
+let tilesPut = 0;
 
 beforeEach(() => {
   created = 0;
+  tilesPut = 0;
   vi.stubGlobal(
     'ImageData',
     class {
@@ -36,8 +38,19 @@ beforeEach(() => {
         height: 0,
         pixels: null,
         getContext: () => ({
-          putImageData: (image: { data: Uint8ClampedArray }) => {
-            canvas.pixels = image.data;
+          putImageData: (image: { data: Uint8ClampedArray }, x: number, y: number) => {
+            if (image.data.length === canvas.width * canvas.height * 4) {
+              canvas.pixels = image.data;
+              return;
+            }
+            // One tile put over the picture (`refresh`, step 3.6).
+            tilesPut++;
+            for (let row = 0; row < TILE_SIZE; row++) {
+              canvas.pixels!.set(
+                image.data.subarray(row * TILE_SIZE * 4, (row + 1) * TILE_SIZE * 4),
+                ((y + row) * canvas.width + x) * 4,
+              );
+            }
           },
         }),
       };
@@ -145,5 +158,31 @@ describe('слой земли — чанк большой карты', () => {
         }
       }
     }
+  });
+
+  it('протоптали тропу: пересобраны только названные тайлы, картинка — как собранная заново', () => {
+    const trodden = new Set<string>();
+    const cover = (x: number, y: number) => (trodden.has(`${x},${y}`) ? 'trail' : null);
+    const layer = createTerrainLayer(ART, POND, 3, 4, { x: 0, y: 0 }, cover);
+    const ms = SPRITES.find((s) => s.name === 'water_deep')!.animations.idle!.frameMs as number;
+    layer.canvasAt(0);
+    layer.canvasAt(ms);
+    const wet = pixelsOf(layer, ms).slice();
+    trodden.add('0,0').add('1,0');
+    const near = [];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) near.push({ x, y });
+    layer.refresh(near);
+    // Nothing is composed until a state is shown; then each of its stale tiles once (x = 3 is
+    // another chunk's).
+    expect(tilesPut).toBe(0);
+    for (const timeMs of [0, ms, 0, ms]) {
+      const fresh = createTerrainLayer(ART, POND, 3, 4, { x: 0, y: 0 }, cover);
+      expect(pixelsOf(layer, timeMs)).toEqual(pixelsOf(fresh, timeMs));
+    }
+    expect(tilesPut).toBe(2 * 9);
+    expect(pixelsOf(layer, ms)).not.toEqual(wet);
+    // A state first shown after the trail appeared has it too.
+    const later = createTerrainLayer(ART, POND, 3, 4, { x: 0, y: 0 }, cover);
+    expect(pixelsOf(layer, 2 * ms)).toEqual(pixelsOf(later, 2 * ms));
   });
 });

@@ -26,6 +26,7 @@ import type { SkillLevel } from '../sim/skills.ts';
 import type { TraitOrigin, TraitSource } from '../sim/traits.ts';
 import type { Plan, Sex, Villager } from '../sim/villagers.ts';
 import type { WeatherKind } from '../sim/weather.ts';
+import type { MapLayer } from './mapLayers.ts';
 
 // ── Numbers and plural forms ─────────────────────────────────────────────────────────────────
 
@@ -1409,9 +1410,26 @@ export const HUD = {
   toMenu: 'В меню',
   bubbles: (on: boolean) => `Пузырьки мыслей: ${on ? 'вкл' : 'выкл'} (B)`,
   bubblesTitle: 'Значки над головами: чего хочет житель. Клавиша B — включить или выключить',
+  /** The layer of the map (step 3.6): «Слой карты: износ земли (L)». */
+  layer: (name: string | null) => `Слой карты: ${name ?? 'нет'} (L)`,
+  layerTitle: 'Что показать поверх карты. Клавиша L — следующий слой',
   warn: (text: string) => `⚠ ${text}`,
   debug: (text: string) => `Отладка: ${text}`,
 } as const;
+
+/**
+ * The layers of the map (step 3.6): the name, what it tells, and a word for each step of colour
+ * (src/render/mapLenses.ts), from the least.
+ */
+export const LAYERS: Readonly<
+  Record<MapLayer, { name: string; note: string; steps: readonly string[] }>
+> = {
+  wear: {
+    name: 'износ земли',
+    note: 'Где ходят чаще — там земля вытоптана',
+    steps: ['следы', 'примято', 'тропа', 'дорога'],
+  },
+};
 
 /** Debug clicks on the world (`debug=1`, step 1.3). */
 export const DEBUG = {
@@ -1548,6 +1566,11 @@ export const DATA_SCENE = {
   groundMeta: (walk: string) =>
     `Скорость — относительно травы; тиков на тайл — сколько идёт взрослый (${walk} по траве, balance.json). Вид — как земля нарисована (тайлы и переходы, src/art/terrain.ts).`,
   groundHeads: ['', 'Название · id', 'Проходима', 'Скорость', 'Тиков на тайл', 'Вид'],
+  covers: (file: string) => `Тропы — ${file}`,
+  coversMeta:
+    'Земля вытаптывается под ногами (GDD §6.1, шаг 3.6): каждый шаг прибавляет износ, каждые сутки часть его зарастает. Дошёл износ до порога — у тайла новое покрытие: по нему ходят быстрее, и люди сами начинают держаться тропы. На стоянке вместо троп — вытоптанная площадка. Под дождём дорогу развозит.',
+  coverHeads: ['', 'Название · id', 'Где бывает', 'Износ от', 'Скорость', 'В дождь'],
+  coverPlaces: { anywhere: 'везде', ways: 'вне стоянки', camp: 'на стоянке' },
   objects: (file: string) => `Объекты карты — ${file}`,
   objectsMeta:
     'Деревья, кусты, камни, цветы — то, что стоит на тайле (GDD §2.2). Место и вес — где их ставит генератор карты и как часто среди соседей по месту; состояние — как объект выглядит (первое — начальное); еда — что с него собирают и съедают на месте (шаг 1.4): урожай за год, в какие сезоны собирают, когда зреет (шаг 1.11); роняет — что падает с него на соседний свободный тайл и как часто (шаг 1.7).',

@@ -113,8 +113,16 @@ import {
   urgency,
   warmthPerTick,
 } from './needs.ts';
-import { defOf, hasFood, type MapObject, objectAt } from './objects.ts';
-import { DIAGONAL, findNearest, findPath, leastCost, type Tile, tileSpeed } from './path.ts';
+import { defOf, hasFood, type MapObject, objectAt, TRODDEN } from './objects.ts';
+import {
+  DIAGONAL,
+  findNearest,
+  findPath,
+  leastCost,
+  straightWay,
+  type Tile,
+  tileSpeed,
+} from './path.ts';
 import { floatRange, intRange } from './rng.ts';
 import { traitFactor } from './traits.ts';
 import {
@@ -517,7 +525,7 @@ export function searchWood(world: World, villager: Villager, maxCost?: number): 
   if (!target) return null;
   const item = target;
   const from = { x: villager.x, y: villager.y };
-  if (maxCost !== undefined && leastCost(from, item) > maxCost) return null;
+  if (maxCost !== undefined && leastCost(world.map, from, item) > maxCost) return null;
   const result = findPath(world.map, world.objects, from, item, {
     avoid: occupancyFor(world, villager).taken,
   });
@@ -694,7 +702,10 @@ export function searchSeat(world: World, villager: Villager, maxCost?: number): 
   const { nearTiles, crowdTiles } = DATA.balance.fire;
   const widest = Math.max(nearTiles, crowdTiles);
   // No seat is nearer than the fire less its ring: too far — no search.
-  if (maxCost !== undefined && leastCost(from, world.camp) - widest * DIAGONAL > maxCost) {
+  if (
+    maxCost !== undefined &&
+    leastCost(world.map, from, world.camp) - widest * DIAGONAL > maxCost
+  ) {
     return null;
   }
   const occupied = occupancyFor(world, villager);
@@ -2020,7 +2031,7 @@ function chat(
           canTalkTo(world, other, true) &&
           Math.max(Math.abs(other.x - villager.x), Math.abs(other.y - villager.y)) <= near,
       )
-      .sort((a, b) => leastCost(villager, a) - leastCost(villager, b) || a.id - b.id)[0];
+      .sort((a, b) => straightWay(villager, a) - straightWay(villager, b) || a.id - b.id)[0];
     if (seated) {
       const utility = ceiling + sitWorth(world, villager);
       note({ kind: 'talk', utility, searched: true, nowhere: false });
@@ -2047,8 +2058,10 @@ function chat(
     coldReach(world, villager),
   );
   const free = others
-    .filter((other) => canTalkTo(world, other, false) && leastCost(villager, other) <= maxCost)
-    .sort((a, b) => leastCost(villager, a) - leastCost(villager, b) || a.id - b.id);
+    .filter(
+      (other) => canTalkTo(world, other, false) && leastCost(world.map, villager, other) <= maxCost,
+    )
+    .sort((a, b) => straightWay(villager, a) - straightWay(villager, b) || a.id - b.id);
   if (free.length === 0) {
     note({ kind: 'talk', utility: 0, searched: false, nowhere: true });
     return null;
@@ -2161,7 +2174,12 @@ function beauty(world: World, x: number, y: number): number {
       if (!inside(map, tx, ty)) continue;
       if (isWater(map, tx, ty)) points += 1;
       const object = objectAt(map, objects, tx, ty);
-      if (object && (object.def === 'flowers' || object.def === 'tall_grass')) points += 2;
+      if (
+        object &&
+        (object.def === 'flowers' || object.def === 'tall_grass') &&
+        object.state !== TRODDEN
+      )
+        points += 2;
     }
   }
   return points;
@@ -2189,7 +2207,7 @@ export function roamGoal(world: World, villager: Villager, maxCost: number): Fou
     if (!inside(map, x, y) || (x === world.camp.x && y === world.camp.y)) continue;
     if (tileSpeed(map, objects, x, y) <= 0 || objectAt(map, objects, x, y) !== undefined) continue;
     if (isTaken(world, x, y, villager) || isGoalOfAnother(world, { x, y }, villager)) continue;
-    if (leastCost(villager, { x, y }) > maxCost) continue;
+    if (leastCost(world.map, villager, { x, y }) > maxCost) continue;
     places.push({ tile: { x, y }, beauty: beauty(world, x, y) });
   }
   places.sort((a, b) => b.beauty - a.beauty);
@@ -2272,7 +2290,7 @@ function scout(
 function warmEnough(world: World, villager: Villager, goal: Tile, cost: number): boolean {
   const loss = -warmthPerTick(airTemperature(world));
   if (loss <= 0) return true;
-  const walk = (cost + leastCost(goal, world.camp)) * paceOf(villager);
+  const walk = (cost + straightWay(goal, world.camp)) * paceOf(villager);
   return villager.needs.warmth - walk * loss >= DATA.balance.ai.reservePoints;
 }
 
@@ -2282,7 +2300,7 @@ function warmEnough(world: World, villager: Villager, goal: Tile, cost: number):
  * and the way back is to the camp — the longer of the leg and the way from its end to the camp.
  */
 function scoutReach(world: World, goal: Tile, cost: number): number {
-  return Math.max(cost, leastCost(goal, world.camp));
+  return Math.max(cost, straightWay(goal, world.camp));
 }
 
 /**
@@ -2443,7 +2461,7 @@ export function coldReach(world: World, villager: Villager): number {
   const spare = villager.needs.warmth - DATA.balance.ai.reservePoints;
   if (spare <= 0) return 0;
   const budget = spare / (loss * paceOf(villager));
-  return Math.max(0, (budget - leastCost(villager, world.camp)) / 2);
+  return Math.max(0, (budget - straightWay(villager, world.camp)) / 2);
 }
 
 /** The day a tick falls on, from 0. */
@@ -2522,7 +2540,7 @@ function warmFirst(
   considered?: Considered[],
 ): Choice | null {
   const loss = -warmthPerTick(airTemperature(world));
-  const back = Math.max(cost, leastCost(goal, world.camp));
+  const back = Math.max(cost, straightWay(goal, world.camp));
   const walk = (cost + back) * paceOf(villager);
   if (loss <= 0 || villager.needs.warmth - walk * loss >= DATA.balance.ai.reservePoints) {
     return null;

@@ -69,12 +69,13 @@ describe('критерий: на зёрнах 1…20 двое живут 7 су�
         }
       }
       // The first pair lives (step 2.3: children may be born by now; a mother may die in childbirth —
-      // no need's death).
+      // no need's death — nor is an infant's: step 2.8 «childhood», by chance).
       const pair = world.villagers.list.filter((v) => v.id <= 2);
       const inChildbirth = events(world, 'villager_died').filter((e) => e.reason === 'childbirth');
       expect(pair.length + inChildbirth.length, `зерно ${seed}: живы оба`).toBe(2);
+      const byChance = events(world, 'villager_died').filter((e) => e.reason === 'childhood');
       expect(events(world, 'villager_died').length, `зерно ${seed}: смерти`).toBe(
-        inChildbirth.length,
+        inChildbirth.length + byChance.length,
       );
       // Hunger and thirst (company and leisure — step 2.2 — are needs of their own).
       const meals = events(world, 'need_ran_out').filter(

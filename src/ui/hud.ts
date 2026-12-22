@@ -43,6 +43,7 @@ import type { World } from '../sim/world.ts';
 import { dateOf, shortDateOf } from './dates.ts';
 import { createFeed, type FeedEntry } from './feed.ts';
 import { createHistory, type HistorySource, personById } from './history.ts';
+import type { MapLayer } from './mapLayers.ts';
 import {
   CARD,
   capitalize,
@@ -50,6 +51,7 @@ import {
   GENE_NAME,
   HISTORY,
   HUD,
+  LAYERS,
   memoryText,
   SCALE_NAME,
   speedName,
@@ -195,6 +197,12 @@ export interface HudSource {
   menuOpen: boolean;
   /** The CSS colour of a palette ramp (hair chips of the family tree, step 2.10). */
   rampColor(ramp: string): string | null;
+  /** The layer of the map shown (step 3.6), hiding it, the CSS colours of its steps. */
+  layer: {
+    shown(): MapLayer | null;
+    hide(): void;
+    colors(layer: MapLayer): readonly string[];
+  };
   /** The window of history at the start (step 2.10): tab, the chronicle's filter, the tree's lens. */
   history: Pick<HistorySource, 'tab' | 'level' | 'lens'>;
 }
@@ -463,7 +471,32 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   history.element.querySelector('.history-close')?.addEventListener('click', syncHistory);
   syncHistory();
 
-  const root = h('div', 'observer', bar, menu, feedBox, card, history.element, debug);
+  // The legend of the layer of the map (step 3.6): its name, its steps, «×».
+  const legend = h('div', 'hud-layer world-panel');
+  legend.hidden = true;
+  let shownLayer: MapLayer | null = null;
+  const updateLayer = () => {
+    const layer = source.layer.shown();
+    if (layer === shownLayer) return;
+    shownLayer = layer;
+    legend.hidden = layer === null;
+    if (layer === null) return;
+    const words = LAYERS[layer];
+    const close = button('hud-layer-close', HUD.close, '×');
+    close.addEventListener('click', () => source.layer.hide());
+    const steps = source.layer.colors(layer).map((color, step) => {
+      const chip = h('i', 'hud-layer-chip');
+      chip.style.background = color;
+      return h('li', '', chip, words.steps[step]!);
+    });
+    legend.replaceChildren(
+      h('div', 'hud-layer-head', h('b', '', capitalize(words.name)), close),
+      h('div', 'hud-layer-note', words.note),
+      h('ul', 'hud-layer-steps', ...steps),
+    );
+  };
+
+  const root = h('div', 'observer', bar, menu, feedBox, card, history.element, legend, debug);
   // A button clicked with the mouse or a finger does not keep the focus: Space must stay the
   // pause key (src/app/controls.ts), not «press the last button again».
   root.addEventListener('click', (event) => {
@@ -899,6 +932,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       }
       lagging.hidden = !(loop.lagging && loop.speed !== 0);
       updateCard();
+      updateLayer();
       history.update();
     },
   };

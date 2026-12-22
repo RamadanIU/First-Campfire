@@ -1027,6 +1027,67 @@ button.menu-card:focus-visible {
   padding: 4px 10px;
 }
 
+/* The layer of the map (step 3.6): a switch in the menu «Мир» and the legend at the bottom. */
+.world-panel-layer {
+  display: block;
+  margin-top: 6px;
+  padding: 4px 10px;
+}
+
+.hud-layer {
+  top: auto;
+  right: auto;
+  bottom: 8px;
+  left: 50%;
+  width: auto;
+  max-width: calc(100% - 16px);
+  padding: 6px 8px;
+  box-sizing: border-box;
+  transform: translateX(-50%);
+}
+
+.hud-layer[hidden] {
+  display: none;
+}
+
+.hud-layer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-layer-note {
+  color: #cdbfa6;
+}
+
+.hud-layer-close {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+}
+
+.hud-layer-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-layer-steps li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-layer-chip {
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgba(21, 19, 27, 0.9);
+}
+
 /* The event feed: under the bar on the left. */
 .hud-feed {
   position: absolute;

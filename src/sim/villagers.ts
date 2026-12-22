@@ -129,8 +129,8 @@ import {
   canStep,
   DIAGONAL,
   findPath,
-  leastCost,
   type PathResult,
+  straightWay,
   type Tile,
   tileSpeed,
 } from './path.ts';
@@ -139,6 +139,7 @@ import { chance, intRange } from './rng.ts';
 import { firstSkills, gatherReach, noSkills, type Skills, skillSpeed } from './skills.ts';
 import { changeRelation, meet, quarrelChance, talkDelta } from './social.ts';
 import { type Character, firstCharacter } from './traits.ts';
+import { mudFactor, tread } from './wear.ts';
 import { isFreezing } from './weather.ts';
 import type { System, World } from './world.ts';
 
@@ -799,7 +800,7 @@ function restPlan(world: World): Plan {
  */
 function isDetour(cost: number, from: Tile, goal: Tile): boolean {
   const { detourFactor, detourSlack } = DATA.balance.movement;
-  return cost > leastCost(from, goal) * detourFactor + detourSlack;
+  return cost > straightWay(from, goal) * detourFactor + detourSlack;
 }
 
 /**
@@ -999,7 +1000,10 @@ export function paceOf(villager: Villager): number {
 function stepTicks(world: World, villager: Villager): number {
   const { walkTicksPerTile, hungrySpeed } = DATA.balance.movement;
   const diagonal = villager.toX !== villager.x && villager.toY !== villager.y;
-  const ground = tileSpeed(world.map, world.objects, villager.toX, villager.toY) || 1;
+  // Step 3.6: a trail is faster than grass, a road in the rain is mud.
+  const ground =
+    (tileSpeed(world.map, world.objects, villager.toX, villager.toY) || 1) *
+    mudFactor(world, villager.toX, villager.toY);
   // Step 2.8: an elder slows down year by year (./aging.ts).
   const elderMul = elderPace(villager, world.tick);
   const working = villager.action.kind === 'walk' && WORK_WALKS.has(villager.action.purpose);
@@ -1025,6 +1029,8 @@ function advance(world: World, villager: Villager, time: number): number {
   villager.x = villager.toX;
   villager.y = villager.toY;
   villager.progress = 0;
+  // Step 3.6: every step wears the ground down a little.
+  tread(world, villager.x, villager.y);
   return Math.max(0, time - left);
 }
 

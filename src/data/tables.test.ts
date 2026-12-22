@@ -41,6 +41,7 @@ describe('таблицы игры', () => {
       'balance',
       'resources',
       'terrain',
+      'covers',
       'objects',
       'names',
       'looks',

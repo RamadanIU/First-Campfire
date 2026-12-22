@@ -9,6 +9,7 @@
 import animals from '../../data/animals.json' with { type: 'json' };
 import balance from '../../data/balance.json' with { type: 'json' };
 import chronicle from '../../data/chronicle.json' with { type: 'json' };
+import covers from '../../data/covers.json' with { type: 'json' };
 import heredity from '../../data/heredity.json' with { type: 'json' };
 import looks from '../../data/looks.json' with { type: 'json' };
 import names from '../../data/names.json' with { type: 'json' };
@@ -24,6 +25,7 @@ export const RAW_TABLES: RawTables = {
   balance,
   resources,
   terrain,
+  covers,
   objects,
   names,
   looks,

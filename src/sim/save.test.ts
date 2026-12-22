@@ -399,7 +399,9 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].cause.event: number',
   'events.list[].cause.kind = "decision"',
   'events.list[].cause.kind = "event"',
+  'events.list[].cause.kind = "need"',
   'events.list[].cause.kind = "rule"',
+  'events.list[].cause.need: string',
   'events.list[].cause.rule: string',
   'events.list[].cause.villager: number',
   'events.list[].cause: object',
@@ -421,6 +423,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].name: string',
   'events.list[].names: array',
   'events.list[].names[]: string',
+  'events.list[].need: string',
   'events.list[].object: number',
   'events.list[].other: number',
   'events.list[].phase: string',
@@ -441,6 +444,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].type = "fireflies_gone"',
   'events.list[].type = "fireflies_rose"',
   'events.list[].type = "food_found"',
+  'events.list[].type = "need_ran_out"',
   'events.list[].type = "phase_started"',
   'events.list[].type = "season_started"',
   'events.list[].type = "villager_arrived"',
@@ -497,6 +501,10 @@ const CURRENT_SHAPE: string[] = [
   'items.spoiled: number',
   'items: object',
   'map.chunkSize: number',
+  'map.cover: Uint8Array',
+  'map.coverTypes: array',
+  'map.coverTypes[]: string',
+  'map.fields.wear: Uint16Array',
   'map.fields: object',
   'map.ground: Uint8Array',
   'map.groundTypes: array',
@@ -945,6 +953,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   20: 'cdd87d6bb92c6428', // step 2.9: wanderers (state, event, the wanderers stream), generation and coming of villagers, kinship in unions and births; the kinship stream
   21: '5f1ead2f30b37e6f', // step 2.10: the journal's digest of routine events folded by year
   22: 'ae550df7b778d634', // step 3.7: wild animals — herds, hares, fish, their groups and tally; the stream `animals`
+  23: '0cae18c44fcd8db0', // step 3.6: the cover of the ground and its wear
 };
 
 describe('форма мира и версия формата сохранения', () => {
