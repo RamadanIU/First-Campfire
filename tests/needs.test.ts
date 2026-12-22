@@ -216,7 +216,9 @@ describe('критерий: житель не умирает при доступ
       }
       for (const death of events(world, 'villager_died')) {
         // Step 2.3: death in childbirth is no need's — and an infant left alone reaches nothing.
-        if (death.reason === 'childbirth' || death.villager > 2) continue;
+        // Step 3.9: nor is death of a beast (the starving go far into the dark for food).
+        if (death.reason === 'childbirth' || death.reason === 'wolf') continue;
+        if (death.villager > 2) continue;
         deaths.push(`${seed}: ${death.reason}`);
         expect(
           death.foodReachable && death.waterReachable,
