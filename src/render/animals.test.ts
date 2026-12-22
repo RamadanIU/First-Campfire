@@ -7,11 +7,13 @@ import type { Animal, AnimalAction } from '../sim/animals.ts';
 import { TICKS_PER_YEAR } from '../sim/calendar.ts';
 import { createMap, setGround } from '../sim/map.ts';
 import { animalPoses, animalSprite } from './animals.ts';
+import { eyesOf, remainsPose } from './beasts.ts';
 import { FEET } from './villagers.ts';
 
 const byName = new Map(SPRITES.map((sprite) => [sprite.name, sprite]));
 const VIEW = { x: 0, y: 0, width: 1024, height: 1024 };
 const LAND: AnimalAction[] = ['stand', 'alert', 'graze', 'drink', 'lie', 'walk', 'run'];
+const HUNTING: AnimalAction[] = ['stalk', 'attack', 'howl', 'eat'];
 const NIGHT = 300;
 const NOON = 140;
 
@@ -44,11 +46,11 @@ const figure = (one: Animal, time: number, season: 'summer' | 'winter' = 'summer
 
 describe('животные на карте (шаг 3.7)', () => {
   it('у каждого вида есть спрайт и анимация на каждое действие, кадр не выходит за её пределы', () => {
-    for (const { id, habitat } of DATA.animals.records) {
+    for (const { id, habitat, predator } of DATA.animals.records) {
       if (habitat !== 'land') continue;
       for (const sex of ['male', 'female'] as const) {
         for (const born of [0, -5 * TICKS_PER_YEAR]) {
-          for (const action of LAND) {
+          for (const action of predator ? [...LAND, ...HUNTING] : LAND) {
             for (const facing of ['e', 'w'] as const) {
               for (const time of [NOON, NOON + 3.5, NOON + 9.9, NIGHT]) {
                 const toX = action === 'walk' || action === 'run' ? 11 : 10;
@@ -98,6 +100,49 @@ describe('животные на карте (шаг 3.7)', () => {
     const lying = animal('deer', { action: 'lie' });
     expect(figure(lying, NOON).animation).toBe('lie_e');
     expect(figure(lying, NIGHT).animation).toBe('sleep_e');
+  });
+
+  it('у зверя в каждом кадре видны глаза, если голова не отвёрнута; у добычи глаза не горят', () => {
+    for (const { id, predator, habitat } of DATA.animals.records) {
+      if (habitat !== 'land') continue;
+      for (const action of ['stand', 'alert', 'stalk'] as const) {
+        for (const facing of ['e', 'w'] as const) {
+          const pose = figure(animal(id, { action, facing }), NIGHT);
+          const eyes = eyesOf(pose, 0);
+          if (!predator) {
+            expect(eyes, id).toEqual([]);
+            continue;
+          }
+          expect(eyes.length, `${id} ${pose.animation}`).toBeGreaterThan(0);
+          // On the side the beast looks to, above its feet.
+          for (const eye of eyes) {
+            expect(Math.sign(eye.x - pose.x)).toBe(facing === 'e' ? 1 : -1);
+            expect(eye.y).toBeLessThan(pose.y);
+          }
+        }
+      }
+    }
+  });
+
+  it('медведь идёт шагом, а не прыжками зайца', () => {
+    const walker = animal('bear', { action: 'walk', toX: 11 });
+    expect(figure(walker, 105).lift).toBe(0);
+    const hare = animal('hare', { action: 'walk', toX: 11 });
+    expect(figure(hare, 105).lift).toBeGreaterThan(0);
+  });
+
+  it('то, что осталось от добычи, лежит на боку — своим спрайтом, зимой в зимней шубе', () => {
+    const rest = { species: 'deer', sex: 'male', young: false, facing: 'w', x: 3, y: 4, tick: 0 };
+    const stag = remainsPose(rest as Parameters<typeof remainsPose>[0], 'winter');
+    expect(stag.sprite).toBe('deer_stag');
+    expect(stag.swap).toBeDefined();
+    for (const id of ['deer', 'hare']) {
+      for (const young of [true, false]) {
+        const one = { ...rest, species: id, young } as Parameters<typeof remainsPose>[0];
+        const pose = remainsPose(one, 'summer');
+        expect(byName.get(pose.sprite)!.animations[pose.animation], pose.sprite).toBeDefined();
+      }
+    }
   });
 
   it('рыба: тень под водой — на мелком чёткая, в глубине едва видна; всплеск — по кадру на такт', () => {

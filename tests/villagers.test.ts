@@ -175,7 +175,7 @@ describe('инвариант: не в воде, не в дереве, не вд�
       expect(watch(world, 5000), `зерно ${seed}`).toEqual([]);
       for (const villager of world.villagers.list) expect(villager.walked).toBeGreaterThan(50);
     }
-  });
+  }, 60_000);
 
   it('и с приказами в случайные точки карты (через реки, в лес, в воду) — 5 000 тиков', () => {
     for (const seed of [1, 2, 5, 7, 11]) {

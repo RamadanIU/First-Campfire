@@ -32,6 +32,8 @@ export interface Mood {
   parts: MoodPart[];
   /** The factor of its traits (1 — none weighs it). */
   traits: number;
+  /** Points fear takes off it (step 3.9): it feels less safe than `danger.safety.scared`. */
+  fear: number;
 }
 
 /** What a memory of the villager is for the mood; null — nothing. */
@@ -58,6 +60,10 @@ function moodKind(villager: Villager, memory: Memory): MoodMemory | null {
       return 'fainted';
     case 'first_fire':
       return 'firstFire';
+    case 'mauled':
+      return 'mauled';
+    case 'slayer':
+      return 'slayer';
     default:
       return null;
   }
@@ -73,6 +79,12 @@ export function needsMood(villager: Pick<Villager, 'needs'>): number {
     total += weights[need];
   }
   return total > 0 ? sum / total : DATA.balance.mood.neutral;
+}
+
+/** Points fear takes off the mood: for each point of safety below `danger.safety.scared`. */
+function fearOf(villager: Pick<Villager, 'safety'>): number {
+  const { scared, mood } = DATA.balance.danger.safety;
+  return Math.max(0, scared - villager.safety) * mood;
 }
 
 /** The villager's mood at `tick` and what it is made of. */
@@ -91,9 +103,12 @@ export function moodOf(villager: Villager, tick: number): Mood {
     parts.push({ kind, points: effect.points, memory });
     points += effect.points;
   }
+  // Step 3.9: fear (GDD §4.2 «безопасность»).
+  const fear = fearOf(villager);
+  points -= fear;
   const traits = traitFactor(villager, 'mood');
   const value = Math.max(0, Math.min(100, (needs + points) * traits));
-  return { value, needs, parts, traits };
+  return { value, needs, parts, traits, fear };
 }
 
 /**

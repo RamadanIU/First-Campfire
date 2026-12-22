@@ -46,6 +46,7 @@ import { createHistory, type HistorySource, personById } from './history.ts';
 import type { MapLayer } from './mapLayers.ts';
 import { createNeeds } from './needs.ts';
 import {
+  BEAST_TEXT,
   CARD,
   capitalize,
   doingOf,
@@ -123,6 +124,18 @@ const RAN_OUT_ICON = {
 } as const;
 
 /** The bubble of a need that nearly killed (step 2.1). */
+/** The scales of the card: the needs, safety (step 3.9), health. */
+const SCALES = [
+  'food',
+  'water',
+  'sleep',
+  'warmth',
+  'social',
+  'leisure',
+  'safety',
+  'health',
+] as const;
+
 const NEED_ICON = { food: 'bubble_food', water: 'bubble_water', warmth: 'bubble_cold' } as const;
 
 function feedIcon(entry: FeedEntry, world: World): string {
@@ -168,6 +181,12 @@ function feedIcon(entry: FeedEntry, world: World): string {
     case 'animals_came':
     case 'animals_gone':
       return 'hare';
+    // Step 3.9: beasts — burning eyes; a wound; a beast struck.
+    case 'beasts_came':
+    case 'villager_mauled':
+      return 'bubble_fear';
+    case 'beast_struck':
+      return 'stake_spear';
     // Step 2.8: a burial — the grave.
     case 'villager_buried':
       return 'grave';
@@ -364,23 +383,23 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   const close = button('hud-card-close', HUD.close, '×');
   close.addEventListener('click', () => source.select(null));
   const cardDoing = h('div', 'hud-card-doing');
+  // Step 3.9: a wound from a beast, while it heals.
+  const cardWound = h('div', 'hud-card-wound');
   const cardWhy = h('div', 'hud-card-why');
   // Step 3.2: the need of the settlement it works for.
   const cardTask = h('div', 'hud-card-why hud-card-task');
-  const scales = (['food', 'water', 'sleep', 'warmth', 'social', 'leisure', 'health'] as const).map(
-    (key) => {
-      const fill = h('i', 'hud-scale-fill');
-      const value = h('span', 'hud-scale-value');
-      const row = h(
-        'div',
-        `hud-scale hud-scale-${key}`,
-        h('span', 'hud-scale-name', SCALE_NAME[key]),
-        h('span', 'hud-scale-bar', fill),
-        value,
-      );
-      return { key, row, fill, value };
-    },
-  );
+  const scales = SCALES.map((key) => {
+    const fill = h('i', 'hud-scale-fill');
+    const value = h('span', 'hud-scale-value');
+    const row = h(
+      'div',
+      `hud-scale hud-scale-${key}`,
+      h('span', 'hud-scale-name', SCALE_NAME[key]),
+      h('span', 'hud-scale-bar', fill),
+      value,
+    );
+    return { key, row, fill, value };
+  });
   // Step 2.7: the mood — a scale like the needs', and what colours it.
   const moodFill = h('i', 'hud-scale-fill');
   const moodValue = h('span', 'hud-scale-value');
@@ -452,6 +471,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     'div',
     'hud-card-living',
     cardDoing,
+    cardWound,
     cardWhy,
     cardTask,
     cardScales,
@@ -811,6 +831,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       .map((record) => record.noun);
     const key = JSON.stringify([
       CARD.moodWord(mood.value),
+      Math.round(mood.fear),
       mood.parts.map((part) => part.memory.event),
       nouns,
     ]);
@@ -818,6 +839,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     shownMood = key;
     const parts = [
       CARD.moodWord(mood.value),
+      ...(mood.fear < 0 ? [CARD.moodPart(CARD.fear(villager.sex), mood.fear)] : []),
       ...mood.parts.map((part) =>
         CARD.moodPart(memoryText(part.memory, villager.sex, villager), part.points),
       ),
@@ -922,6 +944,12 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     const decision: Decision | undefined = villager.log.at(-1);
     const night = calendarAt(world.tick).phase === 'night';
     setText(cardWhy, `${CARD.why}: ${whyOf(villager, decision, night)}`);
+    const { wound } = villager;
+    cardWound.hidden = wound === null;
+    if (wound) {
+      const days = (wound.points / 10) * DATA.balance.danger.woundDays;
+      setText(cardWound, BEAST_TEXT.wound(wound.species, days));
+    }
     const { task } = villager;
     cardTask.hidden = task === null;
     if (task) {
@@ -930,7 +958,9 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     }
     for (const scale of scales) {
       const value = Math.round(
-        scale.key === 'health' ? villager.health : villager.needs[scale.key],
+        scale.key === 'health' || scale.key === 'safety'
+          ? villager[scale.key]
+          : villager.needs[scale.key],
       );
       const width = `${Math.max(0, Math.min(100, value))}%`;
       if (scale.fill.style.width !== width) scale.fill.style.width = width;
@@ -950,6 +980,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   /** Rows of the card that only the living have: doing, why, the scales, relations. */
   const showLiving = (living: boolean) => {
     for (const part of [cardWhy, cardScales, cardRelations]) part.hidden = !living;
+    if (!living) cardWound.hidden = true;
     if (!living) cardTask.hidden = true;
   };
 

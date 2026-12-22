@@ -8,6 +8,7 @@
  * every system in the fixed order of SYSTEMS; systems see the new tick.
  */
 import { agingSystem } from './aging.ts';
+import { alarmSystem } from './alarm.ts';
 import { type Animals, animalsSystem, createAnimals, settleAnimals } from './animals.ts';
 import { type Board, boardSystem, createBoard } from './board.ts';
 import { burialSystem, createDead, type Dead } from './burial.ts';
@@ -29,6 +30,7 @@ import { lifeSystem } from './life.ts';
 import type { WorldMap } from './map.ts';
 import { type GeneratedMap, generateMap } from './mapgen.ts';
 import type { MapObjects } from './objects.ts';
+import { createPredators, type Predators, predatorsSystem, settlePacks } from './predators.ts';
 import { memoriesSystem, recallTick } from './profile.ts';
 import { createRng, type Rng } from './rng.ts';
 import { skillsSystem } from './skills.ts';
@@ -63,6 +65,7 @@ export const RNG_STREAMS = [
   'kinship',
   'wanderers',
   'animals',
+  'predators',
 ] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
@@ -101,6 +104,8 @@ export interface World {
   wanderers: Wanderers;
   /** Wild animals: herds, hares, shoals of fish (./animals.ts, step 3.7). */
   animals: Animals;
+  /** Packs of predators and what is left of their prey (./predators.ts, step 3.9). */
+  predators: Predators;
 }
 
 /** A system updates one aspect of the world once per tick. */
@@ -123,7 +128,8 @@ export interface System {
  * ./items.ts — step 1.7) comes after them; social life (./social.ts — step 2.2: company and leisure come
  * back by what each one did, acquaintances, time together) follows; the wanderers (./wanderers.ts — step 2.9:
  * the newcomers are taken in at the camp, new ones come out at the edge at the start of a day) after it; the wild
- * animals (./animals.ts — step 3.7) look at where people are now and go about their own; the family (./family.ts — step 2.3:
+ * animals (./animals.ts — step 3.7) look at where people are now and go about their own, the predators (./predators.ts — step 3.9) after their
+ * prey, and the people threatened by them take alarm (./alarm.ts) — they act on it next tick; the family (./family.ts — step 2.3:
  * conceptions at the start of a season, births, infants kept with their carriers) after it; memories (./profile.ts — step 2.1) are last: villagers remember the
  * events of the tick once every system has had its say; then the journal folds the routine events of
  * old years (./events.ts — step 2.10) at the start of a year.
@@ -145,6 +151,8 @@ export const SYSTEMS: readonly System[] = [
   socialSystem,
   wanderersSystem,
   animalsSystem,
+  predatorsSystem,
+  alarmSystem,
   familySystem,
   traitsSystem,
   skillsSystem,
@@ -187,12 +195,14 @@ export function createWorld(seed: number, options: WorldOptions = {}): World {
     dead: createDead(),
     wanderers: createWanderers(),
     animals: createAnimals(),
+    predators: createPredators(),
   };
   setCrops(world);
   const created = emit(world, { type: 'world_created', seed }, { kind: 'rule', rule: 'genesis' });
   settleFirstPair(world, { kind: 'event', event: created.id });
   scatterLitter(world);
   settleAnimals(world);
+  settlePacks(world);
   // The events of the creation are the first memories (no system runs on tick 0).
   recallTick(world);
   return world;

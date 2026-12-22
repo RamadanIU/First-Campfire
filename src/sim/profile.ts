@@ -53,6 +53,10 @@ export type Memory = {
   | { kind: 'child'; villager: number; name: string; sex: Sex }
   /** It was born (step 2.3) — the first memory of one born in the world. */
   | { kind: 'born' }
+  /** A beast wounded it (step 3.9). */
+  | { kind: 'mauled'; species: string }
+  /** It killed a beast or drove it off (step 3.9). */
+  | { kind: 'slayer'; species: string; killed: boolean }
 );
 
 export type MemoryKind = Memory['kind'];
@@ -175,6 +179,13 @@ export function memorable(event: WorldEvent, world: World): Remembered[] {
         { who: event.mother, memory: { ...at, kind: 'child', ...child } },
         { who: event.father, memory: { ...at, kind: 'child', ...child } },
       ];
+    }
+    case 'villager_mauled':
+      if (event.again) return [];
+      return [{ who: event.villager, memory: { ...at, kind: 'mauled', species: event.species } }];
+    case 'beast_struck': {
+      const { species, killed } = event;
+      return [{ who: event.villager, memory: { ...at, kind: 'slayer', species, killed } }];
     }
     case 'villager_died':
       return [

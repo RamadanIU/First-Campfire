@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { DATA } from '../data/index.ts';
 import { loadErrorText } from '../ui/texts.ts';
+import { hurt } from './alarm.ts';
 import { TICKS_PER_YEAR } from './calendar.ts';
 import { hashState } from './hash.ts';
+import { layRemains } from './predators.ts';
 import {
   dataFingerprint,
   type LoadResult,
@@ -317,6 +320,10 @@ function sampleShape(): string[] {
     shapeOf(world, '', out);
     runTicks(world, 10);
   }
+  // Step 3.9: a wound from a beast and what is left of its prey — rare in three years.
+  hurt(world, world.villagers.list[0]!, 5, DATA.animals.get('wolf'), 0);
+  layRemains(world, world.animals.list[0]!);
+  shapeOf(world, '', out);
   return [...out].sort();
 }
 
@@ -359,21 +366,36 @@ const CURRENT_SHAPE: string[] = [
   'animals.list[]: object',
   'animals.nextGroup: number',
   'animals.nextId: number',
+  'animals.tally.bear.born: number',
+  'animals.tally.bear.came: number',
+  'animals.tally.bear.died: number',
+  'animals.tally.bear.eaten: number',
+  'animals.tally.bear.taken: number',
+  'animals.tally.bear: object',
   'animals.tally.deer.born: number',
   'animals.tally.deer.came: number',
   'animals.tally.deer.died: number',
+  'animals.tally.deer.eaten: number',
   'animals.tally.deer.taken: number',
   'animals.tally.deer: object',
   'animals.tally.fish.born: number',
   'animals.tally.fish.came: number',
   'animals.tally.fish.died: number',
+  'animals.tally.fish.eaten: number',
   'animals.tally.fish.taken: number',
   'animals.tally.fish: object',
   'animals.tally.hare.born: number',
   'animals.tally.hare.came: number',
   'animals.tally.hare.died: number',
+  'animals.tally.hare.eaten: number',
   'animals.tally.hare.taken: number',
   'animals.tally.hare: object',
+  'animals.tally.wolf.born: number',
+  'animals.tally.wolf.came: number',
+  'animals.tally.wolf.died: number',
+  'animals.tally.wolf.eaten: number',
+  'animals.tally.wolf.taken: number',
+  'animals.tally.wolf: object',
   'animals.tally: object',
   'animals: object',
   'board.counted: number',
@@ -430,6 +452,7 @@ const CURRENT_SHAPE: string[] = [
   'events.digest[].year: number',
   'events.digest[]: object',
   'events.list: array',
+  'events.list[].again: boolean',
   'events.list[].burned: number',
   'events.list[].cause.activity: string',
   'events.list[].cause.event: number',
@@ -463,6 +486,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].other: number',
   'events.list[].own: boolean',
   'events.list[].phase: string',
+  'events.list[].points: number',
   'events.list[].quarrel: boolean',
   'events.list[].recipe: string',
   'events.list[].relation: number',
@@ -472,6 +496,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].sex: string',
   'events.list[].sexes: array',
   'events.list[].sexes[]: string',
+  'events.list[].species: string',
   'events.list[].stored: boolean',
   'events.list[].tick: number',
   'events.list[].to: string',
@@ -488,6 +513,7 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].type = "villager_arrived"',
   'events.list[].type = "villager_born"',
   'events.list[].type = "villager_conceived"',
+  'events.list[].type = "villager_mauled"',
   'events.list[].type = "villagers_talked"',
   'events.list[].type = "villagers_united"',
   'events.list[].type = "wanderers_seen"',
@@ -565,6 +591,34 @@ const CURRENT_SHAPE: string[] = [
   'objects.list[]: object',
   'objects.nextId: number',
   'objects: object',
+  'predators.packs: array',
+  'predators.packs[].bites: number',
+  'predators.packs[].calm: number',
+  'predators.packs[].dark: number',
+  'predators.packs[].den.x: number',
+  'predators.packs[].den.y: number',
+  'predators.packs[].den: object',
+  'predators.packs[].food: number',
+  'predators.packs[].group: number',
+  'predators.packs[].mode: string',
+  'predators.packs[].prey: number',
+  'predators.packs[].seen: number',
+  'predators.packs[].side: number',
+  'predators.packs[].since: number',
+  'predators.packs[].until: number',
+  'predators.packs[].x: number',
+  'predators.packs[].y: number',
+  'predators.packs[]: object',
+  'predators.remains: array',
+  'predators.remains[].facing: string',
+  'predators.remains[].sex: string',
+  'predators.remains[].species: string',
+  'predators.remains[].tick: number',
+  'predators.remains[].x: number',
+  'predators.remains[].y: number',
+  'predators.remains[].young: boolean',
+  'predators.remains[]: object',
+  'predators: object',
   'relations: array',
   'relations[].a: number',
   'relations[].b: number',
@@ -627,6 +681,11 @@ const CURRENT_SHAPE: string[] = [
   'rng.minds.c: number',
   'rng.minds.d: number',
   'rng.minds: object',
+  'rng.predators.a: number',
+  'rng.predators.b: number',
+  'rng.predators.c: number',
+  'rng.predators.d: number',
+  'rng.predators: object',
   'rng.profiles.a: number',
   'rng.profiles.b: number',
   'rng.profiles.c: number',
@@ -899,6 +958,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].ranOut.warmth: number',
   'villagers.list[].ranOut.water: number',
   'villagers.list[].ranOut: object',
+  'villagers.list[].safety: number',
   'villagers.list[].seen: array',
   'villagers.list[].seen[]: number',
   'villagers.list[].sex: string',
@@ -982,6 +1042,14 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].tooFar.water: number',
   'villagers.list[].tooFar: object',
   'villagers.list[].walked: number',
+  'villagers.list[].wary: number',
+  'villagers.list[].wound.event: number',
+  'villagers.list[].wound.points: number',
+  'villagers.list[].wound.seen: number',
+  'villagers.list[].wound.species: string',
+  'villagers.list[].wound.tick: number',
+  'villagers.list[].wound: null',
+  'villagers.list[].wound: object',
   'villagers.list[].x: number',
   'villagers.list[].y: number',
   'villagers.list[]: object',
@@ -1029,6 +1097,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   23: '6a3bf1d9091b30c5', // step 3.1: the workshop, crafts (abilities, things made), villagers' gear, new counters of items
   24: '3e94c30e56297e50', // step 3.6: the cover of the ground and its wear
   25: '7a050ea01bc42972', // step 3.2: the board of needs, tasks and refusals of villagers, needs in reasons
+  26: '3fba3a47f2b1e5e8', // step 3.9: predators — packs, remains; wounds, safety; the stream `predators`
 };
 
 describe('форма мира и версия формата сохранения', () => {

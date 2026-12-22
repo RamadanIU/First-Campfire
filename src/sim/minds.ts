@@ -814,7 +814,10 @@ export type Activity =
   | 'craft'
   | 'equip'
   | 'come'
-  | 'order';
+  | 'order'
+  | 'hide'
+  | 'defend'
+  | 'shield';
 
 /**
  * Activities at the fire (step 1.9; `warm` — step 1.10): they need no search of the map for a
@@ -830,9 +833,10 @@ export type Ahead = ActivityId | 'scout';
 
 /**
  * Activities the mind weighs (the observer's order is given, not chosen; so is a wanderer's way to
- * the camp — step 2.9, ./wanderers.ts).
+ * the camp — step 2.9, ./wanderers.ts — and what one does about a beast — step 3.9, ./alarm.ts).
  */
-export type Option = Exclude<Activity, 'order' | 'come'>;
+export type Option = Exclude<Activity, Given>;
+export type Given = 'order' | 'come' | 'hide' | 'defend' | 'shield';
 
 /**
  * A step of a plan (./villagers.ts carries them out): `stand` — rest standing a while; `stroll` —
@@ -850,7 +854,8 @@ export type Option = Exclude<Activity, 'order' | 'come'>;
  * up the body lying on the tile; `to_grave` — carry it beside a plot of the burial ground; `bury` —
  * lay it in the earth and raise the grave; `mourn` — stand at the grave (or the plot), head bowed.
  * Crafts (step 3.1, ./craft.ts): `collect` — take raw materials from the boulder or the tree beside;
- * `craft` — make a thing at the workshop; `equip` — take a ready one.
+ * `craft` — make a thing at the workshop; `equip` — take a ready one. A beast (step 3.9, ./alarm.ts):
+ * `cower` — huddle by the fire; `guard` — stand facing it, the spear levelled.
  */
 export type PlanStep =
   | 'stand'
@@ -884,7 +889,9 @@ export type PlanStep =
   | 'mourn'
   | 'collect'
   | 'craft'
-  | 'equip';
+  | 'equip'
+  | 'cower'
+  | 'guard';
 
 /**
  * How a begun plan holds on (hysteresis): `firm` — broken off only for an option better than its
@@ -1117,6 +1124,10 @@ export const ACTIVITY: Readonly<Record<Activity, ActivityDef>> = {
     hold: 'fixed',
     steps: ['go'],
   },
+  /** A beast is near (step 3.9, ./alarm.ts): run to the fire; face it; see to a child. Given too. */
+  hide: { id: 'hide', need: null, utility: null, hold: 'fixed', steps: ['go', 'cower'] },
+  defend: { id: 'defend', need: null, utility: null, hold: 'fixed', steps: ['go', 'guard'] },
+  shield: { id: 'shield', need: null, utility: null, hold: 'fixed', steps: ['go', 'cower'] },
 };
 
 /**
@@ -2537,9 +2548,9 @@ export function fillTicks(need: Meal, villager: Villager): number {
  * under way; `done` — the plan before was carried out (rest follows); `failed` — it could not go
  * on (the bush picked clean, the item gone, no way, no room in the pile; rest follows); `order` —
  * the observer sent the villager; `faint` — sleep ran out; `invited` — another one came to talk to
- * it (step 2.2).
+ * it (step 2.2); `alarm` — a beast is near (step 3.9).
  */
-export type Why = 'chose' | 'done' | 'failed' | 'order' | 'faint' | 'invited' | 'came';
+export type Why = 'chose' | 'done' | 'failed' | 'order' | 'faint' | 'invited' | 'came' | 'alarm';
 
 /** A decision of the villager's mind: what it set itself to do, when, why, and what else it weighed. */
 export interface Decision {

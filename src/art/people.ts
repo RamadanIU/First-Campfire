@@ -1199,6 +1199,69 @@ function actionAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string
   }));
   const mournN: ActionFront[] = [0, 0].map(() => ({ ...stand, nod: 1, arms: foldFront('under') }));
 
+  // Fear of a beast (step 3.9): squatting low by the fire, hugging the knees, trembling.
+  const cowerMs = [420, 110, 110, 110, 700, 160];
+  const huddle = (shift: number, blink = false) =>
+    actionSide(parts, geo, {
+      lower: sq,
+      lean: shift,
+      legs: 'squat',
+      nod: 1,
+      blink,
+      near: js([8 + shift, sqShY + 1], [11 + shift, clampY(sqShY + 3)], [12, clampY(sqShY + 5)]),
+      far: js([7 + shift, sqShY + 1], [10 + shift, clampY(sqShY + 3)], [12, clampY(sqShY + 4)]),
+    });
+  const cowerE = [huddle(1), huddle(0), huddle(1), huddle(0), huddle(1), huddle(1, true)];
+  const huddleArms = (on: Arm['on']): Arm[] => [
+    { joints: js([lx, sqShY + 1], [lx, clampY(sqShY + 4)], [9, clampY(sqShY + 4)]), side: -1, on },
+    { joints: js([rx, sqShY + 1], [rx, clampY(sqShY + 4)], [6, clampY(sqShY + 5)]), side: 1, on },
+  ];
+  const huddleFront = (back: boolean) =>
+    [0, 1, 0, 1, 0, 0].map(
+      (shift, i): ActionFront => ({
+        ...(back ? squatBack : squat),
+        nod: 1,
+        shift,
+        blink: i === 5,
+        arms: huddleArms(back ? 'under' : 'top'),
+      }),
+    );
+
+  // Facing a beast (step 3.9): braced, both hands on the spear held level (or out before one);
+  // the thrust — drawn back, driven forward. The spear itself — src/render/gear.ts.
+  const brace = (hand: number, lower: number, lean: number) =>
+    actionSide(parts, geo, {
+      lower,
+      lean,
+      legs: 'stand',
+      near: js([8 + lean, shY + lower], [9 + hand, clampY(shY + 4)], [11 + hand, clampY(shY + 3)]),
+      far: js([7 + lean, shY + lower], [7 + hand, clampY(shY + 4)], [8 + hand, clampY(shY + 4)]),
+    });
+  const guardMs = [900, 500];
+  const guardE = [brace(0, 1, 0), brace(0, 1, 1)];
+  const strikeE = [brace(-2, 1, 0), brace(-2, 1, 0), brace(2, 1, 1), brace(1, 1, 1)];
+  const braceFront = (on: Arm['on'], hand: number, shift = 0): ActionFront => ({
+    ...stand,
+    lower: 1,
+    shift,
+    arms: [
+      {
+        joints: js([lx, shY + 1], [lx, clampY(shY + 4)], [5, clampY(shY + 3 + hand)]),
+        side: -1,
+        on,
+      },
+      {
+        joints: js([rx, shY + 1], [rx, clampY(shY + 4)], [9, clampY(shY + 4 + hand)]),
+        side: 1,
+        on,
+      },
+    ],
+  });
+  const guardS = [braceFront('body', 0), braceFront('body', 0, 1)];
+  const guardN = [braceFront('under', 0), braceFront('under', 0, 1)];
+  const strikeS = [-1, -1, 2, 1].map((hand) => braceFront('body', hand));
+  const strikeN = [1, 1, -2, -1].map((hand) => braceFront('under', hand));
+
   // Yawning: stands, stretches both arms up, the mouth wide open, the eyes shut; then stands.
   const yawnMs = [1300, 300, 900, 300, 1200];
   const stretchHighY = geo.sideRaisedTopY;
@@ -1413,6 +1476,12 @@ function actionAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string
     ...fronts('shiver', shiverS, shiverN, shiverMs),
     ...sides('yawn', yawnE, yawnMs),
     ...fronts('yawn', yawnS, yawnN, yawnMs),
+    ...sides('cower', cowerE, cowerMs),
+    ...fronts('cower', huddleFront(false), huddleFront(true), cowerMs),
+    ...sides('guard', guardE, guardMs),
+    ...fronts('guard', guardS, guardN, guardMs),
+    ...sides('strike', strikeE, [...STRIKE_FRAME_MS]),
+    ...fronts('strike', strikeS, strikeN, [...STRIKE_FRAME_MS]),
     ...sides('mourn', mournE, mournMs),
     ...fronts('mourn', mournS, mournN, mournMs),
     ...fronts('sit', sitS, sitN, sitMs),
@@ -1422,6 +1491,9 @@ function actionAnimations(parts: PersonParts, geo: ScaleGeometry): Record<string
     ...fronts('sit_talk', sitTalkS, sitTalkN, talkMs),
   };
 }
+
+/** Frames of a thrust at a beast (step 3.9), ms: the spear is drawn in step with the arms. */
+export const STRIKE_FRAME_MS = [260, 240, 200, 500] as const;
 
 /** Frames of making things (step 3.1): how long each lasts, ms — props are drawn in step with them. */
 export const CRAFT_FRAME_MS = {

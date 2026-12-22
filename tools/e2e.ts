@@ -829,15 +829,16 @@ try {
       const panel = () => text(page, '.world-panel-needs');
       const first = await panel();
       check(
-        /мужчина \(житель 1\): .* · сытость \d+ · жажда \d+ · сон \d+ · тепло \d+ · общение \d+ · досуг \d+ · здоровье 100/.test(
+        /мужчина \(житель 1\): .* · сытость \d+ · жажда \d+ · сон \d+ · тепло \d+ · общение \d+ · досуг \d+ · безопасность \d+ · здоровье 100/.test(
           first,
         ) && first.includes('женщина (житель 2)'),
         `панель: ${first}`,
       );
       const seen = new Set<string>();
       let lowest = 100;
-      for (let i = 0; i < 80 && !(seen.has('eat') && seen.has('drink')); i++) {
-        await page.waitForTimeout(100);
+      // Often enough not to miss a drink: a few sips take a quarter of a second at ×20.
+      for (let i = 0; i < 200 && !(seen.has('eat') && seen.has('drink')); i++) {
+        await page.waitForTimeout(40);
         for (const v of await people()) {
           seen.add(v.action);
           lowest = Math.min(lowest, v.needs.food, v.needs.water);
@@ -981,8 +982,8 @@ try {
       (await page.isVisible('.hud-card')) &&
         (await text(page, '.hud-card-title')) === woman.name &&
         // Seven scales since step 2.2: satiety, thirst, sleep, warmth, company, leisure, health;
-        // since step 2.7 — and the mood.
-        (await page.evaluate<number>("document.querySelectorAll('.hud-scale').length")) === 8,
+        // since step 2.7 — and the mood; since step 3.9 — safety.
+        (await page.evaluate<number>("document.querySelectorAll('.hud-scale').length")) === 9,
       `щелчок по женщине — карточка: «${await text(page, '.hud-card-title')}», ${await text(page, '.hud-card-doing')}`,
     );
     // The full card (step 2.1): portrait, age, why, family, memory.

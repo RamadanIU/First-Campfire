@@ -174,6 +174,13 @@ function toEntry(event: WorldEvent, people: Map<number, FeedWho>): FeedEntry | n
       return placed(event, 0, DATA.animals.get(event.species).came);
     case 'animals_gone':
       return placed(event, 0, DATA.animals.get(event.species).gone);
+    // Step 3.9: beasts at the camp or met in the forest, a wound, a beast struck.
+    case 'villager_mauled':
+      return event.again
+        ? null
+        : placed(event, event.villager, feedText(event, people.get(event.villager)));
+    case 'beasts_came':
+    case 'beast_struck':
     case 'villager_fainted':
     case 'villager_nearly_died':
     case 'fire_lit':

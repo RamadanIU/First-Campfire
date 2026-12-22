@@ -169,6 +169,9 @@ const WALKS_TO = {
   quarry: 'идёт за сырьём',
   bench: 'идёт в мастерскую',
   ready: 'идёт в мастерскую за готовой вещью',
+  hide: 'бежит к огню',
+  defend: 'бежит навстречу зверю',
+  shield: 'спасает ребёнка',
 } as const;
 
 /**
@@ -316,9 +319,19 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       return `мастерит ${handled(action.recipe, name).what}`;
     case 'equip':
       return `берёт себе ${handled(action.resource, name).what}`;
+    case 'cower':
+      return villager.plan.activity === 'shield' ? 'прикрывает ребёнка' : 'жмётся к огню';
+    case 'guard':
+      return hasSpear(villager) ? 'стоит с копьём против зверя' : 'стоит против зверя';
+    case 'strike':
+      return hasSpear(villager) ? 'бьёт зверя копьём' : 'отбивается от зверя';
     case 'carried':
       return carriedText(villager);
   }
+}
+
+function hasSpear(villager: Villager): boolean {
+  return villager.gear.some((thing) => thing.resource === 'stake_spear');
 }
 
 /** Where an infant is (step 2.3): in whose arms — by kinship, no name (no cases to decline). */
@@ -375,12 +388,13 @@ export const SCALE_NAME = {
   leisure: 'Досуг',
   health: 'Здоровье',
   mood: 'Настроение',
+  safety: 'Безопасность',
 } as const;
 
 /** A line of the debug panel for a villager (`debug=needs`): doing what, its scales. */
 export function needsLine(villager: Villager, name: (resource: string) => string): string {
   const round = (value: number) => Math.round(value);
-  return `${villagerName(villager.sex, villager.id)}: ${doingOf(villager, name)} · сытость ${round(villager.needs.food)} · жажда ${round(villager.needs.water)} · сон ${round(villager.needs.sleep)} · тепло ${round(villager.needs.warmth)} · общение ${round(villager.needs.social)} · досуг ${round(villager.needs.leisure)} · здоровье ${round(villager.health)}`;
+  return `${villagerName(villager.sex, villager.id)}: ${doingOf(villager, name)} · сытость ${round(villager.needs.food)} · жажда ${round(villager.needs.water)} · сон ${round(villager.needs.sleep)} · тепло ${round(villager.needs.warmth)} · общение ${round(villager.needs.social)} · досуг ${round(villager.needs.leisure)} · безопасность ${round(villager.safety)} · здоровье ${round(villager.health)}`;
 }
 
 // ── The mind of a villager: plans and decisions (step 1.8, `debug=mind`) ────────────────────
@@ -411,6 +425,9 @@ export const ACTIVITY_NAME: Record<Activity, string> = {
   equip: 'взять вещь',
   come: 'к стоянке',
   order: 'приказ',
+  hide: 'спасаться у огня',
+  defend: 'встретить зверя',
+  shield: 'увести ребёнка',
 };
 
 /** Steps of plans, in the words of the journal. */
@@ -447,6 +464,8 @@ const STEP_NAME: Record<PlanStep, string> = {
   collect: 'добыть сырьё',
   craft: 'сделать вещь',
   equip: 'взять готовую вещь',
+  cower: 'переждать у огня',
+  guard: 'стоять против зверя',
 };
 
 /** A score of the mind: «0,52». */
@@ -483,6 +502,7 @@ const WHY_TEXT: Record<Exclude<Why, 'chose'>, (from: string, plan: string) => st
   faint: () => 'упал без сил → сон',
   invited: (_from, plan) => `позвали → ${plan}`,
   came: () => 'странник увидел стоянку → к стоянке',
+  alarm: (_from, plan) => `зверь рядом → ${plan}`,
 };
 
 export const MIND = {
@@ -526,7 +546,38 @@ export const DIED_OF: Record<DeathReason, string> = {
   cold: 'холод',
   childbirth: 'роды',
   childhood: 'детская хворь',
+  wolf: 'задрал волк',
+  bear: 'задрал медведь',
 };
+
+/** Beasts in the cases the lines need (step 3.9), by species of data/animals.json. */
+const BEAST: Readonly<Record<string, { nom: string; acc: string; many: string; gen: string }>> = {
+  wolf: { nom: 'волк', acc: 'волка', many: 'волков', gen: 'волка' },
+  bear: { nom: 'медведь', acc: 'медведя', many: 'медведя', gen: 'медведя' },
+};
+const beast = (species: string) =>
+  BEAST[species] ?? { nom: 'зверь', acc: 'зверя', many: 'зверя', gen: 'зверя' };
+
+/** Lines about beasts for the feed and the chronicle (step 3.9). */
+export const BEAST_TEXT = {
+  /** «К стоянке вышла голодная волчья стая — огонь её не пускает». */
+  came: (lit: boolean) =>
+    lit
+      ? 'К стоянке вышла голодная волчья стая — огонь её не пускает'
+      : 'К стоянке вышла голодная волчья стая, а костёр не горит',
+  /** «встретил в лесу медведя». */
+  met: (species: string) => beast(species).many,
+  /** «напал волк». */
+  attacked: (species: string) => `напал ${beast(species).nom}`,
+  /** «волка копьём», «волков». */
+  struck: (species: string, killed: boolean) =>
+    killed ? `${beast(species).acc} копьём` : beast(species).many,
+  /** The line of the card about a wound: «Рана от волка — затянется за 3 дня». */
+  wound: (species: string, days: number) => {
+    const left = Math.max(1, Math.round(days));
+    return `Рана от ${beast(species).gen} — затянется за ${left} ${plural(left, ['день', 'дня', 'дней'])}`;
+  },
+} as const;
 
 /** «от голода» — what a villager nearly died of (step 2.1). */
 export const NEAR_DEATH_OF: Record<Deadly, string> = {
@@ -588,6 +639,7 @@ const RULE_CAUSE: Record<Extract<Cause, { kind: 'rule' }>['rule'], string> = {
   age: 'старость',
   wanderers: 'стоянку увидели издалека',
   wilds: 'жизнь дикой природы',
+  hunger: 'голодная зима: добычи в лесу мало',
 };
 
 /** An event of the journal in words, as the debug journal shows it. */
@@ -623,6 +675,14 @@ export function describeEvent(event: WorldEvent): string {
       return `с края земли пришли животные: ${event.species}, ${event.count}`;
     case 'animals_gone':
       return `не осталось животных: ${event.species}`;
+    case 'beasts_came':
+      return event.villager === 0
+        ? `к стоянке вышли звери: ${beast(event.species).nom}, ${event.count} (${event.lit ? 'костёр горит' : 'костёр не горит'})`
+        : `житель ${event.villager} столкнулся со зверем: ${beast(event.species).nom}, ${event.count}`;
+    case 'villager_mauled':
+      return `${event.sex === 'male' ? 'ранен' : 'ранена'} житель ${event.villager}: ${beast(event.species).nom}, −${event.points} здоровья`;
+    case 'beast_struck':
+      return `житель ${event.villager} ${event.killed ? bySex(event.sex, 'убил', 'убила') : bySex(event.sex, 'отогнал', 'отогнала')}: ${beast(event.species).nom}`;
     case 'grave_visited':
       return `житель ${event.villager} пришёл к могиле жителя ${event.dead}`;
     case 'item_crafted':
@@ -727,6 +787,14 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
       return `${capitalize(name)} ${female ? 'упала' : 'упал'} без сил — не спал${female ? 'а' : ''}`;
     case 'villager_died':
       return `${female ? 'Умерла' : 'Умер'} ${name}, ${yearsText(event.age)} — ${DIED_OF[event.reason]}`;
+    case 'beasts_came':
+      return event.villager === 0
+        ? BEAST_TEXT.came(event.lit)
+        : `${capitalize(name)} ${female ? 'встретила' : 'встретил'} в лесу ${BEAST_TEXT.met(event.species)}`;
+    case 'villager_mauled':
+      return `${capitalize(name)} ${female ? 'ранена' : 'ранен'} — ${BEAST_TEXT.attacked(event.species)}`;
+    case 'beast_struck':
+      return `${capitalize(name)} ${event.killed ? bySex(event.sex, 'убил', 'убила') : bySex(event.sex, 'отогнал', 'отогнала')} ${BEAST_TEXT.struck(event.species, event.killed)}`;
     case 'fire_lit':
       return event.first
         ? `${capitalize(name)} ${female ? 'развела' : 'развёл'} первый костёр`
@@ -1152,6 +1220,10 @@ export function memoryText(memory: Memory, sex: Sex, kin?: KinIds): string {
       return `${bySex(memory.sex, 'Родился сын', 'Родилась дочь')} ${memory.name}`;
     case 'born':
       return `${bySex(sex, 'Родился', 'Родилась')} у стоянки`;
+    case 'mauled':
+      return `${bySex(sex, 'Ранен', 'Ранена')} — ${BEAST_TEXT.attacked(memory.species)}`;
+    case 'slayer':
+      return `${memory.killed ? bySex(sex, 'Убил', 'Убила') : bySex(sex, 'Отогнал', 'Отогнала')} ${BEAST_TEXT.struck(memory.species, memory.killed)}`;
   }
 }
 
@@ -1231,6 +1303,13 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
       return 'в мастерской лежит готовая вещь, а такой у себя нет';
     case 'come':
       return `${bySex(sex, 'странник', 'странница')} — ${bySex(sex, 'увидел', 'увидела')} дым стоянки и идёт к людям`;
+    // Step 3.9: a beast by the camp or in the forest — each by its courage.
+    case 'hide':
+      return 'рядом зверь — страшно, у огня спокойнее';
+    case 'defend':
+      return `рядом зверь — ${bySex(sex, 'решил', 'решила')} защищать своих`;
+    case 'shield':
+      return 'рядом зверь — надо увести ребёнка к огню';
     case 'order':
       return 'так велел наблюдатель';
   }
@@ -1404,6 +1483,7 @@ export const CARD = {
   moodPart: (memory: string, points: number) =>
     `${memory} ${points > 0 ? '+' : '−'}${Math.abs(points)}`,
   /** Its traits colour the mood: «весёлый нрав». */
+  fear: (sex: Sex) => bySex(sex, 'напуган', 'напугана'),
   moodTraits: (nouns: readonly string[]) => nouns.join(', '),
   /** Things of its own (step 3.1): «Рубило — прослужит долго». */
   things: 'Вещи',
@@ -1735,6 +1815,8 @@ export const DATA_SCENE = {
   habitats: { land: 'суша', water: 'вода' },
   animalLimit: (tiles: string) => `одно на ${tiles} тайлов`,
   animalYears: (adult: string, life: string) => `взрослый с ${adult} · живёт ${life}`,
+  predator: (hunts: readonly string[], avoids: string) =>
+    `${hunts.length > 0 ? `хищник, добыча: ${hunts.join(', ').toLowerCase()}` : 'хищник-одиночка, зимой спит'} · от людей ближе ${avoids} уходит`,
   animalShy: (person: string, camp: string) => `человек ближе ${person} · стоянка ближе ${camp}`,
   animalHeads: [
     '',
@@ -1832,6 +1914,7 @@ export const DATA_SCENE = {
     roam_reach: 'даль прогулок',
     mood: 'настроение',
     learning: 'учёба',
+    courage: 'смелость',
   },
   traitHarmony: (value: string) => `лад в разговоре ${value}`,
   traitHeads: ['Черта · id', 'Группа', 'Пара', 'Вес', 'Складывается', 'Влияет', 'Ждёт'],

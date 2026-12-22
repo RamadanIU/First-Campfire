@@ -101,6 +101,20 @@ const LIE_EAR = `
   PPabbbaaabbboo
   .ooooooo.oooo.
 `;
+// Dead (step 3.9): on its side, the legs and the ears stretched out.
+const DEAD = `
+  ..............
+  ..............
+  ..............
+  ..............
+  ..............
+  ....ooooo.....
+  ..oobbbbboooo.
+  .Pbbcccccbbbbo
+  .PabccccbbeaPo
+  .oaabbbaabbaao
+  oooPooooPPoooo
+`;
 // The hop.
 const HOP1 = `
   ..............
@@ -200,6 +214,7 @@ export default defineSprite({
     ...both('drink', [EAT], 600),
     ...both('lie', [LIE, LIE_EAR], [2200, 200]),
     ...both('sleep', [LIE], 1000),
+    ...both('dead', [DEAD], 1000),
   },
   variants: { winter: { hide: 'bone' } },
   shadow: { width: 10, height: 3, x: 0 },

@@ -6,6 +6,7 @@
  *   - Talking (step 2.2) — a speech bubble over the one whose turn it is to speak (they take turns,
  *     ../sim/social.ts `isSpeaking`); at ×1 and nearer. Husband and wife (step 2.3) — a heart; a
  *     quarrel (step 2.6) — a red scribble.
+ *   - A beast is near (step 3.9) — its burning eyes over one who runs from it.
  *   - A pressing need — its bubble for as long as it presses: hunger (the trudge,
  *     `movement.hungryPoints`), thirst, cold (shivering, `needs.warmth.shiverPoints`), sleepiness;
  *     the most pressing one if several.
@@ -34,7 +35,8 @@ export type Thought =
   | 'heart'
   | 'heart_left'
   | 'angry'
-  | 'angry_left';
+  | 'angry_left'
+  | 'fear';
 
 /** The sprite of each thought (src/art/sprites/bubble_*.ts). */
 export const BUBBLE_SPRITE: Readonly<Record<Thought, string>> = {
@@ -51,12 +53,17 @@ export const BUBBLE_SPRITE: Readonly<Record<Thought, string>> = {
   heart_left: 'bubble_heart_left',
   angry: 'bubble_angry',
   angry_left: 'bubble_angry_left',
+  fear: 'bubble_fear',
 };
 
 /** How long a new intention shows over the head, ticks (5 s at ×1). */
 export const INTENT_TICKS = 50;
 /** Below these points thirst and sleep press (hunger — `movement.hungryPoints`, cold — shivering). */
 export const PRESSING = { water: 20, sleep: 15 } as const;
+
+/** Who is afraid of a beast (step 3.9), and how long it shows, ticks. */
+const FEARFUL: ReadonlySet<Activity> = new Set<Activity>(['hide', 'shield']);
+const FEAR_TICKS = 40;
 
 /** The thought of an intention: what the plan is for. */
 const INTENT: Readonly<Partial<Record<Activity, Thought>>> = {
@@ -120,6 +127,8 @@ export function bubbleOf(
     if (love) return villager.facing === 'e' ? 'heart_left' : 'heart';
     return villager.facing === 'e' ? 'talk_left' : 'talk';
   }
+  // A beast is near (step 3.9): its eyes over one who is afraid; one who faces it has no bubble.
+  if (FEARFUL.has(villager.plan.activity) && tick - villager.plan.since < FEAR_TICKS) return 'fear';
   const pressing = pressingOf(villager);
   if (pressing) return pressing;
   return zoom >= 2 ? intentOf(villager, tick) : null;

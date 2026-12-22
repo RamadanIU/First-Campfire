@@ -1270,6 +1270,17 @@ button.menu-card:focus-visible {
   color: #c7bea9;
 }
 
+/* Step 3.9: a wound from a beast. */
+.hud-card-wound {
+  margin: 1px 0;
+  font-size: 11px;
+  color: #ffb4a0;
+}
+
+.hud-card-wound[hidden] {
+  display: none;
+}
+
 .hud-card-task {
   margin-top: -4px;
   color: #f9c98a;
@@ -1374,7 +1385,7 @@ button.menu-card:focus-visible {
 
 .hud-scale {
   display: grid;
-  grid-template-columns: 72px 1fr 26px;
+  grid-template-columns: 82px 1fr 26px;
   align-items: center;
   gap: 6px;
   font-size: 11px;
@@ -1417,6 +1428,10 @@ button.menu-card:focus-visible {
 
 .hud-scale-leisure .hud-scale-fill {
   background: #e6c24a;
+}
+
+.hud-scale-safety .hud-scale-fill {
+  background: #7f9bd0;
 }
 
 .hud-scale-health .hud-scale-fill {
