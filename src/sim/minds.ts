@@ -1527,8 +1527,8 @@ export function reconsider(
     return bankFire(world, villager, bar, considered);
   }
   if (best.kind === current || best.utility <= bar) return null;
-  if (carriesOn(villager, best)) return null;
   if (best.kind === 'sleep') {
+    if (carriesOn(villager)) return null;
     // With wood for the night on its way to the fire, one puts it in and then goes to bed.
     if (current === 'stoke' && mustBank(world, villager)) return null;
     return bankFire(world, villager, best.utility, considered) ?? best;
@@ -2727,20 +2727,18 @@ function precaution(
 }
 
 /**
- * On the way home with a load (step 3.6): does it wait — sleep, a meal or a drink — till the load is
- * put down? Yes, if that need will still be above `ai.reservePoints` by then: an armful carried from
- * afar is not thrown down within sight of the camp only because night has fallen (two loads of a
- * pair's year were — a third of them within five tiles of the fire).
+ * With a load, home already as night falls (step 3.6): does sleep wait till it is put down? Yes, a
+ * step or two from the pile (`fire.nearTiles`), unless one is dropping with weariness
+ * (`ai.reservePoints`): an armful carried from afar is not thrown down beside the fire (two loads of
+ * a pair's year were thrown down for sleep — a third of them within five tiles of it). Farther off
+ * night is night: the way with a load is slow, and it would cost the sleep.
  */
-function carriesOn(villager: Villager, best: Choice): boolean {
-  if (best.kind !== 'sleep' && best.kind !== 'eat' && best.kind !== 'drink') return false;
-  const { action, load } = villager;
-  if (load === null) return false;
+function carriesOn(villager: Villager): boolean {
+  const { action, load, needs } = villager;
+  if (load === null || needs.sleep <= DATA.balance.ai.reservePoints) return false;
   if (action.kind === 'put_down') return true;
   if (action.kind !== 'walk' || action.purpose !== 'carry') return false;
-  const need = best.kind === 'sleep' ? 'sleep' : best.need === 'water' ? 'water' : 'food';
-  const ticks = straightWay(villager, action.goal) * paceOf(villager);
-  return villager.needs[need] - ticks * fallPerTick(need) >= DATA.balance.ai.reservePoints;
+  return straightWay(villager, action.goal) <= DATA.balance.fire.nearTiles;
 }
 
 /**

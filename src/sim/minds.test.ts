@@ -150,18 +150,22 @@ describe('упрямство: начатое бросают только рад�
     expect(eating.find((o) => o.kind === 'eat')).toMatchObject({ current: true, searched: false });
   });
 
-  it('почти донёс ношу — донесёт, хоть уже ночь; падает от усталости — бросит (шаг 3.6)', () => {
+  it('донёс ношу почти до кучи — донесёт, хоть уже ночь; далеко или падает от усталости — бросит (шаг 3.6)', () => {
     const world = worldOn(ROWS);
     const villager = world.villagers.list[0]!;
     world.tick = tickAt(2, 300);
     villager.needs.sleep = 55;
     villager.load = { id: world.items.nextId++, resource: 'branches', count: 3, spoils: 0 };
-    const source = { kind: 'pile', resource: 'branches', x: 5, y: 0 } as const;
-    const path = [{ x: 5, y: 0 }];
-    const walk = { kind: 'walk', goal: path[0]!, path, waited: 0, source } as const;
+    const near = { x: villager.x + 1, y: villager.y };
+    const source = { kind: 'pile', resource: 'branches', ...near } as const;
+    const path = [near];
+    const walk = { kind: 'walk', goal: near, path, waited: 0, source } as const;
     villager.action = { ...walk, purpose: 'carry' };
     expect(reconsider(world, villager, 'haul', 0.2)).toBeNull();
-    // Only gathering yet, not on the way home — night is night.
+    // Far from it yet, or only gathering — night is night.
+    const far = { x: villager.x + DATA.balance.fire.nearTiles + 1, y: villager.y };
+    villager.action = { ...walk, goal: far, path: [far], purpose: 'carry' };
+    expect(reconsider(world, villager, 'haul', 0.2)?.kind).toBe('sleep');
     villager.action = { ...walk, purpose: 'fetch' };
     expect(reconsider(world, villager, 'haul', 0.2)?.kind).toBe('sleep');
     villager.action = { ...walk, purpose: 'carry' };
