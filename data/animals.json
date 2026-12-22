@@ -15,7 +15,8 @@
     "leaps": 0,
     "returnYears": 4,
     "came": "В округу пришло стадо оленей",
-    "gone": "Оленей в округе не осталось"
+    "gone": "Оленей в округе не осталось",
+    "predator": null
   },
   {
     "id": "hare",
@@ -33,7 +34,8 @@
     "leaps": 0,
     "returnYears": 2,
     "came": "В округе снова появились зайцы",
-    "gone": "Зайцев в округе не осталось"
+    "gone": "Зайцев в округе не осталось",
+    "predator": null
   },
   {
     "id": "fish",
@@ -51,6 +53,73 @@
     "leaps": 6,
     "returnYears": 3,
     "came": "В воде снова появилась рыба",
-    "gone": "Рыбы в воде не осталось"
+    "gone": "Рыбы в воде не осталось",
+    "predator": null
+  },
+  {
+    "id": "wolf",
+    "name": "Волк",
+    "habitat": "land",
+    "sprites": { "male": "wolf", "female": "wolf", "young": "wolf_cub" },
+    "group": { "min": 2, "max": 7 },
+    "spread": 3,
+    "tilesEach": 420,
+    "young": { "seasons": ["spring"], "chance": 45, "min": 1, "max": 3, "males": 50 },
+    "years": { "adult": 2, "lifeMin": 7, "lifeMax": 11 },
+    "pace": { "walk": 5, "run": 1.6 },
+    "shy": { "notice": 0, "flee": 0, "camp": 15, "runTiles": 20 },
+    "drinks": false,
+    "leaps": 0,
+    "returnYears": 3,
+    "came": "В округу пришла волчья стая",
+    "gone": "Волков в округе не осталось",
+    "predator": {
+      "death": "wolf",
+      "hunts": ["deer", "hare"],
+      "hungerDays": 9,
+      "huntsBelow": 55,
+      "kill": 35,
+      "meal": 60,
+      "avoids": 9,
+      "raids": true,
+      "sleepsWinter": false,
+      "temper": 0,
+      "bite": { "chance": 45, "min": 12, "max": 28 },
+      "bites": 4,
+      "falls": 40
+    }
+  },
+  {
+    "id": "bear",
+    "name": "Медведь",
+    "habitat": "land",
+    "sprites": { "male": "bear", "female": "bear", "young": "bear" },
+    "group": { "min": 1, "max": 1 },
+    "spread": 4,
+    "tilesEach": 2000,
+    "young": { "seasons": [], "chance": 0, "min": 1, "max": 1, "males": 50 },
+    "years": { "adult": 3, "lifeMin": 18, "lifeMax": 25 },
+    "pace": { "walk": 8, "run": 2.4 },
+    "shy": { "notice": 0, "flee": 0, "camp": 13, "runTiles": 12 },
+    "drinks": false,
+    "leaps": 0,
+    "returnYears": 6,
+    "came": "В округе поселился медведь",
+    "gone": "Медведя в округе больше нет",
+    "predator": {
+      "death": "bear",
+      "hunts": [],
+      "hungerDays": 100,
+      "huntsBelow": 0,
+      "kill": 0,
+      "meal": 1,
+      "avoids": 5,
+      "raids": false,
+      "sleepsWinter": true,
+      "temper": 6,
+      "bite": { "chance": 60, "min": 25, "max": 45 },
+      "bites": 2,
+      "falls": 10
+    }
   }
 ]

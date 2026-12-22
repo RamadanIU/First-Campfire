@@ -20,6 +20,7 @@
  */
 
 import { DATA } from '../data/index.ts';
+import { mend } from './alarm.ts';
 import { archive, layDown } from './burial.ts';
 import { type Cause, type DeathReason, emit } from './events.ts';
 import { rationOf } from './family.ts';
@@ -181,6 +182,8 @@ export const lifeSystem: System = {
         villager.needs.leisure = FULL;
       }
       villager.health = health;
+      // Step 3.9: a wound closes slowly and holds health down.
+      mend(villager);
       for (const need of NEEDS) if (villager.needs[need] > 0) villager.ranOut[need] = 0;
       for (const need of ranOut) {
         const event = emit(

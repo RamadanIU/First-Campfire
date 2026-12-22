@@ -204,10 +204,10 @@
     "opposite": "cowardly",
     "weight": 6,
     "formedBy": [],
-    "effects": [],
+    "effects": [{ "on": "courage", "factor": 2 }],
     "harmony": 0,
-    "hint": "не бежит от опасности",
-    "waits": "охота и хищники (шаги 3.8, 3.9)"
+    "hint": "с копьём встречает зверя, а не бежит",
+    "waits": null
   },
   {
     "id": "cowardly",
@@ -218,10 +218,10 @@
     "opposite": "brave",
     "weight": 5,
     "formedBy": [],
-    "effects": [],
+    "effects": [{ "on": "courage", "factor": 0.4 }],
     "harmony": 0,
-    "hint": "бежит от опасности первым",
-    "waits": "охота и хищники (шаги 3.8, 3.9)"
+    "hint": "замечает опасность первым и первым бежит к огню",
+    "waits": null
   },
   {
     "id": "hot_tempered",

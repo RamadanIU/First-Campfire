@@ -72,15 +72,33 @@ export function wearGear(
     if (def.carry > 1 !== (use === 'carry') || !serves(def, activity)) continue;
     thing.left -= times;
     if (holds) thing.left = Math.max(1, thing.left);
-    if (thing.left > 0) continue;
-    villager.gear.splice(villager.gear.indexOf(thing), 1);
-    world.items.worn += 1;
-    emit(
-      world,
-      { type: 'gear_worn', villager: villager.id, item: def.id, x: villager.x, y: villager.y },
-      { kind: 'decision', villager: villager.id, activity },
-    );
+    if (thing.left <= 0) wearOut(world, villager, thing);
   }
+}
+
+/** A thing used once not at the work of a plan (step 3.9: a blow of the spear). */
+export function useGear(world: World, villager: Villager, resource: string): void {
+  const thing = villager.gear.find((one) => one.resource === resource);
+  if (!thing) return;
+  thing.left -= 1;
+  if (thing.left <= 0) wearOut(world, villager, thing);
+}
+
+/** The thing has served its time: it is gone. */
+function wearOut(world: World, villager: Villager, thing: Gear): void {
+  villager.gear.splice(villager.gear.indexOf(thing), 1);
+  world.items.worn += 1;
+  emit(
+    world,
+    {
+      type: 'gear_worn',
+      villager: villager.id,
+      item: thing.resource,
+      x: villager.x,
+      y: villager.y,
+    },
+    { kind: 'decision', villager: villager.id, activity: villager.plan.activity },
+  );
 }
 
 /** The dead takes its things into the grave: they are gone from the world, counted as worn. */

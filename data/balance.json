@@ -387,6 +387,58 @@
     "welcomeTiles": 4
   },
   "journal": { "keepYears": 1 },
+  "predators": {
+    "lightTiles": 4.5,
+    "ringTiles": 2.2,
+    "campTiles": 9,
+    "aloneTiles": 5,
+    "fromYear": 2,
+    "visitChance": 40,
+    "hungry": 35,
+    "prowlTicks": 90,
+    "darkTicks": 25,
+    "raidTicks": 90,
+    "calmDays": 14,
+    "chaseTicks": 90,
+    "chaseTiles": 26,
+    "sparePercent": 45,
+    "winterLuck": 0.35,
+    "feastTicks": 90,
+    "remainsTicks": 500
+  },
+  "danger": {
+    "noticeTiles": 9,
+    "wardPeople": 12,
+    "wardPercent": 50,
+    "wardHealth": 6,
+    "weakFactor": 1.4,
+    "stand": 1.5,
+    "spearCourage": 1.5,
+    "runFactor": 1.5,
+    "standTicks": 100,
+    "hideTicks": 80,
+    "strikeTicks": 12,
+    "spearHit": 45,
+    "skillHit": 40,
+    "handHit": 12,
+    "strikeLearn": 1.5,
+    "woundDays": 2,
+    "woundPace": 0.6,
+    "safety": {
+      "calm": 70,
+      "fire": 20,
+      "people": 15,
+      "peopleTiles": 5,
+      "dark": 30,
+      "beast": 70,
+      "wound": 15,
+      "everyTicks": 5,
+      "rise": 1,
+      "fall": 6,
+      "scared": 35,
+      "mood": 0.5
+    }
+  },
   "mood": {
     "needs": { "food": 1, "water": 1, "sleep": 1, "warmth": 1, "social": 0.5, "leisure": 0.5 },
     "memories": {
@@ -396,7 +448,9 @@
       "loss": { "points": -8, "days": 3 },
       "nearDeath": { "points": -10, "days": 3 },
       "fainted": { "points": -5, "days": 1 },
-      "firstFire": { "points": 5, "days": 3 }
+      "firstFire": { "points": 5, "days": 3 },
+      "mauled": { "points": -10, "days": 4 },
+      "slayer": { "points": 10, "days": 6 }
     },
     "neutral": 70,
     "work": 25
