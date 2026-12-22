@@ -26,8 +26,8 @@ describe('критерий: ближние кусты пустеют — за я
   // above the true mean — now a tenth and a twentieth: still red if bushes stop running out.
   // Step 3.2 (by the owner's rule for tests by chance): 160 worlds instead of 40, the thresholds are the
   // same. With nuts and berries stored by the board of needs people go for berries in autumn half as
-  // often — 26–41 trips in 40 worlds, the mean is ±12 %, and worlds 1–40 gave ×1.03. Over the same 160
-  // worlds autumn is ×1.22 of spring before the step and ×1.20 after it, the last trip ×1.16 of the first
+  // often — 25–39 trips in 40 worlds, the mean is ±12 %, and worlds 1–40 gave ×1.03. Over the same 160
+  // worlds autumn is ×1.22 of spring before the step and ×1.19 after it, the last trip ×1.16 of the first
   // and ×1.16.
   it('160 миров × 5 лет: последний поход года за ягодами дальше первого; осенью дальше, чем весной', async () => {
     const parts = await Promise.all(

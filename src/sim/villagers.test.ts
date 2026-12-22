@@ -11,6 +11,7 @@ import {
   isStepping,
   isTrudging,
   orderWalk,
+  placeVillager,
   positionOf,
   type Villager,
   villagersSystem,
@@ -253,6 +254,34 @@ describe('двое не стоят в одном тайле', () => {
     hold(woman);
     expect(ticksToReach(world, man, { x: 8, y: 1 })).toBeLessThan(25 * WALK);
     expect(woman).toMatchObject({ x: 6, y: 2 });
+  });
+
+  it('за праздным в проходе стоит ещё один: отходят оба, дорога свободна', () => {
+    const world = worldOn(
+      ['TTTTTTTTTT', '..........', 'TTTTTTTT..'],
+      [
+        { x: 0, y: 1 },
+        { x: 4, y: 1 },
+      ],
+    );
+    const [man, first] = world.villagers.list as [Villager, Villager];
+    const second = structuredClone(first);
+    second.id = 900;
+    world.villagers.list.push(second);
+    placeVillager(world, second, 5, 1);
+    hold(first);
+    hold(second);
+    // He is on his way when they come to stand there; the first is shut in by the second.
+    orderWalk(world, man, { x: 3, y: 1 });
+    man.action = {
+      kind: 'walk',
+      purpose: 'order',
+      goal: { x: 9, y: 1 },
+      path: Array.from({ length: 9 }, (_, i) => ({ x: i + 1, y: 1 })),
+      waited: 0,
+      source: null,
+    };
+    expect(ticksToReach(world, man, { x: 9, y: 1 })).toBeLessThan(60 * WALK);
   });
 
   it('тот, кто встал на путь позже, — житель ждёт, потом обходит', () => {
