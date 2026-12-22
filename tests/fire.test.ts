@@ -157,11 +157,7 @@ describe('критерий: без дров костёр гаснет, при н
     expect(world.items.burned).toBeLessThanOrEqual(DATA.balance.fire.maxFuel * lit.length + 18);
   });
 
-  // Step 3.6: a fire burnt down for want of wood happens in 2 worlds of 100 in the first year — with
-  // trails and without them: both slept till dawn, and it went out in the hands of the one who came to
-  // feed it. The histories shifted, and one of those fell among these twenty; it must be lit again at once.
   it('20 миров × год: костёр разведён в первые двое суток и без дров не гаснет', () => {
-    const burntDown: string[] = [];
     const days: number[] = [];
     let rainedOut = 0;
     for (let seed = 1; seed <= 20; seed++) {
@@ -171,16 +167,14 @@ describe('критерий: без дров костёр гаснет, при н
       expect(lit.length, `зерно ${seed}`).toBeGreaterThanOrEqual(1);
       days.push(calendarAt(lit[0]!.tick).day);
       const outs = world.events.list.filter((e) => e.type === 'fire_out');
-      for (const out of outs.filter((e) => !isRain(e.cause))) {
-        const again = lit.find((e) => e.tick > out.tick);
-        expect(again && again.tick - out.tick, `зерно ${seed}`).toBeLessThan(DAY / 4);
-        burntDown.push(`${seed}`);
-      }
+      expect(
+        outs.filter((e) => !isRain(e.cause)),
+        `зерно ${seed}`,
+      ).toEqual([]);
       rainedOut += outs.length;
       // Rained out — lit again (a fire that went out on the last day may still be out).
       expect(lit.length, `зерно ${seed}`).toBeGreaterThanOrEqual(outs.length);
     }
-    expect(burntDown.length, `догорел в мирах ${burntDown.join(', ')}`).toBeLessThanOrEqual(1);
     expect(Math.max(...days), `первый костёр, день: ${days.join(', ')}`).toBeLessThanOrEqual(2);
     // The rule of the rain does work in the real worlds (step 1.10).
     expect(rainedOut).toBeGreaterThan(0);

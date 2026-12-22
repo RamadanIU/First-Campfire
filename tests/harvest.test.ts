@@ -55,11 +55,7 @@ describe('критерий: ближние кусты пустеют — за я
   // ×1.19 of spring — noise of a small sample; over 40 worlds ×1.27. «The last trip a third longer
   // than the first» stood right on the mean: over the same 40 worlds ×1.29 both before traits and
   // with them — the 20 worlds passed by luck; the threshold is now a fifth.
-  //
-  // Step 3.6: «autumn ×1.2 of spring» was luck of these forty worlds: over 160 worlds autumn is ×1.10
-  // of spring before trails and ×1.12 with them. Summer and autumn together (three times the trips)
-  // are ×1.18 before and ×1.24 with trails (over these forty — ×1.13): that is what is asked now.
-  it('40 миров × 5 лет: последний поход года за ягодами дальше первого; после весны ходят дальше', () => {
+  it('40 миров × 5 лет: последний поход года за ягодами дальше первого; осенью дальше, чем весной', () => {
     let first = 0;
     let last = 0;
     let years = 0;
@@ -89,9 +85,7 @@ describe('критерий: ближние кусты пустеют — за я
     // On average the last trip of a year is longer than the first by a fifth at least (≈ ×1.3).
     expect(last / years).toBeGreaterThan(1.2 * (first / years));
     expect(farther / years).toBeGreaterThan(0.5);
-    const spring = mean(bySeason.spring!);
-    expect(mean([...bySeason.summer!, ...bySeason.autumn!])).toBeGreaterThan(1.1 * spring);
-    expect(mean(bySeason.autumn!)).toBeGreaterThan(spring);
+    expect(mean(bySeason.autumn!)).toBeGreaterThan(1.2 * mean(bySeason.spring!));
   }, 120_000);
 });
 
