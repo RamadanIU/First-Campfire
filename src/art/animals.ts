@@ -26,6 +26,10 @@ export const ANIMAL_INK = {
   pale: ['p', 'P'],
   eye: 'e',
   horn: ['h', 'H', 't'],
+  /** The burning eyes of a beast (step 3.9): the renderer lights them again over the night. */
+  glow: 'y',
+  /** The open mouth of a beast. */
+  mouth: 'm',
 } as const;
 
 interface Ball {
@@ -180,6 +184,21 @@ export interface Build {
   readonly spots: boolean;
   /** A mane under the neck (a stag). */
   readonly mane: boolean;
+  /** A beast of prey (step 3.9): paws, a coat to the tip of the tail, teeth, eyes that burn. */
+  readonly beast?: Beast;
+}
+
+export interface Beast {
+  /** Length and radius of the tail; a bear has hardly any. */
+  readonly tail: readonly [number, number];
+  /** The face looking at the viewer: rows of symbols (`ANIMAL_INK`), stamped over the head. */
+  readonly face: string;
+  /** Pointed ears of a wolf; else round ones. */
+  readonly sharpEars: boolean;
+  /** How thick the legs are. */
+  readonly leg: number;
+  /** A pale muzzle, cheek and chest. */
+  readonly mask: boolean;
 }
 
 /** One leg of a pose: where its hoof is, relative to the hip, and how high over the ground. */
@@ -205,11 +224,40 @@ export interface Pose {
   readonly blink?: boolean;
   /** Lying with the legs folded. */
   readonly lying?: boolean;
+  /** Lying dead on its side, the legs stretched out (step 3.9). */
+  readonly dead?: boolean;
+  /** The body turned up about the hips, degrees: sitting, springing, reared up (step 3.9). */
+  readonly pitch?: number;
+  /** Sitting: the haunch on the ground. */
+  readonly sit?: boolean;
+  /** The mouth open: a snarl, a roar. */
+  readonly jaw?: boolean;
+  /** The head turned to the viewer. */
+  readonly front?: boolean;
 }
 
 const RAD = Math.PI / 180;
 /** Neck and head of an animal standing at ease. */
 const UP = { neck: 62, nod: 18 } as const;
+
+/** The pale patch of the rump and the short tail of a deer or a hare. */
+function drawScut(c: Canvas, build: Build, pose: Pose, rump: Ball): void {
+  c.volume([{ x: rump.x - build.rump * 0.72, y: rump.y + 0.2, r: build.rump * 0.42 }], 'pale');
+  const tailLength = Math.max(1.5, build.rump * 0.55);
+  const tail =
+    pose.tail === 'up'
+      ? { x: rump.x - build.rump - 0.8, y: rump.y + build.rump * 0.7 + tailLength }
+      : pose.tail === 'side'
+        ? { x: rump.x - build.rump - tailLength, y: rump.y + 0.4 }
+        : { x: rump.x - build.rump - 0.3, y: rump.y - tailLength * 0.6 };
+  c.volume(
+    [
+      { x: rump.x - build.rump + 0.2, y: rump.y + build.rump * 0.4, r: 1 },
+      { ...tail, r: 0.8 },
+    ],
+    'pale',
+  );
+}
 
 function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
   const originX = dir === 1 ? build.anchorX : build.width - build.anchorX;
@@ -217,9 +265,21 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
   const [coatDark, coatBase] = ANIMAL_INK.coat;
   const tilt = pose.tilt ?? 0;
   const height = pose.lying ? build.belly + 1 : build.leg - pose.sink;
-  const chest = { x: build.body, y: height + tilt / 2, r: build.chest };
-  const rump = { x: -build.body, y: height + 0.4 - tilt / 2, r: build.rump };
-  const belly = { x: -0.5, y: height - 0.2, r: build.belly };
+  const pitch = (pose.pitch ?? 0) * RAD;
+  const beast = build.beast;
+  // Turned up about the hips the body leans over them, so that it does not topple back.
+  const hips = -build.body * Math.cos(pitch);
+  const chest = {
+    x: hips + 2 * build.body * Math.cos(pitch),
+    y: height + tilt / 2 + 2 * build.body * Math.sin(pitch),
+    r: build.chest,
+  };
+  const rump = { x: hips, y: height + 0.4 - tilt / 2, r: build.rump };
+  const belly = {
+    x: (chest.x + rump.x) / 2 - 0.5,
+    y: (chest.y + rump.y) / 2 - 0.4,
+    r: build.belly,
+  };
 
   /** A leg from the hip to its hoof: a thigh of volume, a thin shin (see the header). */
   const leg = (hoof: Hoof, front: boolean, far: boolean) => {
@@ -234,15 +294,16 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
     return { hip, knee, end };
   };
   const [nearFront, farFront, nearHind, farHind] = pose.hooves;
-  const legs = pose.lying
-    ? []
-    : [
-        { ...leg(farFront, true, true), far: true, front: true },
-        { ...leg(farHind, false, true), far: true, front: false },
-        { ...leg(nearFront, true, false), far: false, front: true },
-        { ...leg(nearHind, false, false), far: false, front: false },
-      ];
-  const thick = build.leg > 9 ? 1.35 : 0.9;
+  const legs =
+    pose.lying || pose.dead
+      ? []
+      : [
+          { ...leg(farFront, true, true), far: true, front: true },
+          { ...leg(farHind, false, true), far: true, front: false },
+          { ...leg(nearFront, true, false), far: false, front: true },
+          { ...leg(nearHind, false, false), far: false, front: false },
+        ];
+  const thick = beast ? beast.leg : build.leg > 9 ? 1.35 : 0.9;
 
   // Far thighs first, then the body over them.
   for (const l of legs) {
@@ -269,8 +330,15 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
   const nose = { x: poll.x + Math.cos(nod) * reach, y: poll.y - Math.sin(nod) * reach };
 
   c.volume([rump, belly, chest], 'coat');
+  if (beast?.mask && !pose.lying && !pose.dead) {
+    // A pale chest under the neck.
+    c.volume(
+      [{ x: chest.x + build.chest * 0.45, y: chest.y - build.chest * 0.45, r: 1.3 }],
+      'pale',
+    );
+  }
   // The pale belly shows under the coat between the legs.
-  if (!pose.lying) {
+  if (!pose.lying && !pose.dead && !pose.pitch && !(beast && !beast.mask)) {
     for (let x = -build.body + 3.4; x <= build.body - 3; x += 0.5) {
       c.dot(x, height - build.belly + 0.6, ANIMAL_INK.pale[0]);
     }
@@ -305,6 +373,37 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
       l.front ? -0.1 : 0.05,
     );
   }
+  if (pose.dead) {
+    // On its side: the legs stretched out from under the belly towards the viewer's right.
+    const reach = build.leg * 0.72;
+    for (const [x, high] of [
+      [rump.x + build.rump * 0.5, 0.6],
+      [rump.x + build.rump * 0.5 + 2, 1.8],
+      [chest.x + 0.5, 0.5],
+      [chest.x + 2, 1.7],
+    ] as const) {
+      c.volume(
+        [
+          { x, y: 1.6, r: thick * 0.8 },
+          { x: x + reach, y: high, r: 0.7 },
+        ],
+        'coat',
+        0.25,
+      );
+    }
+  }
+  if (pose.sit) {
+    // The haunch and the foot on the ground.
+    c.volume(
+      [
+        { x: rump.x + 0.6, y: rump.y - 0.5, r: build.rump * 0.95 },
+        { x: rump.x + 2, y: 1.6, r: thick + 0.4 },
+        { x: rump.x + 3.6, y: 1.1, r: 0.9 },
+      ],
+      'coat',
+      -0.05,
+    );
+  }
   if (pose.lying) {
     // Folded legs: a front one under the chest, a hind one along the belly.
     c.volume(
@@ -324,31 +423,41 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
       -0.1,
     );
   }
-  // The rump: a pale patch and the tail.
-  c.volume([{ x: rump.x - build.rump * 0.72, y: rump.y + 0.2, r: build.rump * 0.42 }], 'pale');
-  const tailLength = Math.max(1.5, build.rump * 0.55);
-  const tail =
-    pose.tail === 'up'
-      ? { x: rump.x - build.rump - 0.8, y: rump.y + build.rump * 0.7 + tailLength }
-      : pose.tail === 'side'
-        ? { x: rump.x - build.rump - tailLength, y: rump.y + 0.4 }
-        : { x: rump.x - build.rump - 0.3, y: rump.y - tailLength * 0.6 };
-  c.volume(
-    [
-      { x: rump.x - build.rump + 0.2, y: rump.y + build.rump * 0.4, r: 1 },
-      { ...tail, r: 0.8 },
-    ],
-    'pale',
-  );
+  // The rump: a pale patch and the tail; a beast's tail is of its coat.
+  if (beast) {
+    const [length, r] = beast.tail;
+    const root = { x: rump.x - build.rump + 0.5, y: rump.y + build.rump * 0.35 };
+    const way =
+      pose.tail === 'up' ? [-0.98, 0.18] : pose.tail === 'side' ? [-0.9, -0.42] : [-0.45, -0.9];
+    const end = {
+      x: root.x + way[0]! * length,
+      y: Math.max(r, root.y + way[1]! * length),
+    };
+    c.volume(
+      [
+        { ...root, r: r * 0.8 },
+        { x: (root.x + end.x) / 2 - 0.3, y: (root.y + end.y) / 2, r },
+        { ...end, r: r * 0.55 },
+      ],
+      'coat',
+      -0.25,
+    );
+  } else {
+    drawScut(c, build, pose, rump);
+  }
 
-  c.volume(
-    [
-      { ...poll, r: build.head },
-      { ...nose, r: build.muzzle },
-    ],
-    'coat',
-    0.12,
-  );
+  // The head.
+  const front = pose.front === true && beast !== undefined;
+  if (!front) {
+    c.volume(
+      [
+        { ...poll, r: build.head },
+        { ...nose, r: build.muzzle },
+      ],
+      'coat',
+      0.12,
+    );
+  }
   // Directions on the head: along the muzzle and up from it.
   const up = { x: Math.sin(nod), y: Math.cos(nod) };
   const along = { x: Math.cos(nod), y: -Math.sin(nod) };
@@ -360,15 +469,32 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
   const root = onHead(-build.head * 0.5, build.head * 0.65);
   const lean = { up: [-0.8, 0.6], flick: [-1, 0.1], back: [-0.98, 0.2] } as const;
   const [leanX, leanY] = lean[pose.ears ?? 'up'];
-  c.volume(
-    [
-      { ...root, r: 0.8 },
-      { x: root.x + leanX * build.ear * 0.55, y: root.y + leanY * build.ear * 0.55, r: 1.1 },
-      { x: root.x + leanX * build.ear, y: root.y + leanY * build.ear, r: 0.55 },
-    ],
-    'coat',
-    -0.15,
-  );
+  if (!beast) {
+    c.volume(
+      [
+        { ...root, r: 0.8 },
+        { x: root.x + leanX * build.ear * 0.55, y: root.y + leanY * build.ear * 0.55, r: 1.1 },
+        { x: root.x + leanX * build.ear, y: root.y + leanY * build.ear, r: 0.55 },
+      ],
+      'coat',
+      -0.15,
+    );
+  } else if (!front) {
+    // A wolf's ears are sharp, a bear's — round; laid back in a snarl.
+    const back = pose.ears === 'back';
+    const tip = back
+      ? { x: root.x - build.ear, y: root.y + 0.4 }
+      : { x: root.x - 0.5, y: root.y + build.ear };
+    const r = beast.sharpEars ? 0.5 : 1;
+    c.volume(
+      [
+        { ...root, r: 1.15 },
+        { ...tip, r },
+      ],
+      'coat',
+      pose.ears === 'flick' ? 0.3 : -0.15,
+    );
+  }
   c.outline();
 
   // Shins and hooves: a light column and a dark one, no outline.
@@ -379,20 +505,51 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
       { x: l.end.x, y: l.end.y },
     ];
     const shift = dir === 1 ? 1 : -1; // the dark column is on the right of the screen
-    c.line(
-      points.map((p) => ({ x: p.x + shift, y: p.y })),
-      ANIMAL_INK.outline,
-    );
+    const column = (by: number, symbol: string) =>
+      c.line(
+        points.map((p) => ({ x: p.x + shift * by, y: p.y })),
+        symbol,
+      );
+    if (beast && beast.leg > 2) {
+      // The thick paws of a bear: outlined on both sides.
+      column(-2, ANIMAL_INK.outline);
+      column(2, ANIMAL_INK.outline);
+      column(1, coatDark);
+      column(-1, light);
+    } else {
+      column(1, ANIMAL_INK.outline);
+    }
     c.line(points, light);
     c.dot(l.end.x, l.end.y, ANIMAL_INK.outline);
   };
   for (const l of legs) if (l.far) shin(l);
   for (const l of legs) if (!l.far) shin(l);
 
+  if (front) {
+    stampFace(c, beast.face, poll, pose.blink === true);
+    return c.toString();
+  }
   // The face: the eye, the dark nose, the pale chin.
-  if (!pose.blink) {
+  if (!pose.blink && !pose.dead) {
     const eye = onHead(build.head * 0.55, build.head * 0.25);
-    c.dot(eye.x, eye.y, ANIMAL_INK.eye);
+    c.dot(eye.x, eye.y, beast ? ANIMAL_INK.glow : ANIMAL_INK.eye);
+  }
+  if (beast?.mask) {
+    for (const forward of [0.2, 0.5, 0.8]) {
+      const cheek = onHead(reach * forward, -build.muzzle * (1.1 - 0.5 * forward));
+      c.dot(cheek.x, cheek.y, ANIMAL_INK.pale[1]);
+    }
+  }
+  if (pose.jaw) {
+    // The lower jaw hangs open under the muzzle, the mouth red, the teeth white.
+    for (let i = 0; i <= 3; i++) {
+      const gap = onHead(reach * (0.45 + i * 0.18), -build.muzzle * 0.9 - i * 0.12);
+      c.dot(gap.x, gap.y, i === 3 ? ANIMAL_INK.pale[1] : ANIMAL_INK.mouth);
+      const jaw = onHead(reach * (0.4 + i * 0.17), -build.muzzle * 0.9 - 1 - i * 0.42);
+      c.dot(jaw.x, jaw.y, i === 3 ? ANIMAL_INK.outline : coatDark);
+      const under = onHead(reach * (0.4 + i * 0.17), -build.muzzle * 0.9 - 2 - i * 0.42);
+      if (c.get(...pixel(c, under)) === TRANSPARENT) c.dot(under.x, under.y, ANIMAL_INK.outline);
+    }
   }
   const snout = onHead(reach + build.muzzle * 0.55, build.muzzle * 0.2);
   c.dot(snout.x, snout.y, ANIMAL_INK.eye);
@@ -435,6 +592,29 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
     }
   }
   return c.toString();
+}
+
+function pixel(c: Canvas, p: Joint): [number, number] {
+  const at = c.at(p.x, p.y);
+  return [Math.floor(at.x), Math.floor(at.y)];
+}
+
+/** The face turned to the viewer: the grid is laid over the head, its middle on the crown. */
+function stampFace(c: Canvas, face: string, poll: Joint, blink: boolean): void {
+  const rows = face
+    .split('\n')
+    .map((row) => row.trim())
+    .filter((row) => row !== '');
+  const [x, y] = pixel(c, poll);
+  const left = x - Math.floor(rows[0]!.length / 2);
+  const top = y - Math.floor(rows.length / 2);
+  rows.forEach((row, dy) => {
+    [...row].forEach((symbol, dx) => {
+      if (symbol === TRANSPARENT) return;
+      const shut = blink && symbol === ANIMAL_INK.glow;
+      c.set(left + dx, top + dy, shut ? ANIMAL_INK.coat[0] : symbol);
+    });
+  });
 }
 
 const REST: Pose['hooves'] = [
@@ -528,6 +708,122 @@ function gallop(s: number): Frame[] {
   ];
 }
 
+type Frames = (
+  poses: readonly Frame[],
+  frameMs: number | number[],
+) => { poses: readonly Frame[]; frameMs: number | number[] };
+
+/** What only a beast of prey does (step 3.9): steals up, springs, howls or rears up, eats. */
+function beastPoses(build: Build, frames: Frames): Record<string, ReturnType<Frames>> {
+  const stride = build.leg * 0.5;
+  const hoof = (x: number, lift: number): Hoof => ({ x, lift });
+  // Crouching, the head below the shoulders, step by step.
+  const stalk = Array.from({ length: ANIMAL_WALK_FRAMES }, (_, i): Frame => {
+    const p = i / ANIMAL_WALK_FRAMES;
+    return {
+      sink: build.leg * 0.24,
+      neck: -4 + (i % 4 < 2 ? 0 : 3),
+      nod: 8,
+      tail: 'side',
+      ears: 'back',
+      hooves: [
+        walkHoof(p, stride, build.leg * 0.16),
+        walkHoof(p + 0.5, stride, build.leg * 0.16),
+        walkHoof(p + 0.25, stride, build.leg * 0.16),
+        walkHoof(p + 0.75, stride, build.leg * 0.16),
+      ],
+    };
+  });
+  const gather: Frame = {
+    sink: build.leg * 0.3,
+    neck: 4,
+    nod: 0,
+    ears: 'back',
+    tail: 'side',
+    jaw: true,
+    hooves: [hoof(1, 0), hoof(2, 0), hoof(2.4, 0), hoof(3.4, 0)],
+  };
+  const leap: Frame = {
+    sink: -2,
+    pitch: 16,
+    neck: 14,
+    nod: 4,
+    ears: 'back',
+    tail: 'up',
+    jaw: true,
+    hooves: [hoof(5, 9), hoof(6, 7), hoof(-4, 0), hoof(-3, 0.5)],
+  };
+  const bite: Frame = {
+    sink: 0.5,
+    neck: -12,
+    nod: 26,
+    ears: 'back',
+    tail: 'up',
+    jaw: true,
+    hooves: [hoof(3, 0), hoof(4.4, 0), hoof(-1.6, 0), hoof(-0.4, 0)],
+  };
+  const eat: Frame = {
+    sink: build.leg * 0.12,
+    neck: -40,
+    nod: 44,
+    tail: 'side',
+    hooves: [hoof(1.4, 0), hoof(-0.6, 0), REST[2], REST[3]],
+  };
+  const reared = build.beast!.sharpEars
+    ? null
+    : {
+        sink: build.leg * 0.1,
+        pitch: 66,
+        neck: 66,
+        nod: -4,
+        jaw: true,
+        hooves: [hoof(5, 19), hoof(7, 21), hoof(0.6, 0), hoof(2.6, 0)] as const,
+      };
+  const sitting: Frame = {
+    sink: build.leg - build.rump - 0.6,
+    pitch: 46,
+    sit: true,
+    neck: 66,
+    nod: -52,
+    ears: 'back',
+    tail: 'side',
+    hooves: [hoof(0.4, 0), hoof(1.6, 0), hoof(3.4, 0), hoof(4.4, 0)],
+  };
+  return {
+    stalk: frames(stalk, 130),
+    attack: frames([gather, leap, bite, { ...bite, neck: -4, nod: 12 }], [140, 200, 200, 260]),
+    // A wolf sits down and throws its head back; a bear stands up on its hind legs and roars.
+    howl: reared
+      ? frames(
+          [
+            {
+              ...reared,
+              pitch: 34,
+              neck: 40,
+              hooves: [hoof(4, 8), hoof(6, 9), reared.hooves[2], reared.hooves[3]],
+            },
+            reared,
+            { ...reared, neck: 74, nod: -14 },
+            reared,
+          ],
+          [220, 480, 420, 480],
+        )
+      : frames(
+          [
+            { ...sitting, neck: 44, nod: 4 },
+            { ...sitting, nod: -36 },
+            { ...sitting, jaw: true },
+            { ...sitting, neck: 66, nod: -58, jaw: true },
+          ],
+          [260, 240, 900, 1000],
+        ),
+    eat: frames(
+      [eat, { ...eat, neck: -34, nod: 36 }, eat, { ...eat, neck: -30, nod: 26, jaw: true }],
+      [260, 220, 240, 340],
+    ),
+  };
+}
+
 /** The animations of an animal of this build, facing right (`_e`) and left (`_w`). */
 export function animalAnimations(build: Build): Record<string, AnimationDef> {
   const stride = build.leg * 0.62;
@@ -536,7 +832,7 @@ export function animalAnimations(build: Build): Record<string, AnimationDef> {
     const p = i / ANIMAL_WALK_FRAMES;
     return {
       sink: i % 4 === 1 ? 0.6 : 0,
-      neck: 54 + (i % 4 < 2 ? 0 : 5),
+      neck: (build.beast ? 12 : 54) + (i % 4 < 2 ? 0 : 5),
       nod: 20,
       tail: 'down',
       hooves: [
@@ -547,17 +843,33 @@ export function animalAnimations(build: Build): Record<string, AnimationDef> {
       ],
     };
   });
-  const stand: Frame = { sink: 0, ...UP, hooves: REST };
+  const ease = build.beast ? { neck: 24, nod: 14 } : UP;
+  const stand: Frame = { sink: 0, ...ease, hooves: REST };
   const graze: Frame = {
     sink: 0,
     ...DOWN,
     hooves: [{ x: 1.4, lift: 0 }, { x: -1, lift: 0 }, REST[2], REST[3]],
   };
-  const low: Frame = { sink: 0, neck: 58, nod: 22, hooves: REST, lying: true };
+  const low: Frame = {
+    sink: 0,
+    neck: build.beast ? 34 : 58,
+    nod: 22,
+    hooves: REST,
+    lying: true,
+  };
+  const dead: Frame = {
+    sink: build.leg - build.belly,
+    neck: -14,
+    nod: 6,
+    hooves: REST,
+    dead: true,
+  };
   const asleep: Frame = { ...low, neck: 12, nod: 40, blink: true, ears: 'back' };
 
   const frames = (poses: readonly Frame[], frameMs: number | number[]) => ({ poses, frameMs });
   const set: Record<string, { poses: readonly Frame[]; frameMs: number | number[] }> = {
+    ...(build.beast ? beastPoses(build, frames) : {}),
+    dead: frames([dead], 1000),
     // Standing: looks, flicks an ear, wags its tail, blinks.
     stand: frames(
       [
@@ -570,15 +882,32 @@ export function animalAnimations(build: Build): Record<string, AnimationDef> {
       [1400, 200, 1100, 200, 100],
     ),
     // Alert: the neck straight up, frozen, the ears high.
-    alert: frames(
-      [
-        { ...stand, neck: 74, nod: 6 },
-        { ...stand, neck: 74, nod: 6, ears: 'flick' },
-      ],
-      [1300, 200],
-    ),
+    alert: build.beast
+      ? // A beast looks round: at the viewer, ahead.
+        frames(
+          [
+            { ...stand, neck: 34, front: true },
+            { ...stand, neck: 34, front: true, blink: true },
+            { ...stand, neck: 34, front: true },
+            { ...stand, neck: 30, nod: 6 },
+            { ...stand, neck: 30, nod: 6, ears: 'flick' },
+          ],
+          [1900, 120, 1300, 900, 180],
+        )
+      : frames(
+          [
+            { ...stand, neck: 74, nod: 6 },
+            { ...stand, neck: 74, nod: 6, ears: 'flick' },
+          ],
+          [1300, 200],
+        ),
     walk: frames(walk, 100),
-    run: frames(gallop(build.leg), 100),
+    run: frames(
+      build.beast
+        ? gallop(build.leg).map((pose) => ({ ...pose, neck: pose.neck - 36 }))
+        : gallop(build.leg),
+      100,
+    ),
     // Grazing: plucks (the muzzle down and up), chews, flicks an ear.
     graze: frames(
       [

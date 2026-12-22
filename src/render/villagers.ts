@@ -186,6 +186,10 @@ export const ACTION_ANIMATION = {
   // Step 3.3: cutting a tree down, putting the load by the plot (the work itself — `buildPose`).
   fell: 'chop',
   unload: 'crouch',
+  // Step 3.9: what one does when a beast is near.
+  cower: 'cower',
+  guard: 'guard',
+  strike: 'strike',
 } as const satisfies Partial<Record<VillagerAction['kind'], string>>;
 
 /**
@@ -209,7 +213,7 @@ export function shroudOf(dead: Pick<Villager, 'born'> & { died: number }): strin
 
 /** Poses low to the ground: the load is at the hands, not overhead; the head is lower. */
 const SQUATTING: ReadonlySet<string> = new Set([
-  ...['crouch', 'munch', 'drink', 'kindle', 'stoke', 'knap', 'weave'],
+  ...['crouch', 'munch', 'drink', 'kindle', 'stoke', 'knap', 'weave', 'cower'],
 ]);
 /** How high the head's top is above the feet in a pose, px (bubbles float over it). */
 const TOP: Readonly<Record<string, number>> = {
@@ -220,6 +224,7 @@ const TOP: Readonly<Record<string, number>> = {
   drink: 20,
   knap: 20,
   weave: 20,
+  cower: 19,
 };
 const STANDING_TOP = 24;
 /**
@@ -394,6 +399,7 @@ export function villagerPose(
         x: feetX,
         y: feetY,
         frame,
+        top: poseTop,
         elder: stageOf(villager, tick) === 'elder',
         sling: infant !== null,
       });

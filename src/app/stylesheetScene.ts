@@ -126,6 +126,7 @@ export const STILL: Placement[] = [
   { sprite: 'held_spear', x: 222, y: 201, animation: 'e', over: true },
   { sprite: 'woman', x: 146, y: 236, animation: 'idle_n' },
   { sprite: 'worn_basket', x: 146, y: 236, animation: 'n', over: true },
+  { sprite: 'bandage', x: 146, y: 214, animation: 'n', over: true },
   { sprite: 'held_axe', x: 151, y: 229, animation: 'e', over: true },
   { sprite: 'man', x: 166, y: 236, animation: 'idle_s', swap: { hair_brown: 'hair_blond' } },
   { sprite: 'held_knife', x: 160, y: 229, animation: 'w', over: true },
@@ -237,6 +238,11 @@ export const STILL: Placement[] = [
   { sprite: 'shroud_small', x: 478, y: 226 },
   // Wild animals (step 3.7) — out of the ×4 close-up: a stag, a doe and a fawn on the glade in the
   // north-east, a hare in the south-west, fish in the river.
+  // Beasts of prey (step 3.9): a wolf and its cub steal along the edge of the forest in the south, a
+  // bear stands on the glade beside it.
+  { sprite: 'wolf', x: 84, y: 262, animation: 'stalk_e', phase: 0 },
+  { sprite: 'wolf_cub', x: 46, y: 272, animation: 'stand_e', phase: 700 },
+  { sprite: 'bear', x: 200, y: 284, animation: 'stand_w', phase: 400 },
   { sprite: 'deer_stag', x: 400, y: 92, animation: 'stand_w', phase: 0 },
   { sprite: 'deer_doe', x: 392, y: 66, animation: 'graze_e', phase: 600 },
   { sprite: 'deer_fawn', x: 420, y: 62, animation: 'stand_w', phase: 1200 },

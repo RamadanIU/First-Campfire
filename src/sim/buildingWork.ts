@@ -11,6 +11,7 @@ import {
   bedsOf,
   doorTiles,
   freeBeds,
+  kindOf,
   lacksMaterial,
   materialsOf,
   openSite,
@@ -93,7 +94,10 @@ function offer(world: World, villager: Villager): Job | null {
   return null;
 }
 
-/** The nearest free tile round the plot. */
+/**
+ * The nearest free tile round the plot to work or to put a load down from: by the sides or in front of
+ * the building, not next to another builder; no such — any in front, then behind it.
+ */
 export function searchSite(
   world: World,
   villager: Villager,
@@ -101,8 +105,17 @@ export function searchSite(
   maxCost?: number,
 ): Found | null {
   const occupied = occupancyFor(world, villager);
-  const ring = ringTiles(site).filter(({ x, y }) => !occupied.busy(x, y));
-  if (ring.length === 0) return null;
+  const free = ringTiles(site).filter(({ x, y }) => !occupied.busy(x, y));
+  const seen = free.filter(({ y }) => y > site.y - kindOf(site).size.depth);
+  const others = world.villagers.list.flatMap((other) => {
+    if (other === villager || other.task?.need !== 'shelter') return [];
+    return [other.action.kind === 'walk' ? other.action.goal : other];
+  });
+  const roomy = seen.filter(({ x, y }) =>
+    others.every((other) => Math.max(Math.abs(other.x - x), Math.abs(other.y - y)) > 1),
+  );
+  const ring = [roomy, seen, free].find((tiles) => tiles.length > 0);
+  if (!ring) return null;
   const isRing = (x: number, y: number) => ring.some((tile) => tile.x === x && tile.y === y);
   const result = findNearest(world.map, world.objects, { x: villager.x, y: villager.y }, isRing, {
     avoid: occupied.taken,

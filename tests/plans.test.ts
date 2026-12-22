@@ -223,6 +223,10 @@ const STEPS_OF: Record<Activity, readonly string[]> = {
   build: ['walk:site', 'build'],
   come: ['walk:come'],
   order: ['walk:order'],
+  // Step 3.9: what one does when a beast is near.
+  hide: ['walk:hide', 'walk:wood', 'take', 'kindle', 'stoke', 'cower'],
+  defend: ['walk:defend', 'guard', 'strike'],
+  shield: ['walk:shield', 'cower'],
 };
 
 function stepName(action: VillagerAction): string {

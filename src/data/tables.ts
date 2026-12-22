@@ -1734,7 +1734,6 @@ const balanceSchema = obj({
   ),
   animals: obj(
     {
-      startPercent: percent('Сколько животных в новом мире — доля предела, который кормит земля'),
       watchTicks: int({ min: 1, max: 100, unit: 'тиков', doc: 'Животные оглядываются раз в' }),
       alertTicks: int({ min: 12, max: 200, unit: 'тиков', doc: 'Насторожившись, смотрят до' }),
       calmTicks: int({
@@ -1773,6 +1772,127 @@ const balanceSchema = obj({
       drinkTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Стоят у воды' }),
     },
     { doc: 'Дикие животные (шаг 3.7, GDD §3.2): общие числа; виды — data/animals.json' },
+  ),
+  predators: obj(
+    {
+      lightTiles: num({
+        min: 1,
+        max: 20,
+        unit: 'тайлов',
+        doc: 'Круг света горящего костра (в ширину; в глубину — в полтора раза меньше, как на экране): хищник в него не входит (GDD §9.2)',
+      }),
+      ringTiles: num({
+        min: 0.5,
+        max: 10,
+        unit: 'тайлов',
+        doc: 'Стая кружит вокруг света не дальше этого от его края',
+      }),
+      campTiles: int({
+        min: 1,
+        max: 40,
+        unit: 'тайлов',
+        doc: 'Стоянка: кто дальше от костра и один в темноте — на того нападают и при горящем костре (GDD §2.5: лагерь у огня не трогают)',
+      }),
+      aloneTiles: int({ min: 1, max: 20, unit: 'тайлов', doc: 'Один — это когда ближе никого' }),
+      fromYear: int({ min: 1, max: 100, doc: 'Стая подходит к стоянке не раньше этого года' }),
+      visitChance: percent('Голодная стая приходит к стоянке зимней ночью'),
+      hungry: percent('Приходит, когда сытость стаи ниже'),
+      prowlTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Кружит вокруг света' }),
+      darkTicks: int({
+        min: 0,
+        max: 400,
+        unit: 'тиков',
+        doc: 'Костёр погас: нападают не раньше чем через столько после того, как подошли',
+      }),
+      raidTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Нападение длится не дольше' }),
+      calmDays: int({
+        min: 0,
+        max: 1000,
+        unit: 'дней',
+        doc: 'После встречи с людьми обходит их стороной',
+      }),
+      chaseTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Гонится за добычей не дольше' }),
+      chaseTiles: int({ min: 1, max: 64, unit: 'тайлов', doc: 'Чует добычу не дальше' }),
+      sparePercent: percent('Не охотится на вид, которого осталось меньше этой доли предела'),
+      winterLuck: num({
+        min: 0,
+        max: 1,
+        unit: '×',
+        doc: 'Удача охоты зимой: добыча сторожится, снег держит — стая голодает',
+      }),
+      feastTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Ест добычу' }),
+      remainsTicks: int({ min: 1, max: 4000, unit: 'тиков', doc: 'Туша лежит на земле' }),
+    },
+    {
+      doc: 'Хищники (шаг 3.9, GDD §9.2): общие числа; повадки вида — data/animals.json, «Хищник»',
+    },
+  ),
+  danger: obj(
+    {
+      noticeTiles: num({ min: 1, max: 30, unit: 'тайлов', doc: 'Зверя замечают ближе' }),
+      wardPeople: int({
+        min: 0,
+        max: 100,
+        doc: '«Оберег» первых поколений (GDD §2.5): пока жителей меньше…',
+      }),
+      wardPercent: percent('…смертельный удар зверя оставляет в живых с этим шансом'),
+      wardHealth: int({ min: 1, max: 100, doc: '…и с таким здоровьем' }),
+      weakFactor: num({
+        min: 1,
+        max: 5,
+        unit: '×',
+        doc: 'Ребёнку и старику удар тяжелее во столько раз',
+      }),
+      stand: num({
+        min: 0,
+        max: 10,
+        doc: 'Встречает зверя тот, чья смелость (черты × копьё) не меньше',
+      }),
+      spearCourage: num({ min: 1, max: 5, unit: '×', doc: 'С копьём смелее' }),
+      runFactor: num({ min: 1, max: 3, unit: '×', doc: 'Бегут быстрее шага' }),
+      standTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Стоят с копьём у края света' }),
+      hideTicks: int({ min: 1, max: 400, unit: 'тиков', doc: 'Жмутся к огню' }),
+      strikeTicks: int({ min: 1, max: 100, unit: 'тиков', doc: 'Удар копьём с замахом' }),
+      spearHit: percent('Копьё попадает'),
+      skillHit: percent('…и на столько чаще у мастера охоты (навык 100)'),
+      handHit: percent('Без копья — головнёй, палкой'),
+      strikeLearn: num({ min: 0, max: 10, doc: 'Навык охоты растёт с каждым ударом на' }),
+      woundDays: num({
+        min: 0.1,
+        max: 100,
+        unit: 'дней',
+        doc: 'Рана в 10 очков здоровья затягивается за',
+      }),
+      woundPace: num({
+        min: 0.1,
+        max: 1,
+        unit: '×',
+        doc: 'Шаг раненого при ране в 50 очков (меньше рана — ближе к обычному)',
+      }),
+      safety: obj(
+        {
+          calm: percent('Днём, поодиночке'),
+          fire: int({ min: 0, max: 100, doc: 'У горящего костра спокойнее на' }),
+          people: int({ min: 0, max: 100, doc: 'Рядом с людьми — на' }),
+          peopleTiles: int({ min: 1, max: 20, unit: 'тайлов', doc: '…когда кто-то ближе' }),
+          roof: int({ min: 0, max: 100, doc: 'Спящему под крышей — на (шаг 3.3)' }),
+          dark: int({ min: 0, max: 100, doc: 'В темноте без огня тревожнее на' }),
+          beast: int({ min: 0, max: 100, doc: 'Зверь рядом — на' }),
+          wound: int({ min: 0, max: 100, doc: 'Раненому — на' }),
+          everyTicks: int({ min: 1, max: 100, unit: 'тиков', doc: 'Чувство меняется раз в' }),
+          rise: num({ min: 0.1, max: 100, doc: 'Успокаивается каждый раз не больше чем на' }),
+          fall: num({ min: 0.1, max: 100, doc: 'Пугается каждый раз не больше чем на' }),
+          scared: percent('Ниже этого страх портит настроение'),
+          mood: num({ min: 0, max: 5, doc: 'На сколько за каждое очко ниже' }),
+        },
+        {
+          doc: 'Потребность «безопасность» (GDD §4.2): к чему стремится чувство и как быстро меняется',
+        },
+      ),
+    },
+    {
+      doc: 'Люди и опасность (шаг 3.9, GDD §9.2, §4.2, §2.5): кто бежит, кто встречает, раны, безопасность',
+    },
   ),
   wanderers: obj(
     {
@@ -1903,6 +2023,8 @@ const balanceSchema = obj({
           nearDeath: moodMemory('Чуть не умер'),
           fainted: moodMemory('Упал без сил'),
           firstFire: moodMemory('Развёл первый костёр стоянки'),
+          mauled: moodMemory('Ранен зверем (шаг 3.9)'),
+          slayer: moodMemory('Одолел зверя (шаг 3.9)'),
         },
         { doc: 'Воспоминания-модификаторы (GDD §4.2): пока память свежа, прибавляют или отнимают' },
       ),
@@ -2512,9 +2634,16 @@ export type WorkActivity = (typeof WORK_ACTIVITIES)[number];
 /**
  * What a trait weighs (step 2.6): the utility of an activity of src/sim/minds.ts (`character` —
  * the factor «character» of GDD §2.3), or `roam_reach` — how far one strolls; with step 2.7 —
- * `mood` (a factor of the mood, GDD §4.2) and `learning` (how fast its skills grow).
+ * `mood` (a factor of the mood, GDD §4.2) and `learning` (how fast its skills grow); with step 3.9 —
+ * `courage` (who faces a beast and who runs, src/sim/alarm.ts).
  */
-export const TRAIT_TARGETS = [...MIND_ACTIVITIES, 'roam_reach', 'mood', 'learning'] as const;
+export const TRAIT_TARGETS = [
+  ...MIND_ACTIVITIES,
+  'roam_reach',
+  'mood',
+  'learning',
+  'courage',
+] as const;
 export type TraitTarget = (typeof TRAIT_TARGETS)[number];
 
 /** Events of a childhood that shape a trait (GDD §4.5): hunger, the loss of a parent. */
@@ -2560,7 +2689,7 @@ const traitsSchema = table(
     effects: list(
       obj({
         on: oneOf(TRAIT_TARGETS, {
-          doc: 'Занятие (его полезность), roam_reach — как далеко уходит гулять, mood — настроение (множитель), learning — скорость роста навыков',
+          doc: 'Занятие (его полезность), roam_reach — как далеко уходит гулять, mood — настроение (множитель), learning — скорость роста навыков, courage — смелость перед зверем',
         }),
         factor: num({ min: 0, max: 10, unit: '×', doc: 'Множитель' }),
       }),
@@ -2714,6 +2843,41 @@ const animalSprite = (doc: string) => external(EXTERNAL_KINDS.sprite, 'спра�
 const inOrder = (min: number, max: number) =>
   min <= max ? null : `«от» (${min}) больше, чем «до» (${max})`;
 
+/** What a predator's victim dies of (a member of `DEATH_REASONS`, src/sim/events.ts). */
+export const BEAST_DEATHS = ['wolf', 'bear'] as const;
+
+const predatorSchema = nullable(
+  obj(
+    {
+      death: oneOf(BEAST_DEATHS, {
+        names: { wolf: 'загрыз волк', bear: 'задрал медведь' },
+        doc: 'Причина смерти того, кого убил',
+      }),
+      hunts: list(ref('animals'), { doc: 'на кого охотится' }),
+      hungerDays: num({ min: 0.5, max: 100, unit: 'дней', doc: 'сытости хватает на' }),
+      huntsBelow: percent('охотится, когда сытость ниже'),
+      kill: percent('бросок удачен'),
+      meal: int({ min: 1, max: 100, doc: 'добыча прибавляет сытости' }),
+      avoids: num({ min: 0, max: 40, unit: 'тайлов', doc: 'уходит от человека ближе' }),
+      raids: bool({ doc: 'голодной зимой идёт к стоянке' }),
+      sleepsWinter: bool({ doc: 'спит зимой в берлоге' }),
+      temper: percent('встретив человека вплотную, не уходит, а бросается'),
+      bite: obj(
+        {
+          chance: percent('достаёт'),
+          min: int({ min: 1, max: 100, doc: 'здоровья от' }),
+          max: int({ min: 1, max: 100, doc: 'здоровья до' }),
+        },
+        { doc: 'Удар по человеку', check: ({ min, max }) => inOrder(min, max) },
+      ),
+      bites: int({ min: 1, max: 20, doc: 'после стольких ударов отступает' }),
+      falls: percent('удар копья валит насмерть (иначе отступает раненым)'),
+    },
+    { doc: 'Хищник (шаг 3.9, GDD §9.2)' },
+  ),
+  'не хищник',
+);
+
 const animalsSchema = table({
   id: id({ doc: 'Идентификатор вида животных' }),
   name: text({ maxLength: 30, doc: 'Название для игрока' }),
@@ -2737,11 +2901,18 @@ const animalsSchema = table({
     { doc: 'Стадо, косяк', check: ({ min, max }) => inOrder(min, max) },
   ),
   spread: int({ min: 1, max: 20, unit: 'тайлов', doc: 'Как далеко расходятся от места группы' }),
+  starts: percent('Сколько в новом мире — доля предела, который кормит земля'),
   tilesEach: num({
     min: 1,
     max: 10_000,
     unit: 'тайлов',
     doc: 'Сколько суши (воды) кормит одно животное: предел численности — площадь / это число (GDD §3.2)',
+  }),
+  most: num({
+    min: 1,
+    max: 1000,
+    unit: 'животных',
+    doc: 'И не больше, сколько бы земли ни было (медведь — редкий одиночка)',
   }),
   young: obj(
     {
@@ -2766,7 +2937,7 @@ const animalsSchema = table({
   pace: obj(
     {
       walk: int({ min: 1, max: 100, unit: 'тиков/тайл', doc: 'шагом' }),
-      run: int({ min: 1, max: 100, unit: 'тиков/тайл', doc: 'бегом (человек идёт 4)' }),
+      run: num({ min: 1, max: 100, unit: 'тиков/тайл', doc: 'бегом (человек идёт 4)' }),
     },
     { doc: 'Скорость' },
   ),
@@ -2798,6 +2969,7 @@ const animalsSchema = table({
   }),
   came: text({ maxLength: 60, doc: 'Строка ленты: пришли с края земли' }),
   gone: text({ maxLength: 60, doc: 'Строка ленты: не осталось ни одного' }),
+  predator: predatorSchema,
 });
 
 export type AnimalSpecies = Infer<typeof animalsSchema>[number];

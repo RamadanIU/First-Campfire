@@ -16,7 +16,7 @@ import {
 } from '../render/debugOverlay.ts';
 import { burningFire, drawFlames, drawSmoke, drawSparks, fireLight } from '../render/fire.ts';
 import { drawFireflies } from '../render/fireflies.ts';
-import { daylightAt, hazeAt, shadeRect } from '../render/lighting.ts';
+import { brightness, daylightAt, hazeAt, shadeRect } from '../render/lighting.ts';
 import { drawLens } from '../render/mapLenses.ts';
 import { createMapRenderer, type PixelRect, type SeasonalArt } from '../render/mapRenderer.ts';
 import { drawPlaceMark, drawSelection, PLACE_MARK_MS } from '../render/selection.ts';
@@ -461,6 +461,9 @@ export function createMapView({ canvas, params }: SceneContext, world: World): M
           const glow = fire ? fireLight(fire, light, viewX, viewY, timeMs) : null;
           shadeRect(ctx, width, height, light, glow ? [glow] : [], hazeAt(time));
           if (fire && glow) drawFlames(ctx, sheet, fire, viewX, viewY, timeMs);
+          // Eyes of beasts (step 3.9): they burn when it is dark.
+          const dark = Math.max(0, Math.min(1, (0.75 - brightness(light)) / 0.25));
+          renderer.drawEyes(ctx, timeMs, layout.view, alpha, dark);
         }
         if (fire) drawSparks(ctx, fire, viewX, viewY, timeMs);
         drawFireflies(ctx, layout.view, world.fireflies.swarm, alpha);

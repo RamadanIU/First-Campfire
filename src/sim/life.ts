@@ -20,6 +20,7 @@
  */
 
 import { DATA } from '../data/index.ts';
+import { mend } from './alarm.ts';
 import { carryOut, feltBy, roofOver } from './building.ts';
 import { archive, layDown } from './burial.ts';
 import { type Cause, type DeathReason, emit } from './events.ts';
@@ -196,6 +197,8 @@ export const lifeSystem: System = {
         villager.needs.leisure = FULL;
       }
       villager.health = health;
+      // Step 3.9: a wound closes slowly and holds health down.
+      mend(villager);
       // Nothing is at zero: whatever had run out is over (step 3.2: written only when it was so).
       if (empty.length === 0) {
         const last = villager.ranOut;

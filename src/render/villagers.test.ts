@@ -76,6 +76,9 @@ function villager(fields: Partial<Villager> = {}): Villager {
     log: [],
     bearing: null,
     inside: null,
+    safety: 100,
+    wound: null,
+    wary: 0,
     ...fields,
   };
 }
@@ -326,6 +329,13 @@ describe('пузырьки мыслей (шаг 1.12)', () => {
       expect(intentOf(one, 100 + INTENT_TICKS - 1), activity).toBe(thought);
       expect(intentOf(one, 100 + INTENT_TICKS), activity).toBeNull();
     }
+    // Fear of a beast (step 3.9) presses more than any need; one who faces it shows none.
+    for (const activity of ['hide', 'shield'] as const) {
+      const one = villager({ needs: { ...full, water: 1 }, plan: plan(activity) });
+      expect(bubbleOf(one, 100, false, 1), activity).toBe('fear');
+      expect(bubbleOf(one, 100 + 10 * INTENT_TICKS, false, 1), activity).toBe('water');
+    }
+    expect(bubbleOf(villager({ needs: full, plan: plan('defend') }), 100, false, 2)).toBeNull();
     for (const activity of ['rest', 'sit', 'order'] as const) {
       expect(intentOf(villager({ plan: plan(activity) }), 100), activity).toBeNull();
     }

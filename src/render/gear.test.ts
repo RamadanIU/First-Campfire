@@ -4,7 +4,7 @@ import { DATA } from '../data/index.ts';
 import type { Facing, Villager } from '../sim/villagers.ts';
 import { craftPose, inBasket, overlaysOf, toolInHand, type Wearing } from './gear.ts';
 
-type Dressed = Pick<Villager, 'gear' | 'load' | 'plan' | 'action'>;
+type Dressed = Pick<Villager, 'gear' | 'load' | 'plan' | 'action' | 'wound'>;
 
 function dressed(things: readonly string[], fields: Partial<Dressed> = {}): Dressed {
   return {
@@ -12,11 +12,12 @@ function dressed(things: readonly string[], fields: Partial<Dressed> = {}): Dres
     load: null,
     plan: { activity: 'rest', utility: 0, since: 0, steps: [] },
     action: { kind: 'idle', until: 0 },
+    wound: null,
     ...fields,
   };
 }
 const at = (facing: Facing, fields: Partial<Wearing> = {}): Wearing => ({
-  ...{ pose: 'idle', facing, x: 100, y: 200, frame: null, elder: false, sling: false },
+  ...{ pose: 'idle', facing, x: 100, y: 200, frame: null, elder: false, top: 24, sling: false },
   ...fields,
 });
 const FACINGS: readonly Facing[] = ['n', 'e', 's', 'w'];
@@ -63,6 +64,31 @@ describe('вещи на жителе (шаг 3.1)', () => {
       (frame) => overlaysOf(dressed(all), at('e', { pose: 'walk', frame })).over[0]!.x,
     );
     expect(new Set(xs).size).toBeGreaterThan(2);
+  });
+
+  it('перед зверем копьё наперевес, удар — вместе с руками; без копья в руках ничего (шаг 3.9)', () => {
+    const byName = new Map(SPRITES.map((sprite) => [sprite.name, sprite]));
+    for (const pose of ['guard', 'strike'] as const) {
+      for (const facing of FACINGS) {
+        const { over } = overlaysOf(dressed(['stake_spear']), at(facing, { pose }));
+        expect(names(over)).toEqual(['held_spear']);
+        expect(over[0]!.animation).toBe(`${pose}_${facing}`);
+        expect(byName.get('held_spear')!.animations[over[0]!.animation]).toBeDefined();
+        expect(overlaysOf(dressed([]), at(facing, { pose })).over).toEqual([]);
+      }
+    }
+  });
+
+  it('у раненого голова перевязана, пока рана не затянется (шаг 3.9)', () => {
+    const wound = { points: 20, species: 'wolf', tick: 0, event: 1, seen: 0 };
+    for (const facing of FACINGS) {
+      const { over } = overlaysOf(dressed([], { wound }), at(facing));
+      expect(names(over)).toEqual(['bandage']);
+      // On the head, not over it and not on the shoulders.
+      expect(over[0]!.y).toBeGreaterThanOrEqual(200 - 24);
+      expect(over[0]!.y).toBeLessThan(200 - 24 + 8);
+    }
+    expect(overlaysOf(dressed([]), at('s')).over).toEqual([]);
   });
 
   it('влево — зеркально вправо: рука и корзина на том же расстоянии от середины', () => {

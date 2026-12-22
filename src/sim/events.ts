@@ -27,11 +27,20 @@ export type Cause =
    * (step 1.9: the wood of a fire burnt out), `weather` (step 1.10: the weather changed by itself),
    * `rain` (step 1.10: the rain soaked the fire out), `age` (step 2.8: one died of old age),
    * `wanderers` (step 2.9: strangers came by the camp seen from afar, GDD §2.5), `wilds` (step 3.7: the
-   * life of wild animals).
+   * life of wild animals), `hunger` (step 3.9: a hungry winter brings a wolf pack to the camp).
    */
   | {
       kind: 'rule';
-      rule: 'genesis' | 'calendar' | 'fuel' | 'weather' | 'rain' | 'age' | 'wanderers' | 'wilds';
+      rule:
+        | 'genesis'
+        | 'calendar'
+        | 'fuel'
+        | 'weather'
+        | 'rain'
+        | 'age'
+        | 'wanderers'
+        | 'wilds'
+        | 'hunger';
     }
   /** Another event of the journal, by id. */
   | { kind: 'event'; event: number }
@@ -46,8 +55,8 @@ export type Cause =
 
 /**
  * What a villager died of — the one list of causes of death (GDD §4.3): hunger, thirst (step 1.4),
- * cold (1.10), childbirth (2.3), the illness of early childhood (2.4), old age (2.8). Later: illness,
- * beasts, accidents, war…
+ * cold (1.10), childbirth (2.3), the illness of early childhood (2.4), old age (2.8), a wolf, a bear
+ * (3.9). Later: illness, accidents, war…
  */
 export const DEATH_REASONS = [
   'old_age',
@@ -56,6 +65,8 @@ export const DEATH_REASONS = [
   'cold',
   'childbirth',
   'childhood',
+  'wolf',
+  'bear',
 ] as const;
 export type DeathReason = (typeof DEATH_REASONS)[number];
 
@@ -344,7 +355,43 @@ export type EventBody =
    * The last animal of a species is gone from the land (step 3.7): the cause — what took it (a
    * hunter's decision, or the rule `wilds`: old age).
    */
-  | { type: 'animals_gone'; species: string; x: number; y: number };
+  | { type: 'animals_gone'; species: string; x: number; y: number }
+  /**
+   * Beasts threaten people (step 3.9, ./predators.ts): `count` of `species` came to the light of the
+   * camp (`villager` 0, `lit` — the fire burns), or met `villager` far from it. The cause — the rule
+   * `hunger` (a starving pack) or `wilds` (a chance meeting).
+   */
+  | {
+      type: 'beasts_came';
+      species: string;
+      count: number;
+      villager: number;
+      lit: boolean;
+      x: number;
+      y: number;
+    }
+  /** A beast wounded a villager (step 3.9): `points` of health; the cause — the event it came by. */
+  | {
+      type: 'villager_mauled';
+      villager: number;
+      sex: Sex;
+      species: string;
+      points: number;
+      /** Not the first blow it took in this meeting. */
+      again: boolean;
+      x: number;
+      y: number;
+    }
+  /** A villager struck a beast (step 3.9): `killed` it or drove it off; the cause — its decision. */
+  | {
+      type: 'beast_struck';
+      villager: number;
+      sex: Sex;
+      species: string;
+      killed: boolean;
+      x: number;
+      y: number;
+    };
 
 export type EventType = EventBody['type'];
 

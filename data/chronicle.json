@@ -27,5 +27,12 @@
   { "id": "building", "level": "notable", "milestone": false, "text": "Построен ещё один {building} — строили {builders}" },
   { "id": "population", "level": "notable", "milestone": false, "text": "В роду уже {count}" },
   { "id": "animals_came", "level": "notable", "milestone": false, "text": "{animals}" },
-  { "id": "animals_gone", "level": "notable", "milestone": false, "text": "{animals}" }
+  { "id": "animals_gone", "level": "notable", "milestone": false, "text": "{animals}" },
+  { "id": "first_beasts", "level": "epochal", "milestone": true, "text": "{animals}. Таких глаз в темноте здесь ещё не видели" },
+  { "id": "beasts_came", "level": "notable", "milestone": false, "text": "{animals}" },
+  { "id": "beast_met", "level": "notable", "milestone": false, "text": "{name} {встретил|встретила} в лесу {animals}" },
+  { "id": "mauled", "level": "notable", "milestone": false, "text": "{name} ранен{|а} — {animals}" },
+  { "id": "beast_death", "level": "epochal", "milestone": true, "text": "Погиб{|ла} {name}, {age} — {reason}" },
+  { "id": "beast_killed", "level": "epochal", "milestone": true, "text": "{name} {убил|убила} {animals}" },
+  { "id": "beast_driven", "level": "notable", "milestone": false, "text": "{name} {отогнал|отогнала} {animals}" }
 ]

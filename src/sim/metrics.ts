@@ -13,6 +13,7 @@
  * The order here is the order of columns and of the console table.
  */
 import { DATA } from '../data/index.ts';
+import { BEAST_DEATHS } from '../data/tables.ts';
 import { type Animals, type AnimalTally, countAnimals } from './animals.ts';
 import { hasWorkFor } from './board.ts';
 import { bedsOf, sleepersOf } from './building.ts';
@@ -63,6 +64,10 @@ function inAgeBand(
 }
 
 /** What has happened to all the species since the creation (step 3.7). */
+function isBeast(reason: string): boolean {
+  return (BEAST_DEATHS as readonly string[]).includes(reason);
+}
+
 function tallied(world: { animals: Animals }, what: keyof AnimalTally): number {
   return Object.values(world.animals.tally).reduce((sum, tally) => sum + tally[what], 0);
 }
@@ -92,6 +97,24 @@ export const METRICS: readonly Metric[] = [
     tallied(world, 'came'),
   ),
   count('animals_gone', 'Вид животных исчез из округи', 'animals_gone'),
+  // Predators (step 3.9): how many live, what they ate, how they and people met.
+  gauge('wolves', 'Волков (на конец)', (world) => countAnimals(world, 'wolf')),
+  gauge('bears', 'Медведей (на конец)', (world) => countAnimals(world, 'bear')),
+  gauge('animals_eaten', 'Животных съели хищники с начала (на конец)', (world) =>
+    tallied(world, 'eaten'),
+  ),
+  count('beast_visits', 'Волчья стая выходила к стоянке', 'beasts_came', (e) => e.villager === 0),
+  count(
+    'beast_visits_dark',
+    '… и костёр не горел',
+    'beasts_came',
+    (e) => e.villager === 0 && !e.lit,
+  ),
+  count('beasts_met', 'Встречи с медведем в лесу', 'beasts_came', (e) => e.villager !== 0),
+  count('mauled', 'Ранены зверем', 'villager_mauled', (e) => !e.again),
+  count('beasts_driven', 'Отогнали зверя', 'beast_struck', (e) => !e.killed),
+  count('beasts_killed', 'Убили зверя', 'beast_struck', (e) => e.killed),
+  count('deaths_beast', 'Погибли от зверя', 'villager_died', (e) => isBeast(e.reason)),
   // Trodden ground (step 3.6): what covers it, whether a trail joins the camp and the water.
   gauge('trampled', 'Примятой травы (на конец), тайлов', (world) =>
     countCover(world.map, 'trampled'),
@@ -115,6 +138,7 @@ export const METRICS: readonly Metric[] = [
       e.reason !== 'childbirth' &&
       e.reason !== 'childhood' &&
       e.reason !== 'old_age' &&
+      !isBeast(e.reason) &&
       e.foodReachable &&
       e.waterReachable &&
       (e.reason !== 'cold' || e.warmReachable),

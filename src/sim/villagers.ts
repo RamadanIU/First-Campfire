@@ -55,6 +55,7 @@
 import type { BuildWork } from '../data/buildTables.ts';
 import { DATA } from '../data/index.ts';
 import { elderPace } from './aging.ts';
+import { strike, type Wound, woundPace } from './alarm.ts';
 import { bookTask, releaseTask, stir, type Task, workCause } from './board.ts';
 import { beginBuildwork, doBuildwork, enterShelter, openSite, stepOut } from './building.ts';
 import { searchBed, searchSite } from './buildingWork.ts';
@@ -117,6 +118,7 @@ import {
   searchLoose,
   searchPick,
   searchSeat,
+  searchWood,
   sitWorth,
   talkRoom,
   type Why,
@@ -193,7 +195,14 @@ export type WalkPurpose =
   | 'ready'
   /** Step 3.3: to a tree for poles or boughs, to the plot of a building. */
   | 'timber'
-  | 'site';
+  | 'site'
+  /** Step 3.9 (./alarm.ts): to the fire from a beast; at it; to a child in danger. */
+  | 'hide'
+  | 'defend'
+  | 'shield';
+
+/** Walks one runs (step 3.9): from a beast or at it. */
+const RUNS: ReadonlySet<WalkPurpose> = new Set(['hide', 'defend', 'shield']);
 
 /** Walks that are a part of work (step 2.7): the skilled go about them nimbler. */
 const WORK_WALKS: ReadonlySet<WalkPurpose> = new Set([
@@ -334,6 +343,12 @@ export type VillagerAction =
   | { kind: 'unload'; building: number; until: number }
   /** Works on `building` beside its plot (step 3.3), till tick `until` or the end of the stage. */
   | { kind: 'build'; building: number; def: string; stage: BuildWork; until: number }
+  /** Huddles by the fire while a beast is about (step 3.9, ./alarm.ts), till tick `until`. */
+  | { kind: 'cower'; until: number }
+  /** Stands facing the beasts, the spear levelled (step 3.9), till tick `until`. */
+  | { kind: 'guard'; until: number }
+  /** Strikes at beast `beast` (an animal's id) beside it; the blow falls at tick `until` (step 3.9). */
+  | { kind: 'strike'; beast: number; until: number }
   /**
    * An infant (step 2.3, GDD §4.3): carried in a sling by `carrier` (./family.ts) — it does not walk
    * or think; it is where its carrier is.
@@ -461,6 +476,12 @@ export interface Villager {
   log: Decision[];
   /** The body of one who died it carries to the burial ground (step 2.8, ./burial.ts), by id; or null. */
   bearing: number | null;
+  /** How safe it feels, 0…100 (step 3.9, ./alarm.ts, GDD §4.2). */
+  safety: number;
+  /** The wound a beast left it (step 3.9); null — whole. */
+  wound: Wound | null;
+  /** The event of the last meeting with beasts it reacted to (step 3.9); 0 — none. */
+  wary: number;
 }
 
 /**
@@ -724,6 +745,9 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile, made?: Newc
     log: [],
     bearing: null,
     inside: null,
+    safety: FULL,
+    wound: null,
+    wary: 0,
   };
   world.villagers.nextId += 1;
   world.villagers.list.push(villager);
@@ -780,6 +804,9 @@ export function addNewborn(
     log: [],
     bearing: null,
     inside: mother.inside,
+    safety: FULL,
+    wound: null,
+    wary: 0,
   };
   world.villagers.nextId += 1;
   world.villagers.list.push(villager);
@@ -986,6 +1013,80 @@ export function comeToCamp(world: World, villager: Villager): boolean {
   return true;
 }
 
+/** A tile by the fire for one far from it who found no free way to a seat; null — it is there already. */
+function wayBarred(world: World, villager: Villager): Tile | null {
+  const { camp } = world;
+  const far = Math.max(Math.abs(villager.x - camp.x), Math.abs(villager.y - camp.y));
+  return far > DATA.balance.fire.crowdTiles ? freeTileNear(world, camp.x, camp.y, villager) : null;
+}
+
+/**
+ * A beast is near (step 3.9, ./alarm.ts): `villager` drops what it was about and runs — to a place by
+ * the fire, to tile `to`, or stands where it is (`here`). `anew` — a decision of its own; else it goes on
+ * with the one it took. No way there — it stays.
+ */
+export function takeAlarm(
+  world: World,
+  villager: Villager,
+  activity: 'hide' | 'defend' | 'shield',
+  to: 'fire' | 'here' | Tile,
+  anew = true,
+): void {
+  stepOut(world, villager);
+  const steps: PlanStep[] = [activity === 'defend' ? 'guard' : 'cower'];
+  const plan: Plan = { activity, utility: 0, since: world.tick, steps };
+  if (anew) {
+    // Work is dropped at once: the task of the board is free again, the load lies where it was.
+    adopt(world, villager, plan, 'alarm');
+    if (villager.load) dropLoad(world, villager);
+  } else villager.plan.steps = steps;
+  if (to === 'fire') {
+    const found = searchSeat(world, villager);
+    if (found) {
+      walkFor(world, villager, activity, found);
+      return;
+    }
+  }
+  const goal = to === 'fire' ? wayBarred(world, villager) : to === 'here' ? null : to;
+  // To the fire people alone bar the way: it runs up to them, and they let it pass (`askWay`).
+  const way =
+    goal &&
+    (to === 'fire'
+      ? findPath(world.map, world.objects, villager, goal)
+      : planPath(world, villager, villager, goal));
+  if (!goal || !way?.ok || way.path.length === 0) {
+    nextStep(world, villager);
+    return;
+  }
+  villager.action = {
+    kind: 'walk',
+    purpose: activity,
+    goal: { ...goal },
+    path: [...way.path],
+    waited: 0,
+    source: null,
+  };
+}
+
+/** The danger is over (step 3.9): the one who still ran stops and thinks again. */
+export function calmDown(world: World, villager: Villager): void {
+  settle(world, villager, 'done', DATA.balance.villagers.giveWayTicks);
+}
+
+/** Beasts attack in the dark (step 3.9): `villager` goes to light the fire. False — it cannot. */
+export function kindleNow(world: World, villager: Villager): boolean {
+  const found = searchWood(world, villager);
+  if (!found) return false;
+  startPlan(
+    world,
+    villager,
+    { kind: 'kindle', utility: DATA.balance.fire.kindleUtility, ...found },
+    [],
+    null,
+  );
+  return true;
+}
+
 /** Rest: stand for a while (or `ticks`) before the next step. */
 function rest(world: World, villager: Villager, ticks = restTicks(world)): void {
   villager.action = { kind: 'idle', until: world.tick + ticks };
@@ -1072,7 +1173,11 @@ function stepTicks(world: World, villager: Villager): number {
   const elderMul = elderPace(villager, world.tick);
   const working = villager.action.kind === 'walk' && WORK_WALKS.has(villager.action.purpose);
   const skillMul = working ? skillSpeed(villager) : 1;
-  const speed = (isTrudging(villager) ? ground * hungrySpeed : ground) * elderMul * skillMul;
+  // Step 3.9: from a beast one runs; the wounded limp.
+  const running = villager.action.kind === 'walk' && RUNS.has(villager.action.purpose);
+  const runMul = (running ? DATA.balance.danger.runFactor : 1) * woundPace(villager);
+  const speed =
+    (isTrudging(villager) ? ground * hungrySpeed : ground) * elderMul * skillMul * runMul;
   return (walkTicksPerTile * (diagonal ? DIAGONAL : 1)) / speed;
 }
 
@@ -1384,6 +1489,12 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
       else fail(world, villager, 0);
       return;
     }
+    case 'cower':
+      villager.action = { kind: 'cower', until: world.tick + DATA.balance.danger.hideTicks };
+      return;
+    case 'guard':
+      villager.action = { kind: 'guard', until: world.tick + DATA.balance.danger.standTicks };
+      return;
     case 'go':
     case 'fetch':
     case 'fetch_wood':
@@ -2174,6 +2285,17 @@ function decide(world: World, villager: Villager): boolean {
       else if (how === 'failed') fail(world, villager, 0);
       break;
     }
+    case 'cower':
+    case 'guard':
+      if (world.tick >= action.until) nextStep(world, villager);
+      break;
+    case 'strike':
+      if (world.tick < action.until) break;
+      strike(world, villager, action);
+      // A blow over, it stands on, the spear levelled.
+      villager.plan.steps = ['guard'];
+      nextStep(world, villager);
+      break;
     case 'walk':
     case 'carried':
       break;

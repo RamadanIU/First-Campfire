@@ -21,7 +21,14 @@ import { calendarAt } from '../sim/calendar.ts';
 import { indexOfEvent, type WorldEvent } from '../sim/events.ts';
 import type { Sex } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
-import { BUILT, CHRONICLE_WORDS, capitalize, type FeedWho, namesList } from './texts.ts';
+import {
+  BEAST_TEXT,
+  BUILT,
+  CHRONICLE_WORDS,
+  capitalize,
+  type FeedWho,
+  namesList,
+} from './texts.ts';
 
 export interface ChronicleEntry {
   /** Id of the event in the journal. */
@@ -261,15 +268,37 @@ export function createChronicle(): Chronicle {
         count(event, 1, 'born');
         return;
       }
-      case 'villager_died':
+      case 'villager_died': {
         if (!people.has(event.villager)) {
           people.set(event.villager, { name: event.name, sex: event.sex, generation: 1 });
         }
-        add(event, first('death') ? 'first_death' : 'died', event.villager, {
+        const beast = event.reason === 'wolf' || event.reason === 'bear';
+        const kind = first('death') ? 'first_death' : beast ? 'beast_death' : 'died';
+        add(event, kind, event.villager, {
           age: CHRONICLE_WORDS.age(event.age),
           reason: CHRONICLE_WORDS.reason(event.reason),
         });
         count(event, -1, 'died');
+        return;
+      }
+      // Step 3.9: beasts.
+      case 'beasts_came':
+        if (event.villager !== 0) {
+          add(event, 'beast_met', event.villager, { animals: BEAST_TEXT.met(event.species) });
+        } else {
+          const kind = first('beasts') ? 'first_beasts' : 'beasts_came';
+          add(event, kind, 0, { animals: BEAST_TEXT.came(event.lit) });
+        }
+        return;
+      case 'villager_mauled':
+        if (!event.again) {
+          add(event, 'mauled', event.villager, { animals: BEAST_TEXT.attacked(event.species) });
+        }
+        return;
+      case 'beast_struck':
+        add(event, event.killed ? 'beast_killed' : 'beast_driven', event.villager, {
+          animals: BEAST_TEXT.struck(event.species, event.killed),
+        });
         return;
       case 'villager_buried':
         add(event, 'buried', event.villager, {
@@ -345,4 +374,11 @@ export const CHRONICLE_KINDS = [
   'first_item',
   'animals_came',
   'animals_gone',
+  'first_beasts',
+  'beasts_came',
+  'beast_met',
+  'mauled',
+  'beast_death',
+  'beast_killed',
+  'beast_driven',
 ] as const;

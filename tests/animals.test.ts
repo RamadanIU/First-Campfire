@@ -149,7 +149,9 @@ describe('численность (GDD §3.2: рождаемость и пред�
     for (const deer of of(world, 'deer')) takeAnimal(world, deer.id, HUNTER);
     expect(countAnimals(world, 'deer')).toBe(0);
     runWild(world, 20 * TICKS_PER_YEAR);
-    const came = world.events.list.find((event) => event.type === 'animals_came')!;
+    const came = world.events.list.find(
+      (event) => event.type === 'animals_came' && event.species === 'deer',
+    )!;
     expect(came).toMatchObject({ species: 'deer', cause: { kind: 'rule', rule: 'wilds' } });
     expect(countAnimals(world, 'deer')).toBeGreaterThan(DEER.group.min);
   });
