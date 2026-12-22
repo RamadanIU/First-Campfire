@@ -159,7 +159,14 @@ export function forget(world: World, id: number): void {
 }
 
 /** Work done side by side brings people together: carrying wood, the fire, the store. */
-const WORK: ReadonlySet<Activity> = new Set(['haul', 'kindle', 'stoke', 'store']);
+const WORK: ReadonlySet<Activity> = new Set([
+  'haul',
+  'kindle',
+  'stoke',
+  'store',
+  'supply',
+  'craft',
+]);
 
 /** Is the villager sitting at the fire (also talking seated)? */
 export function isSeated(villager: Villager): boolean {

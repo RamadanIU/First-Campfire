@@ -164,6 +164,9 @@ const WALKS_TO = {
   body: 'идёт к телу умершего',
   bear: 'несёт тело к месту погребения',
   mourn: 'идёт к могиле',
+  quarry: 'идёт за сырьём',
+  bench: 'идёт в мастерскую',
+  ready: 'идёт в мастерскую за готовой вещью',
 } as const;
 
 /**
@@ -188,6 +191,19 @@ const HANDLED: Readonly<Record<string, { with: string; what: string; forms: Form
     what: 'орехи',
     forms: ['горсть орехов', 'горсти орехов', 'горстей орехов'],
   },
+  // Raw materials and things made (step 3.1).
+  stones: { with: 'камнями', what: 'камни', forms: ['камень', 'камня', 'камней'] },
+  flint: { with: 'кремнем', what: 'кремень', forms: ['кремень', 'кремня', 'кремней'] },
+  sticks: { with: 'палками', what: 'палки', forms: ['палку', 'палки', 'палок'] },
+  bast: { with: 'лыком', what: 'лыко', forms: ['полосу лыка', 'полосы лыка', 'полос лыка'] },
+  hand_axe: { with: 'рубилом', what: 'рубило', forms: ['рубило', 'рубила', 'рубил'] },
+  stone_knife: {
+    with: 'каменным ножом',
+    what: 'каменный нож',
+    forms: ['каменный нож', 'каменных ножа', 'каменных ножей'],
+  },
+  stake_spear: { with: 'копьём', what: 'копьё', forms: ['копьё', 'копья', 'копий'] },
+  bast_basket: { with: 'корзиной', what: 'корзину', forms: ['корзину', 'корзины', 'корзин'] },
 };
 
 function handled(resource: string, name: (resource: string) => string) {
@@ -220,7 +236,9 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
         return `идёт за ${handled(action.source.resource, name).with}`;
       }
       if (action.purpose === 'carry' && villager.load) {
-        const to = villager.plan.activity === 'store' ? 'в запас' : 'в кучу';
+        const { activity } = villager.plan;
+        const to =
+          activity === 'store' ? 'в запас' : activity === 'supply' ? 'в мастерскую' : 'в кучу';
         return `несёт ${resourceCount(villager.load.resource, villager.load.count, name)} ${to}`;
       }
       if (action.purpose === 'fetch' || action.purpose === 'carry') return 'носит в кучу';
@@ -237,13 +255,21 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       if (action.purpose === 'feed' && villager.load) {
         return `несёт ребёнку ${resourceCount(villager.load.resource, villager.load.count, name)}`;
       }
+      if (action.source?.kind === 'quarry' || action.source?.kind === 'ready') {
+        return `идёт за ${handled(action.source.resource, name).with}`;
+      }
+      if (action.source?.kind === 'bench') {
+        return `идёт мастерить ${handled(action.source.recipe, name).what}`;
+      }
       return WALKS_TO[action.purpose];
     case 'pick_up':
       return `подбирает ${handled(action.resource, name).what}`;
     case 'put_down':
       return villager.plan.activity === 'store' || villager.plan.activity === 'feed'
         ? `складывает ${handled(action.resource, name).what} в запас`
-        : `складывает ${handled(action.resource, name).what} в кучу`;
+        : villager.plan.activity === 'supply'
+          ? `складывает ${handled(action.resource, name).what} в мастерской`
+          : `складывает ${handled(action.resource, name).what} в кучу`;
     case 'eat':
       return `ест ${name(action.food).toLowerCase()}`;
     case 'eat_stored':
@@ -282,6 +308,12 @@ export function doingOf(villager: Villager, name: (resource: string) => string):
       return 'предаёт тело земле';
     case 'mourn':
       return action.funeral ? 'провожает умершего' : 'стоит у могилы';
+    case 'collect':
+      return `добывает ${handled(action.resource, name).what}`;
+    case 'craft':
+      return `мастерит ${handled(action.recipe, name).what}`;
+    case 'equip':
+      return `берёт себе ${handled(action.resource, name).what}`;
     case 'carried':
       return carriedText(villager);
   }
@@ -372,6 +404,9 @@ export const ACTIVITY_NAME: Record<Activity, string> = {
   bury: 'похоронить',
   mourn: 'проводить',
   visit: 'к могиле',
+  supply: 'сырьё для вещей',
+  craft: 'мастерить',
+  equip: 'взять вещь',
   come: 'к стоянке',
   order: 'приказ',
 };
@@ -407,6 +442,9 @@ const STEP_NAME: Record<PlanStep, string> = {
   to_grave: 'отнести к месту погребения',
   bury: 'предать земле',
   mourn: 'постоять у могилы',
+  collect: 'добыть сырьё',
+  craft: 'сделать вещь',
+  equip: 'взять готовую вещь',
 };
 
 /** A score of the mind: «0,52». */
@@ -585,6 +623,10 @@ export function describeEvent(event: WorldEvent): string {
       return `не осталось животных: ${event.species}`;
     case 'grave_visited':
       return `житель ${event.villager} пришёл к могиле жителя ${event.dead}`;
+    case 'item_crafted':
+      return `житель ${event.villager} ${event.sex === 'male' ? 'сделал' : 'сделала'} ${HANDLED[event.item]?.what ?? event.item}${event.own ? ' себе' : ' для других'}${event.first ? ' (первое изделие этого вида)' : ''}`;
+    case 'gear_worn':
+      return `у жителя ${event.villager} износилось: ${HANDLED[event.item]?.what ?? event.item}`;
     case 'fire_lit':
       return `${event.sex === 'male' ? 'развёл' : 'развела'} костёр житель ${event.villager}${event.first ? ' (первый костёр стоянки)' : ''}`;
     case 'fire_out':
@@ -696,6 +738,14 @@ export function feedText(event: WorldEvent, who: FeedWho | undefined): string | 
     default:
       return null;
   }
+}
+
+/**
+ * The first thing of its kind (step 3.1): «Зоран сделал первое рубило». `first` — of the recipe
+ * (data/recipes.json).
+ */
+export function firstItemText(who: FeedWho | undefined, sex: Sex, first: string): string {
+  return `${capitalize(who?.name ?? WHO[sex])} ${bySex(sex, 'сделал', 'сделала')} ${first}`;
 }
 
 /**
@@ -1092,6 +1142,12 @@ export function whyOf(villager: Villager, decision: Decision | undefined, night:
       return `умер близкий человек — ${bySex(sex, 'пришёл', 'пришла')} проводить`;
     case 'visit':
       return 'тоскует по ушедшему близкому — навещает могилу';
+    case 'supply':
+      return 'не всем хватает орудий и корзин — нужно сырьё для них';
+    case 'craft':
+      return 'сырьё готово — с орудиями и корзиной работа спорится';
+    case 'equip':
+      return 'в мастерской лежит готовая вещь, а такой у себя нет';
     case 'come':
       return `${bySex(sex, 'странник', 'странница')} — ${bySex(sex, 'увидел', 'увидела')} дым стоянки и идёт к людям`;
     case 'order':
@@ -1117,6 +1173,8 @@ const AHEAD_WORDS: Readonly<Record<string, string>> = {
   play: 'поиграть',
   follow: 'за старшими',
   feed: 'покормить ребёнка',
+  craft: 'мастерить',
+  supply: 'за сырьём',
 };
 
 /**
@@ -1266,6 +1324,12 @@ export const CARD = {
     `${memory} ${points > 0 ? '+' : '−'}${Math.abs(points)}`,
   /** Its traits colour the mood: «весёлый нрав». */
   moodTraits: (nouns: readonly string[]) => nouns.join(', '),
+  /** Things of its own (step 3.1): «Рубило — прослужит долго». */
+  things: 'Вещи',
+  thingsEmpty: 'Пока нет — ни корзины, ни орудий',
+  /** How worn a thing is, by the share of its uses left (0…1). */
+  wear: (left: number) =>
+    left > 0.6 ? 'прослужит долго' : left > 0.2 ? 'ещё послужит' : 'скоро износится',
   memory: 'Память',
   memoryEmpty: (sex: Sex) => `Пока ничего не ${bySex(sex, 'запомнил', 'запомнила')}`,
   portrait: (name: string) => `Портрет: ${name}`,
@@ -1637,6 +1701,13 @@ export const DATA_SCENE = {
     'Ждёт',
   ],
   skillPhysical: (physical: boolean) => (physical ? 'да' : 'нет'),
+  made: (file: string) => `Изделия — ${file}`,
+  madeMeta:
+    'GDD §5.2, шаг 3.1: вещи делают на мастерской у стоянки из сырья, собранного с валунов и деревьев (data/materials.json). Вещь служит заданное число раз — ходок или собранных порций — и изнашивается; что поселение умеет делать, — в data/abilities.json.',
+  madeHeads: ['Изделие · id', 'Из чего', 'Работа', 'Помогает', 'Служит, раз', 'Нужно умение'],
+  need: (name: string, count: number) => (count > 1 ? `${name} ×${count}` : name),
+  thingCarry: (times: string, works: string) => `ноша ×${times}: ${works}`,
+  thingSpeed: (times: string, works: string) => `быстрее ×${times}: ${works}`,
   traits: (file: string) => `Черты характера — ${file}`,
   traitsMeta:
     'У жителя 3–4 черты (GDD §4.5, шаг 2.6): каждая у ребёнка с шансом 40 % — от отца или матери, 30 % — складывается в детстве (голод, потеря родителя) или перенимается у растивших к 15 годам, остальное — случайно по весу. Двух черт из одной пары не бывает. Черты меняют охоту к занятиям (множитель «характер» GDD §2.3) и ладят или ссорят в разговоре (GDD §4.7).',
@@ -1670,6 +1741,9 @@ export const DATA_SCENE = {
     bury: 'хоронить',
     mourn: 'провожать',
     visit: 'навещать могилы',
+    supply: 'сырьё для вещей',
+    craft: 'мастерить',
+    equip: 'брать готовое',
     roam_reach: 'даль прогулок',
     mood: 'настроение',
     learning: 'учёба',

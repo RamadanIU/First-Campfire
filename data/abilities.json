@@ -1,0 +1,6 @@
+[
+  { "id": "fire", "name": "Огонь", "hint": "развести и сберечь костёр", "start": true },
+  { "id": "stone_working", "name": "Обработка камня", "hint": "оббить камень и кремень: рубило, нож", "start": true },
+  { "id": "woodworking", "name": "Обработка дерева", "hint": "заострить кол для копья", "start": true },
+  { "id": "weaving", "name": "Плетение", "hint": "сплести корзину из лыка", "start": true }
+]

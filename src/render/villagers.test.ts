@@ -48,6 +48,8 @@ function villager(fields: Partial<Villager> = {}): Villager {
     genes: genomeOf(),
     character: { traits: [], forming: 0 },
     brought: 0,
+    gear: [],
+    noCraft: 0,
     skills: noSkills(),
     home: { x: 0, y: 0 },
     x: 10,

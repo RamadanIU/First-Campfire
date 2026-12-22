@@ -112,6 +112,23 @@ export const STILL: Placement[] = [
   },
   { sprite: 'carry_bundle', x: 176, y: 96, over: true },
   { sprite: 'campfire', x: 168, y: 154, animation: 'burning' },
+  // The workshop on the ground (step 3.1): one knaps an axe, one weaves a basket, one sharpens a
+  // stake; two with their things — baskets on the back, a spear and an axe in the hand, a knife.
+  { sprite: 'workshop', x: 176, y: 200 },
+  { sprite: 'man', x: 154, y: 202, animation: 'knap_e' },
+  { sprite: 'craft_knap', x: 154, y: 202, animation: 'e', over: true },
+  { sprite: 'woman', x: 198, y: 204, animation: 'weave_w', swap: { hair_brown: 'hair_chestnut' } },
+  { sprite: 'craft_weave', x: 198, y: 204, animation: 'w', over: true },
+  { sprite: 'man', x: 176, y: 188, animation: 'weave_s', swap: { hair_brown: 'hair_black' } },
+  { sprite: 'craft_whittle', x: 176, y: 188, animation: 's', over: true },
+  { sprite: 'man', x: 222, y: 208, animation: 'idle_e', swap: { hair_brown: 'hair_red' } },
+  { sprite: 'worn_basket', x: 222, y: 208, animation: 'e', over: true },
+  { sprite: 'held_spear', x: 222, y: 201, animation: 'e', over: true },
+  { sprite: 'woman', x: 146, y: 236, animation: 'idle_n' },
+  { sprite: 'worn_basket', x: 146, y: 236, animation: 'n', over: true },
+  { sprite: 'held_axe', x: 151, y: 229, animation: 'e', over: true },
+  { sprite: 'man', x: 166, y: 236, animation: 'idle_s', swap: { hair_brown: 'hair_blond' } },
+  { sprite: 'held_knife', x: 160, y: 229, animation: 'w', over: true },
   // The river banks.
   { sprite: 'stone', x: 238, y: 104 },
   { sprite: 'stone', x: 318, y: 282 },

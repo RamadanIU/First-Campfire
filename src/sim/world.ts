@@ -10,6 +10,7 @@
 import { agingSystem } from './aging.ts';
 import { type Animals, animalsSystem, createAnimals, settleAnimals } from './animals.ts';
 import { burialSystem, createDead, type Dead } from './burial.ts';
+import { type Crafts, createCrafts } from './craft.ts';
 import { createJournal, type EventJournal, emit, journalSystem } from './events.ts';
 import { familySystem } from './family.ts';
 import { createFire, type Fire, fireSystem } from './fire.ts';
@@ -85,6 +86,8 @@ export interface World {
   items: Items;
   /** The campfire on the middle of the camp (./fire.ts, step 1.9). */
   fire: Fire;
+  /** Crafts (step 3.1, ./craft.ts): what the settlement can do and has made. */
+  crafts: Crafts;
   /** The weather now (./weather.ts, step 1.10); the temperature follows from it and the calendar. */
   weather: Weather;
   /** Relations of acquaintances (./social.ts, step 2.2), sorted by the pair. */
@@ -172,6 +175,7 @@ export function createWorld(seed: number, options: WorldOptions = {}): World {
     camp: createCamp(map, objects),
     items: createItems(),
     fire: createFire(),
+    crafts: createCrafts(),
     weather: createWeather(rng.weather),
     relations: [],
     dead: createDead(),

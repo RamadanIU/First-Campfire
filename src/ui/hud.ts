@@ -153,8 +153,15 @@ function feedIcon(entry: FeedEntry, world: World): string {
     case 'trait_formed':
       return 'hud_people';
     // Step 2.7: a skill's new level.
-    case 'skill_level':
-      return 'berries';
+    case 'skill_level': {
+      const event = findEvent(world, entry.id);
+      return event?.type === 'skill_level' && event.skill === 'crafting' ? 'hand_axe' : 'berries';
+    }
+    // Step 3.1: the first thing of its kind made in the kin.
+    case 'item_crafted': {
+      const event = findEvent(world, entry.id);
+      return event?.type === 'item_crafted' ? DATA.resources.get(event.item).sprite : 'hand_axe';
+    }
     // Step 3.7: a species is gone from the land, or strays came again.
     case 'animals_came':
     case 'animals_gone':
@@ -404,6 +411,13 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     h('h3', 'hud-card-heading', CARD.skills),
     skillRows,
   );
+  const thingRows = h('div', 'hud-card-things');
+  const cardThings = h(
+    'section',
+    'hud-card-section',
+    h('h3', 'hud-card-heading', CARD.things),
+    thingRows,
+  );
   const geneRows = h('dl', 'hud-card-family hud-card-genes');
   const cardGenes = h(
     'section',
@@ -424,6 +438,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     cardDoing,
     cardWhy,
     cardScales,
+    cardThings,
     cardFamily,
     cardTraits,
     cardSkills,
@@ -547,6 +562,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   let shownPortrait = '';
   let shownGenes: number | null = null;
   let shownTraits = '';
+  let shownThings = '';
   let shownSkills = '';
   let shownMood = '';
 
@@ -666,6 +682,34 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     traitRows.replaceChildren(...rows);
   };
 
+  /** Things of its own (step 3.1): the icon, the name and how long it will serve; a child's — none. */
+  const showThings = (villager: Villager) => {
+    const rows = villager.gear.map((thing) => {
+      const { name, sprite } = DATA.resources.get(thing.resource);
+      return { name, sprite, wear: CARD.wear(thing.left / DATA.gear.get(thing.resource).uses) };
+    });
+    const stage = stageOf(villager, world.tick);
+    cardThings.hidden = rows.length === 0 && stage !== 'adult' && stage !== 'elder';
+    const key = JSON.stringify(rows);
+    if (key === shownThings) return;
+    shownThings = key;
+    if (rows.length === 0) {
+      thingRows.replaceChildren(h('p', 'hud-card-thing-none', CARD.thingsEmpty));
+      return;
+    }
+    thingRows.replaceChildren(
+      ...rows.map(({ name, sprite, wear }) =>
+        h(
+          'div',
+          'hud-card-thing',
+          h('span', 'hud-card-thing-icon', source.icon(sprite, 2)),
+          h('span', 'hud-card-thing-name', name),
+          h('span', 'hud-card-thing-wear', wear),
+        ),
+      ),
+    );
+  };
+
   /**
    * Skills (step 2.7): those practised now, and any other it has; the level of mastery and whom it
    * learns from (if one taught it within a day).
@@ -775,6 +819,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
       shownPortrait = '';
       shownGenes = null;
       shownTraits = '';
+      shownThings = '';
       shownSkills = '';
       shownMood = '';
     }
@@ -842,6 +887,7 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     showRelations(villager);
     showMood(villager);
     showTraits(villager);
+    showThings(villager);
     showSkills(villager);
     showGenes(villager);
     showMemory(villager);
@@ -875,6 +921,8 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
     setText(cardDoing, CARD.rest(dead.rest.kind));
     showFamily(dead, dead.died);
     showTraits(dead);
+    // Its things went into the grave with it (step 3.1).
+    cardThings.hidden = true;
     showSkills(dead);
     showGenes(dead);
     showMemory(dead);

@@ -26,9 +26,11 @@ describe('лента событий', () => {
     const before = feed.entries;
     runTicks(world, 2000);
     expect(world.events.list.length).toBeGreaterThan(20);
-    // The only news of these days: the fire lit on the first day (step 1.9).
+    // The only news of these days: the fire lit on the first day (step 1.9), the first things made
+    // in the kin (step 3.1).
     feed.update(world);
-    expect(feed.entries.filter((e) => e.type !== 'fire_lit')).toEqual(before);
+    const news = ['fire_lit', 'item_crafted'];
+    expect(feed.entries.filter((e) => !news.includes(e.type))).toEqual(before);
     expect(feed.entries.filter((e) => e.type === 'fire_lit')).toHaveLength(1);
     expect(feed.update(world)).toBe(false);
   });

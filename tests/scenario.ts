@@ -16,6 +16,7 @@ import { DATA } from '../src/data/index.ts';
 import { calendarAt } from '../src/sim/calendar.ts';
 import { indexOfEvent, type WorldEvent } from '../src/sim/events.ts';
 import { mouthsOf } from '../src/sim/family.ts';
+import { carryFactor } from '../src/sim/gear.ts';
 import {
   canHold,
   countAll,
@@ -181,9 +182,14 @@ export function brokenRules(world: World): string[] {
   const all = countAll(world);
   const total = Object.values(all).reduce((sum, n) => sum + n, 0);
   const { burned, rotted, eaten, spoiled, made, picked } = world.items;
-  if (total + burned + rotted + eaten + spoiled !== made + picked) {
+  // Step 3.1: raw materials from the map become things, and things wear out.
+  const { gathered, crafted, used, worn } = world.items;
+  if (
+    total + burned + rotted + eaten + spoiled + used + worn !==
+    made + picked + gathered + crafted
+  ) {
     broken.push(
-      `предметов ${total}, сожжено ${burned}, сгнило ${rotted}, съедено ${eaten}, испортилось ${spoiled}, а упало ${made} и собрано ${picked} (тик ${world.tick})`,
+      `предметов ${total}, сожжено ${burned}, сгнило ${rotted}, съедено ${eaten}, испортилось ${spoiled}, ушло в изделия ${used}, износилось ${worn}, а упало ${made}, собрано ${picked}, добыто ${gathered} и сделано ${crafted} (тик ${world.tick})`,
     );
   }
   const tiles = new Set<string>();
@@ -209,7 +215,8 @@ export function brokenRules(world: World): string[] {
   for (const villager of world.villagers.list) {
     const load = villager.load;
     if (!load) continue;
-    if (load.count < 1 || load.count > stackOf(load.resource)) {
+    // Step 3.1: with a basket — twice as much.
+    if (load.count < 1 || load.count > stackOf(load.resource) * carryFactor(villager)) {
       broken.push(`ноша жителя ${villager.id}: ${load.count}`);
     }
     if (ids.includes(load.id)) broken.push(`id ноши ${load.id} и на земле`);
@@ -222,6 +229,7 @@ export function brokenRules(world: World): string[] {
       action.kind === 'stoke' ||
       action.kind === 'pick' ||
       action.kind === 'feed' ||
+      action.kind === 'collect' ||
       (action.kind === 'walk' &&
         (action.purpose === 'fetch' ||
           action.purpose === 'carry' ||
