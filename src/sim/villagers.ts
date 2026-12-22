@@ -65,7 +65,7 @@ import {
   plotFor,
   takeUp,
 } from './burial.ts';
-import { calendarAt } from './calendar.ts';
+import { calendarAt, PHASE_START } from './calendar.ts';
 import { beginCraftwork, doCraftwork } from './craft.ts';
 import { type Cause, emit } from './events.ts';
 import { handsOf, hungryChildFor, isChild, tryUnite, workTicks } from './family.ts';
@@ -1534,9 +1534,20 @@ function pickUp(
 }
 
 /**
+ * How much farther the villager may go for one more thing to its armful and still be home before the
+ * night falls (step 3.2; there and back over the straight way): caught by the night far from the pile,
+ * one either throws the load down or loses the sleep.
+ */
+function daylightReach(world: World, villager: Villager): number {
+  const left = PHASE_START.night - calendarAt(world.tick).tickOfDay;
+  return Math.max(0, (left / paceOf(villager) - straightWay(villager, world.camp)) / 2);
+}
+
+/**
  * Gathering an armful: while the hands are not full and more of it lies near (`items.gatherTiles`
  * of the way, farther for the skilled — step 2.7, ./skills.ts `gatherReach`; in the cold — step
- * 1.10 — no farther than `coldReach`; in the evening — not at all), go for that too — fetch and
+ * 1.10 — no farther than `coldReach`; in the evening — not at all; step 3.2 — while it can be home by
+ * the night, `daylightReach`), go for that too — fetch and
  * pick up again; otherwise on to the pile.
  */
 function gather(world: World, villager: Villager): void {
@@ -1554,7 +1565,11 @@ function gather(world: World, villager: Villager): void {
     // In the cold (step 1.10) no farther than one's warmth lasts on the way home.
     const more = searchLoose(world, villager, {
       resource: load.resource,
-      maxCost: Math.min(gatherReach(villager), coldReach(world, villager)),
+      maxCost: Math.min(
+        gatherReach(villager),
+        coldReach(world, villager),
+        daylightReach(world, villager),
+      ),
     });
     if (more) {
       villager.plan.steps.unshift('pick_up', 'gather');
@@ -1575,7 +1590,7 @@ function gatherFood(world: World, villager: Villager, load: Stack): void {
     const more = searchPick(
       world,
       villager,
-      Math.min(gatherReach(villager), coldReach(world, villager)),
+      Math.min(gatherReach(villager), coldReach(world, villager), daylightReach(world, villager)),
     );
     if (
       more?.source.kind === 'bush' &&

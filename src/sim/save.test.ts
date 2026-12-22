@@ -675,6 +675,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.kind = "craft"',
   'villagers.list[].action.kind = "drink"',
   'villagers.list[].action.kind = "eat"',
+  'villagers.list[].action.kind = "equip"',
   'villagers.list[].action.kind = "gaze"',
   'villagers.list[].action.kind = "idle"',
   'villagers.list[].action.kind = "kindle"',
@@ -707,6 +708,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.source.kind = "item"',
   'villagers.list[].action.source.kind = "pile"',
   'villagers.list[].action.source.kind = "quarry"',
+  'villagers.list[].action.source.kind = "ready"',
   'villagers.list[].action.source.kind = "spot"',
   'villagers.list[].action.source.kind = "store"',
   'villagers.list[].action.source.kind = "villager"',
@@ -804,6 +806,7 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].log[].options[].kind = "craft"',
   'villagers.list[].log[].options[].kind = "drink"',
   'villagers.list[].log[].options[].kind = "eat"',
+  'villagers.list[].log[].options[].kind = "equip"',
   'villagers.list[].log[].options[].kind = "haul"',
   'villagers.list[].log[].options[].kind = "kindle"',
   'villagers.list[].log[].options[].kind = "rest"',
@@ -1025,7 +1028,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   22: 'ae550df7b778d634', // step 3.7: wild animals — herds, hares, fish, their groups and tally; the stream `animals`
   23: '6a3bf1d9091b30c5', // step 3.1: the workshop, crafts (abilities, things made), villagers' gear, new counters of items
   24: '3e94c30e56297e50', // step 3.6: the cover of the ground and its wear
-  25: '13dfa07a091ec6a0', // step 3.2: the board of needs, tasks and refusals of villagers, needs in reasons
+  25: '7a050ea01bc42972', // step 3.2: the board of needs, tasks and refusals of villagers, needs in reasons
 };
 
 describe('форма мира и версия формата сохранения', () => {
