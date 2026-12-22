@@ -508,7 +508,6 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].kin: null',
   'events.list[].kinship: number',
   'events.list[].level: string',
-  'events.list[].lit: boolean',
   'events.list[].lit: number',
   'events.list[].mother: number',
   'events.list[].name: string',
@@ -535,8 +534,6 @@ const CURRENT_SHAPE: string[] = [
   'events.list[].tick: number',
   'events.list[].to: string',
   'events.list[].twin: boolean',
-  'events.list[].type = "animals_came"',
-  'events.list[].type = "beasts_came"',
   'events.list[].type = "building_begun"',
   'events.list[].type = "building_finished"',
   'events.list[].type = "fire_lit"',
@@ -780,7 +777,6 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].action.kind = "equip"',
   'villagers.list[].action.kind = "fell"',
   'villagers.list[].action.kind = "gaze"',
-  'villagers.list[].action.kind = "guard"',
   'villagers.list[].action.kind = "idle"',
   'villagers.list[].action.kind = "kindle"',
   'villagers.list[].action.kind = "pick_up"',
@@ -910,7 +906,6 @@ const CURRENT_SHAPE: string[] = [
   'villagers.list[].load: object',
   'villagers.list[].log: array',
   'villagers.list[].log[].ahead: null',
-  'villagers.list[].log[].ahead: string',
   'villagers.list[].log[].bar: null',
   'villagers.list[].log[].bar: number',
   'villagers.list[].log[].from: string',
@@ -1155,7 +1150,7 @@ const SHAPE_HISTORY: Record<number, string> = {
   24: '3e94c30e56297e50', // step 3.6: the cover of the ground and its wear
   25: '7a050ea01bc42972', // step 3.2: the board of needs, tasks and refusals of villagers, needs in reasons
   26: '3fba3a47f2b1e5e8', // step 3.9: predators — packs, remains; wounds, safety; the stream `predators`
-  27: 'e3b7cca16be02e4c', // step 3.3: buildings, one's shelter, felling, unloading and building, what was built in
+  27: '403c13fcc42a81f0', // step 3.3: buildings, one's shelter, felling, unloading and building, what was built in
 };
 
 describe('форма мира и версия формата сохранения', () => {

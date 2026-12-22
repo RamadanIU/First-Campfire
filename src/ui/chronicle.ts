@@ -372,6 +372,8 @@ export const CHRONICLE_KINDS = [
   'skill_master',
   'population',
   'first_item',
+  'building',
+  'first_building',
   'animals_came',
   'animals_gone',
   'first_beasts',
