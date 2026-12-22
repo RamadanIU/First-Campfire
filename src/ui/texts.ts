@@ -546,6 +546,7 @@ const RULE_CAUSE: Record<Extract<Cause, { kind: 'rule' }>['rule'], string> = {
   rain: 'залило дождём',
   age: 'старость',
   wanderers: 'стоянку увидели издалека',
+  wilds: 'жизнь дикой природы',
 };
 
 /** An event of the journal in words, as the debug journal shows it. */
@@ -577,6 +578,10 @@ export function describeEvent(event: WorldEvent): string {
       return `${event.sex === 'male' ? 'погребён' : 'погребена'} житель ${event.villager} ${event.name} (хоронил житель ${event.by}${event.mourners.length > 0 ? `, провожали ${event.mourners.join(', ')}` : ''})`;
     case 'wanderers_seen':
       return `с края земли к стоянке идут странники: ${event.names.map((name, i) => `${name} (житель ${event.villagers[i]})`).join(', ')}`;
+    case 'animals_came':
+      return `с края земли пришли животные: ${event.species}, ${event.count}`;
+    case 'animals_gone':
+      return `не осталось животных: ${event.species}`;
     case 'grave_visited':
       return `житель ${event.villager} пришёл к могиле жителя ${event.dead}`;
     case 'fire_lit':
@@ -1555,6 +1560,24 @@ export const DATA_SCENE = {
     'Еда на нём',
     'Роняет',
     'Спрайт',
+  ],
+  animals: (file: string) => `Животные — ${file}`,
+  animalsMeta:
+    'Дикие животные (GDD §3.2, шаг 3.7): земля кормит столько, сколько помещается по площади, — до этого предела они размножаются; кого берут чаще, чем рождается, тех не остаётся, и пришлые приходят с края земли лишь через годы. Стада держатся вместе, пасутся, на рассвете идут к воде, сторонятся людей и шума стоянки.',
+  habitats: { land: 'суша', water: 'вода' },
+  animalLimit: (tiles: string) => `одно на ${tiles} тайлов`,
+  animalYears: (adult: string, life: string) => `взрослый с ${adult} · живёт ${life}`,
+  animalShy: (person: string, camp: string) => `человек ближе ${person} · стоянка ближе ${camp}`,
+  animalHeads: [
+    '',
+    'Название · id',
+    'Где живёт',
+    'В группе',
+    'Предел',
+    'Приплод',
+    'Возраст, лет',
+    'Тиков на тайл: шаг / бег',
+    'Убегает',
   ],
   names: (file: string) => `Имена — ${file}`,
   namesMeta:

@@ -26,11 +26,12 @@ export type Cause =
    * A law of the world itself: `genesis` (the world's creation), `calendar` (time passing), `fuel`
    * (step 1.9: the wood of a fire burnt out), `weather` (step 1.10: the weather changed by itself),
    * `rain` (step 1.10: the rain soaked the fire out), `age` (step 2.8: one died of old age),
-   * `wanderers` (step 2.9: strangers came by the camp seen from afar, GDD §2.5).
+   * `wanderers` (step 2.9: strangers came by the camp seen from afar, GDD §2.5), `wilds` (step 3.7: the
+   * life of wild animals).
    */
   | {
       kind: 'rule';
-      rule: 'genesis' | 'calendar' | 'fuel' | 'weather' | 'rain' | 'age' | 'wanderers';
+      rule: 'genesis' | 'calendar' | 'fuel' | 'weather' | 'rain' | 'age' | 'wanderers' | 'wilds';
     }
   /** Another event of the journal, by id. */
   | { kind: 'event'; event: number }
@@ -287,7 +288,17 @@ export type EventBody =
    * A villager came to the grave of one close to it (step 2.8): `dead` — who lies there. The cause is
    * its decision to visit.
    */
-  | { type: 'grave_visited'; villager: number; dead: number; x: number; y: number };
+  | { type: 'grave_visited'; villager: number; dead: number; x: number; y: number }
+  /**
+   * Animals of a species that had (almost) died out came again from the edge of the land (step 3.7,
+   * GDD §3.2); the cause is the rule `wilds`.
+   */
+  | { type: 'animals_came'; species: string; count: number; x: number; y: number }
+  /**
+   * The last animal of a species is gone from the land (step 3.7): the cause — what took it (a
+   * hunter's decision, or the rule `wilds`: old age).
+   */
+  | { type: 'animals_gone'; species: string; x: number; y: number };
 
 export type EventType = EventBody['type'];
 

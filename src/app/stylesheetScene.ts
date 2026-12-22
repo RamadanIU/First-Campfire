@@ -218,6 +218,15 @@ export const STILL: Placement[] = [
   { sprite: 'grave', x: 476, y: 190, animation: 'fresh' },
   { sprite: 'shroud', x: 474, y: 212 },
   { sprite: 'shroud_small', x: 478, y: 226 },
+  // Wild animals (step 3.7) — out of the ×4 close-up: a stag, a doe and a fawn on the glade in the
+  // north-east, a hare in the south-west, fish in the river.
+  { sprite: 'deer_stag', x: 400, y: 92, animation: 'stand_w', phase: 0 },
+  { sprite: 'deer_doe', x: 392, y: 66, animation: 'graze_e', phase: 600 },
+  { sprite: 'deer_fawn', x: 420, y: 62, animation: 'stand_w', phase: 1200 },
+  { sprite: 'hare', x: 140, y: 260, animation: 'graze_w', phase: 300 },
+  { sprite: 'fish_shadow', x: 312, y: 70, animation: 'deep_s', over: true },
+  { sprite: 'fish_shadow', x: 292, y: 126, animation: 'deep_n', over: true, phase: 300 },
+  { sprite: 'fish_leap', x: 306, y: 204, animation: 'leap_e', over: true },
   // Flowers and tall grass on the glades.
   { sprite: 'flowers', x: 206, y: 222 },
   { sprite: 'flowers', x: 150, y: 214 },

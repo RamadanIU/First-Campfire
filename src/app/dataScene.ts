@@ -187,6 +187,45 @@ function describeValue(field: Field<unknown>, value: unknown): string {
   return typeof value === 'number' ? withUnit(value, field.unit) : String(value);
 }
 
+export interface AnimalRow {
+  readonly id: string;
+  readonly name: string;
+  /** A male, a female, a young one. */
+  readonly sprites: readonly string[];
+  readonly habitat: string;
+  readonly group: string;
+  readonly limit: string;
+  readonly young: string;
+  readonly years: string;
+  readonly pace: string;
+  readonly shy: string;
+}
+
+/** Species of wild animals (step 3.7). */
+export function animalRows(data: GameData): AnimalRow[] {
+  const span = (min: number, max: number) =>
+    min === max ? formatNumber(min) : `${formatNumber(min)}–${formatNumber(max)}`;
+  return data.animals.records.map((kind) => {
+    const { group, young, years, pace, shy, sprites } = kind;
+    const seasons = young.seasons.map((season) => SEASON_NAME[season]).join(', ');
+    return {
+      id: kind.id,
+      name: kind.name,
+      sprites: [sprites.male, sprites.female, sprites.young],
+      habitat: DATA_SCENE.habitats[kind.habitat],
+      group: span(group.min, group.max),
+      limit: DATA_SCENE.animalLimit(formatNumber(kind.tilesEach)),
+      young: `${seasons} · ${young.chance} % · ${span(young.min, young.max)}`,
+      years: DATA_SCENE.animalYears(formatNumber(years.adult), span(years.lifeMin, years.lifeMax)),
+      pace: `${pace.walk} / ${pace.run}`,
+      shy:
+        shy.flee === 0
+          ? DATA_SCENE.none
+          : DATA_SCENE.animalShy(formatNumber(shy.flee), formatNumber(shy.camp)),
+    };
+  });
+}
+
 /** Every number of balance.json with its meaning, by section; documented by the schema. */
 export function balanceGroups(data: GameData): BalanceGroup[] {
   const sections = TABLES.balance.schema.fields!;
@@ -392,6 +431,30 @@ function objectPicture(sheet: SpriteSheet, sprite: string, animation: string): H
   return canvas;
 }
 
+/** The looks of a species in a row on the grass (fish — on the water): a male, a female, a young one. */
+function animalPicture(sheet: SpriteSheet, row: AnimalRow, water: boolean): HTMLCanvasElement {
+  const scale = 2;
+  const shown = [...new Set(row.sprites)].filter((sprite) => sheet.has(sprite));
+  const tiles = 3 * shown.length;
+  const canvas = document.createElement('canvas');
+  canvas.width = tiles * TILE_SIZE * scale;
+  canvas.height = 3 * TILE_SIZE * scale;
+  const ctx = canvas.getContext('2d')!;
+  const ground = water ? 'water_shallow' : GROUND;
+  for (let y = 0; y < 3; y++) {
+    for (let x = 0; x < tiles; x++) {
+      sheet.draw(ctx, ground, x * TILE_SIZE * scale, y * TILE_SIZE * scale, { scale, frame: 0 });
+    }
+  }
+  shown.forEach((sprite, i) => {
+    const x = (3 * i + 1.5) * TILE_SIZE * scale;
+    const y = (water ? 1.5 : 2.8) * TILE_SIZE * scale;
+    sheet.drawShadow(ctx, sprite, x, y, { scale });
+    sheet.draw(ctx, sprite, x, y, { scale, frame: 0 });
+  });
+  return canvas;
+}
+
 function cell(tag: 'td' | 'th', content: string | Node, className = ''): HTMLElement {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -520,6 +583,28 @@ export function createDataScene({ canvas, ui, params }: SceneContext): Scene {
     ),
   );
   root.append(things);
+
+  // Wild animals (step 3.7).
+  const animals = document.createElement('section');
+  animals.innerHTML = `<h2>${DATA_SCENE.animals(TABLES.animals.file)}</h2><p class="meta">${DATA_SCENE.animalsMeta}</p>`;
+  animals.append(
+    table(
+      DATA_SCENE.animalHeads,
+      animalRows(DATA).map((row) => [
+        animalPicture(sheet, row, DATA.animals.get(row.id).habitat === 'water'),
+        named(row.name, row.id),
+        row.habitat,
+        row.group,
+        row.limit,
+        row.young,
+        row.years,
+        row.pace,
+        row.shy,
+      ]),
+      ['picture', 'name', '', 'number', '', '', '', 'number', ''],
+    ),
+  );
+  root.append(animals);
 
   // Names (step 2.1).
   const names = document.createElement('section');

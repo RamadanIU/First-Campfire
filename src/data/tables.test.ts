@@ -48,6 +48,7 @@ describe('таблицы игры', () => {
       'traits',
       'skills',
       'chronicle',
+      'animals',
     ]);
   });
 
