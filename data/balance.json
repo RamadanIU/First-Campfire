@@ -391,7 +391,7 @@
     "ringTiles": 2.2,
     "campTiles": 8,
     "aloneTiles": 5,
-    "fromYear": 2,
+    "fromYear": 3,
     "visitChance": 35,
     "hungry": 35,
     "prowlTicks": 150,
