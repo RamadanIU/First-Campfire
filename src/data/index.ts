@@ -6,13 +6,17 @@
  * fetching and no file system. A broken table stops the start with a `DataError` naming the
  * file, record and field (main.ts shows it on the page).
  */
+import abilities from '../../data/abilities.json' with { type: 'json' };
 import animals from '../../data/animals.json' with { type: 'json' };
 import balance from '../../data/balance.json' with { type: 'json' };
 import chronicle from '../../data/chronicle.json' with { type: 'json' };
+import gear from '../../data/gear.json' with { type: 'json' };
 import heredity from '../../data/heredity.json' with { type: 'json' };
 import looks from '../../data/looks.json' with { type: 'json' };
+import materials from '../../data/materials.json' with { type: 'json' };
 import names from '../../data/names.json' with { type: 'json' };
 import objects from '../../data/objects.json' with { type: 'json' };
+import recipes from '../../data/recipes.json' with { type: 'json' };
 import resources from '../../data/resources.json' with { type: 'json' };
 import skills from '../../data/skills.json' with { type: 'json' };
 import terrain from '../../data/terrain.json' with { type: 'json' };
@@ -31,6 +35,10 @@ export const RAW_TABLES: RawTables = {
   traits,
   skills,
   chronicle,
+  abilities,
+  recipes,
+  gear,
+  materials,
   animals,
 };
 

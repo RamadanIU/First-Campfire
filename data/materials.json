@@ -1,0 +1,6 @@
+[
+  { "id": "stones", "from": ["boulder"], "ticks": 14 },
+  { "id": "flint", "from": ["boulder"], "ticks": 18 },
+  { "id": "bast", "from": ["birch", "oak"], "ticks": 7 },
+  { "id": "sticks", "from": ["oak_young", "hazel"], "ticks": 16 }
+]

@@ -54,15 +54,16 @@ function pair(): { world: World; man: Villager; woman: Villager } {
 }
 
 describe('таблица навыков (data/skills.json, GDD §4.6)', () => {
-  it('все навыки GDD; собирательство упражняют ветки, запас и кормление, остальные ждут систем', () => {
+  it('все навыки GDD; собирательство упражняют ветки, запас, кормление и сырьё (шаг 3.1), ремесло — мастерская; остальные ждут систем', () => {
     expect(DATA.skills.records).toHaveLength(14);
-    expect(activeSkills().map((r) => r.id)).toEqual(['foraging']);
-    expect(foraging.activities).toEqual(['haul', 'store', 'feed']);
+    expect(activeSkills().map((r) => r.id)).toEqual(['foraging', 'crafting']);
+    expect(foraging.activities).toEqual(['haul', 'store', 'feed', 'supply']);
     for (const record of DATA.skills.records) {
       for (const on of record.activities) expect(MIND_ACTIVITIES).toContain(on);
       expect(record.activities.length > 0 || record.waits !== null, record.id).toBe(true);
     }
     expect(skillFor('haul')?.id).toBe('foraging');
+    expect(skillFor('craft')?.id).toBe('crafting');
     expect(skillFor('kindle')).toBeNull();
     expect(skillFor('talk')).toBeNull();
   });

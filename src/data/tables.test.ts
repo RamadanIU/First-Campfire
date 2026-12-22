@@ -48,6 +48,11 @@ describe('таблицы игры', () => {
       'traits',
       'skills',
       'chronicle',
+      // Step 3.1: things people make.
+      'abilities',
+      'recipes',
+      'gear',
+      'materials',
       'animals',
     ]);
   });

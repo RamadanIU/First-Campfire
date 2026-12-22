@@ -30,6 +30,7 @@ import {
   workFactor,
   workTicks,
 } from '../src/sim/family.ts';
+import { carryFactor } from '../src/sim/gear.ts';
 import { type Genome, lookOf, variantsOf } from '../src/sim/genetics.ts';
 import { setGround } from '../src/sim/map.ts';
 import { moodWork } from '../src/sim/mood.ts';
@@ -326,9 +327,13 @@ describe('роды и младенец', () => {
     expect(isTaken(world, mother.x, mother.y, mother)).toBe(false);
     expect(carriedBy(world, mother)).toEqual([child]);
     expect(mouthsOf(world)).toBe(2 + DATA.balance.family.nursingRations);
-    // Half an armful, work twice as long.
+    // Half an armful (twice as much with a basket of her own — step 3.1), work twice as long.
     expect(handsOf(world, mother, 'branches')).toBe(
-      Math.floor(DATA.resources.get('branches').stack * DATA.balance.family.carrierWork),
+      Math.floor(
+        DATA.resources.get('branches').stack *
+          DATA.balance.family.carrierWork *
+          carryFactor(mother),
+      ),
     );
     // Step 2.7: work goes as her mood and skill make it too — with the infant, at half of that.
     const own = moodWork(mother, world.tick) * skillSpeed(mother);
@@ -336,7 +341,9 @@ describe('роды и младенец', () => {
       Math.round(8 / (DATA.balance.family.carrierWork * own)),
     );
     const father = findVillager(world, born.father)!;
-    expect(handsOf(world, father, 'branches')).toBe(DATA.resources.get('branches').stack);
+    expect(handsOf(world, father, 'branches')).toBe(
+      DATA.resources.get('branches').stack * carryFactor(father),
+    );
     // She eats for two: her satiety falls faster than his by half an adult's.
     mother.needs.food = 80;
     father.needs.food = 80;

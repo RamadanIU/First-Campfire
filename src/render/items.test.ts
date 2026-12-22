@@ -89,6 +89,7 @@ describe('как выглядят предметы (шаг 1.7)', () => {
         waited: 0,
         source: null,
       },
+      gear: [],
     } as unknown as Villager;
     const look = loadLook('branches');
     const stride = villagerPose(villager, 1, 0.5, look);

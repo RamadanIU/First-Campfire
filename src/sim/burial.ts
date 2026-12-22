@@ -45,6 +45,7 @@ import {
   type Sex,
   type Villager,
 } from './villagers.ts';
+import { isWorkshopTile } from './workshop.ts';
 import type { System, World } from './world.ts';
 
 /**
@@ -204,6 +205,8 @@ export function takeUp(villager: Villager, dead: Deceased): void {
 function isOpen(world: World, x: number, y: number): boolean {
   const { map, objects } = world;
   if (!inside(map, x, y) || tileSpeed(map, objects, x, y) <= 0) return false;
+  // Step 3.1: no graves in the workshop.
+  if (isWorkshopTile(world, x, y)) return false;
   const object = objectAt(map, objects, x, y);
   if (object === undefined) return true;
   return object.def !== 'grave' && defOf(object).walkable && defOf(object).harvest === null;

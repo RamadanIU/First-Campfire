@@ -50,6 +50,7 @@ import { defOf, type MapObject } from '../sim/objects.ts';
 import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
 import { type AnimalPose, animalPoses } from './animals.ts';
+import type { Overlay } from './gear.ts';
 import { type ItemPose, itemPoses, LOAD, type LoadLook, loadLook } from './items.ts';
 import { drawLeaves, fallingLeaves, SHEDDING } from './leaves.ts';
 import { drawOrder, type Placement } from './scenery.ts';
@@ -441,10 +442,19 @@ export function createMapRenderer(
         const top = person.y - entry.anchor.y;
         if (left >= right || top >= bottom || left + entry.width <= view.x) return;
         if (top + entry.height <= view.y) return;
+        const clock = { timeMs: timeMs + person.phase };
+        // Its own things (step 3.1): the basket behind the shoulders, the tool in the hand…
+        const drawOverlays = (overlays: readonly Overlay[]) => {
+          for (const { sprite, animation, x, y, frame } of overlays) {
+            const at = frame === null ? clock : { frame };
+            sheet.draw(ctx, sprite, x - view.x, y - view.y, { animation, ...at });
+          }
+        };
+        drawOverlays(person.under);
         sheet.draw(ctx, person.sprite, person.x - view.x, person.y - view.y, {
           animation: person.animation,
           swap: person.swap,
-          ...(person.frame === null ? { timeMs: timeMs + person.phase } : { frame: person.frame }),
+          ...(person.frame === null ? clock : { frame: person.frame }),
         });
         if (person.sling) {
           const { sling } = person;
@@ -454,6 +464,7 @@ export function createMapRenderer(
             frame: 0,
           });
         }
+        drawOverlays(person.over);
         if (person.load) {
           sheet.draw(ctx, person.load.sprite, person.load.x - view.x, person.load.y - view.y);
         }

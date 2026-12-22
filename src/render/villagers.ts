@@ -35,6 +35,9 @@
  *     `showsPregnancy`). An infant in a sling (`slingOf`): the bundle `infant` over the carrier's
  *     chest, lower when it squats or sits, in front of the chest in profile; from the back — the
  *     strap; beside a sleeper — lying on the ground. The infant itself is not drawn as a person.
+ *   - Its own things (step 3.1, ./gear.ts): the basket on the back — with what it carries in it, the
+ *     arms down —, the tool in the hand, the work under the hands of one making a thing (`knap_*`,
+ *     `weave_*`) are overlays drawn under (`under`) and over (`over`) the figure.
  *   - Depth: like an object's (anchor y), a little in front of the low flowers and grass of its
  *     own tile (they stand up to 2 px lower), never in front of anything of the row below.
  */
@@ -47,6 +50,7 @@ import { isShivering } from '../sim/needs.ts';
 import { isSpeaking } from '../sim/social.ts';
 import type { Villager, VillagerAction } from '../sim/villagers.ts';
 import { isTrudging, positionOf } from '../sim/villagers.ts';
+import { craftPose, inBasket, NO_OVERLAYS, type Overlay, overlaysOf } from './gear.ts';
 import type { LoadLook } from './items.ts';
 
 /** The sprite's own skin and hair ramps: recoloured to the ramps of the villager's genes. */
@@ -118,6 +122,9 @@ export interface VillagerPose {
   } | null;
   /** The infant it carries in a sling (step 2.3), drawn over it; or null. */
   readonly sling: SlingPose | null;
+  /** Its own things (step 3.1): drawn before the figure and after it. */
+  readonly under: readonly Overlay[];
+  readonly over: readonly Overlay[];
 }
 
 export function spriteOf(villager: Villager): 'man' | 'woman' {
@@ -173,6 +180,8 @@ export const ACTION_ANIMATION = {
   lift: 'crouch',
   bury: 'crouch',
   mourn: 'mourn',
+  collect: 'gather',
+  equip: 'crouch',
 } as const satisfies Partial<Record<VillagerAction['kind'], string>>;
 
 /**
@@ -185,7 +194,9 @@ export function shroudOf(dead: Pick<Villager, 'born'> & { died: number }): strin
 }
 
 /** Poses low to the ground: the load is at the hands, not overhead; the head is lower. */
-const SQUATTING: ReadonlySet<string> = new Set(['crouch', 'munch', 'drink', 'kindle', 'stoke']);
+const SQUATTING: ReadonlySet<string> = new Set([
+  ...['crouch', 'munch', 'drink', 'kindle', 'stoke', 'knap', 'weave'],
+]);
 /** How high the head's top is above the feet in a pose, px (bubbles float over it). */
 const TOP: Readonly<Record<string, number>> = {
   sit: 19,
@@ -193,6 +204,8 @@ const TOP: Readonly<Record<string, number>> = {
   crouch: 20,
   munch: 20,
   drink: 20,
+  knap: 20,
+  weave: 20,
 };
 const STANDING_TOP = 24;
 /**
@@ -227,6 +240,7 @@ export function animationOf(
     if (isSpeaking(villager, tick)) return seated ? 'sit_talk' : 'talk';
     return seated ? 'sit' : 'idle';
   }
+  if (kind === 'craft') return craftPose(villager.action.recipe);
   if (kind in ACTION_ANIMATION) return ACTION_ANIMATION[kind as keyof typeof ACTION_ANIMATION];
   if (loaded) return 'hold';
   if (isShivering(villager.needs.warmth)) return 'shiver';
@@ -346,14 +360,28 @@ export function villagerPose(
       top: 4,
       load: null,
       sling: null,
+      ...NO_OVERLAYS,
     };
   }
-  const pose = asleep ? 'idle' : animationOf(villager, walking, load !== null, tick);
-  const loaded = load !== null && !asleep && !SQUATTING.has(pose);
+  // What lies in the basket is not overhead (step 3.1).
+  const overhead = load !== null && !inBasket(villager);
+  const pose = asleep ? 'idle' : animationOf(villager, walking, overhead, tick);
+  const loaded = overhead && !asleep && !SQUATTING.has(pose);
   const body = bodyOf(villager, tick);
   const safePose = pose === 'play' && body !== 'boy' && body !== 'girl' ? 'idle' : pose;
   const standTop = stageTop(villager, tick);
   const poseTop = TOP[safePose] !== undefined ? Math.min(TOP[safePose]!, standTop) : standTop;
+  const things = asleep
+    ? NO_OVERLAYS
+    : overlaysOf(villager, {
+        pose: safePose,
+        facing: villager.facing,
+        x: feetX,
+        y: feetY,
+        frame,
+        elder: stageOf(villager, tick) === 'elder',
+        sling: infant !== null,
+      });
   const loadY = load ? load.y + loadShift(villager, tick) : 0;
   return {
     id: villager.id,
@@ -370,5 +398,7 @@ export function villagerPose(
     top: asleep ? 0 : Math.max(poseTop, loaded ? LOAD_TOP - loadY : 0),
     load: loaded ? { sprite: load.sprite, x: feetX, y: feetY + loadY + bob } : null,
     sling: infant ? slingOf(infant, safePose, villager.facing, asleep, feetX, feetY, bob) : null,
+    under: things.under,
+    over: things.over,
   };
 }

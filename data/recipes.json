@@ -1,0 +1,26 @@
+[
+  {
+    "id": "hand_axe",
+    "product": "hand_axe",
+    "count": 1,
+    "needs": [{ "resource": "flint", "count": 1 }, { "resource": "stones", "count": 1 }],
+    "work": 80,
+    "tool": null,
+    "ability": "stone_working",
+    "motion": "knap",
+    "first": "первое рубило"
+  },
+  { "id": "bast_basket", "product": "bast_basket", "count": 1, "needs": [{ "resource": "bast", "count": 4 }], "work": 90, "tool": null, "ability": "weaving", "motion": "weave", "first": "первую корзину" },
+  {
+    "id": "stone_knife",
+    "product": "stone_knife",
+    "count": 1,
+    "needs": [{ "resource": "flint", "count": 1 }, { "resource": "bast", "count": 1 }],
+    "work": 60,
+    "tool": null,
+    "ability": "stone_working",
+    "motion": "knap",
+    "first": "первый каменный нож"
+  },
+  { "id": "stake_spear", "product": "stake_spear", "count": 1, "needs": [{ "resource": "sticks", "count": 1 }], "work": 70, "tool": null, "ability": "woodworking", "motion": "whittle", "first": "первое копьё" }
+]
