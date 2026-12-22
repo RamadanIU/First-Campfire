@@ -858,8 +858,8 @@ try {
 
   // Step 1.6: the observer's panel. Seed 1 at tick 0: the man at (28, 27), the woman at (30, 27).
   await scenario('Семья (шаг 2.3): дети в карточке матери, карточка младенца', async (page) => {
-    // World 1, year 3, summer: Vesana carries her daughter born a season ago.
-    await open(page, '?scene=world&seed=1&ticks=11300&speed=0&zoom=2&select=2');
+    // World 1, year 3, autumn: Vesana carries her child born the same day (step 3.2: born later).
+    await open(page, '?scene=world&seed=1&ticks=12300&speed=0&zoom=2&select=2');
     const villagers = await page.evaluate<VillagerState[]>('window.__fc.world.villagers()');
     const child = villagers.find((v) => v.action === 'carried');
     const mother = villagers.find((v) => v.id === 2)!;
