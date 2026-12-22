@@ -26,15 +26,7 @@ import {
 } from './palette.ts';
 import { type Raster, rasterizeSprite, type SpriteRaster } from './raster.ts';
 import { type SpriteDef, TILE_SIZE } from './sprite.ts';
-import {
-  COVER_REACH,
-  type CoverAt,
-  type Trodden,
-  type TroddenColors,
-  troddenAt,
-  troddenColor,
-  troddenColors,
-} from './trails.ts';
+import { type TroddenColors, type TroddenGround, troddenColor, troddenColors } from './trails.ts';
 
 export interface SpillDef {
   /** Mean depth of the edge inside the lower neighbour, px. */
@@ -446,46 +438,17 @@ function texelOffset(px: number, py: number): number {
   return (ly * TILE_SIZE + lx) * 4;
 }
 
-/** Trodden ground on tile (x, y), with a pixel more above and to the left; null — none near it. */
-function troddenTile(cover: CoverAt, x: number, y: number): (Trodden | null)[] | null {
-  let any = false;
-  for (let dy = -COVER_REACH; dy <= COVER_REACH && !any; dy++) {
-    for (let dx = -COVER_REACH; dx <= COVER_REACH && !any; dx++) {
-      any = cover(x + dx, y + dy) !== null;
-    }
-  }
-  if (!any) return null;
-  const span = TILE_SIZE + 1;
-  const found: (Trodden | null)[] = new Array(span * span);
-  for (let j = 0; j < span; j++) {
-    for (let i = 0; i < span; i++) {
-      found[j * span + i] = troddenAt(cover, x * TILE_SIZE + i - 1, y * TILE_SIZE + j - 1);
-    }
-  }
-  return found;
-}
-
 /** Paint trodden ground over world pixel (px, py) of a tile's picture, if there is any. */
 function tread(
   art: TerrainArt,
   pixels: Uint8ClampedArray,
-  trodden: readonly (Trodden | null)[],
+  trodden: Uint8Array,
   ground: TerrainLook,
   px: number,
   py: number,
 ): void {
-  const span = TILE_SIZE + 1;
   const at4 = texelOffset(px, py);
-  const i = (at4 / 4) % TILE_SIZE;
-  const j = Math.floor(at4 / 4 / TILE_SIZE);
-  const color = troddenColor(
-    art.trodden,
-    trodden[(j + 1) * span + i + 1]!,
-    trodden[j * span + i]!,
-    ground.id === 'sand',
-    px,
-    py,
-  );
+  const color = troddenColor(art.trodden, trodden[at4 / 4]!, ground.id === 'sand', px, py);
   if (color) pixels.set(color, at4);
 }
 
@@ -500,12 +463,12 @@ export function composeTerrainTile(
   x: number,
   y: number,
   timeMs: number,
-  cover: CoverAt | null = null,
+  cover: TroddenGround | null = null,
 ): Raster {
   const size = TILE_SIZE;
   const left = x * size;
   const top = y * size;
-  const trodden = cover === null ? null : troddenTile(cover, x, y);
+  const trodden = cover?.tile(x, y) ?? null;
 
   // Fast path — most of a map: the same ground all around, nothing to blend.
   const id = at(x, y);

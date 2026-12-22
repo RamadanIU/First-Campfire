@@ -1071,6 +1071,29 @@ try {
       before.includes('вкл') && clicked.includes('выкл') && keyed.includes('вкл'),
       `пузырьки мыслей: «${before}» → кнопка «${clicked}» → клавиша B «${keyed}»`,
     );
+
+    // The layers of the map (step 3.6): the button and the key L go round them, «×» of the legend hides.
+    const layer = () => text(page, '.world-panel-layer');
+    const plain = await layer();
+    await page.click('.world-panel-layer');
+    await page.waitForTimeout(150);
+    const worn = await layer();
+    const legend = await page.isVisible('.hud-layer');
+    await page.keyboard.press('KeyL');
+    await page.waitForTimeout(150);
+    const off = !(await page.isVisible('.hud-layer'));
+    await page.keyboard.press('KeyL');
+    await page.waitForTimeout(150);
+    await page.click('.hud-layer-close');
+    await page.waitForTimeout(150);
+    check(
+      plain.includes('нет') &&
+        worn.includes('износ земли') &&
+        legend &&
+        off &&
+        !(await page.isVisible('.hud-layer')),
+      `слой карты: «${plain}» → кнопка «${worn}» с подписью цветов → клавиша L и «×» убирают`,
+    );
   });
 } finally {
   await browser.close();

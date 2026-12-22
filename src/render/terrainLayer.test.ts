@@ -7,6 +7,7 @@ import { PALETTE } from '../art/palette.ts';
 import { SPRITES } from '../art/registry.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
 import { composeTerrainTile, prepareTerrain, TERRAIN_LOOKS, terrainGrid } from '../art/terrain.ts';
+import { troddenGround } from '../art/trails.ts';
 import { createTerrainLayer } from './terrainLayer.ts';
 
 interface FakeCanvas {
@@ -162,7 +163,7 @@ describe('слой земли — чанк большой карты', () => {
 
   it('протоптали тропу: пересобраны только названные тайлы, картинка — как собранная заново', () => {
     const trodden = new Set<string>();
-    const cover = (x: number, y: number) => (trodden.has(`${x},${y}`) ? 'trail' : null);
+    const cover = troddenGround((x, y) => (trodden.has(`${x},${y}`) ? 'trail' : null));
     const layer = createTerrainLayer(ART, POND, 3, 4, { x: 0, y: 0 }, cover);
     const ms = SPRITES.find((s) => s.name === 'water_deep')!.animations.idle!.frameMs as number;
     layer.canvasAt(0);
@@ -171,6 +172,7 @@ describe('слой земли — чанк большой карты', () => {
     trodden.add('0,0').add('1,0');
     const near = [];
     for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) near.push({ x, y });
+    for (const { x, y } of near) cover.forget(x, y);
     layer.refresh(near);
     // Nothing is composed until a state is shown; then each of its stale tiles once (x = 3 is
     // another chunk's).

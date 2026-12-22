@@ -92,99 +92,146 @@ function smooth(x: number, y: number, grain: number, salt: number): number {
   return top * (1 - sy) + bottom * sy;
 }
 
-/** Pairs of the nine tiles round a point (indices of a 3×3 window) that touch: strips join them. */
-const PAIRS: readonly (readonly [number, number])[] = (() => {
-  const pairs: [number, number][] = [];
-  for (let a = 0; a < 9; a++) {
-    for (let b = a + 1; b < 9; b++) {
-      const dx = Math.abs((a % 3) - (b % 3));
-      const dy = Math.abs(Math.floor(a / 3) - Math.floor(b / 3));
-      if (dx <= 1 && dy <= 1) pairs.push([a, b]);
+/** A strip from the middle of one trodden tile to the next (`dx, dy` 0 — the tile alone), world px. */
+interface Strip {
+  readonly x: number;
+  readonly y: number;
+  readonly dx: number;
+  readonly dy: number;
+  /** Half widths at both ends; `bare` 0 at either end — nothing bare between them. */
+  readonly bare: readonly [number, number];
+  readonly trampled: readonly [number, number];
+  readonly ruts: boolean;
+}
+
+/** Three or four trodden tiles round a corner fill the square between their middles, or a half of it. */
+interface Patch {
+  readonly x: number;
+  readonly y: number;
+  readonly layer: 'bare' | 'trampled';
+  /** The corner that is not trodden (0…3, by rows); −1 — all four are. */
+  readonly missing: number;
+  /** The depth inside, px. */
+  readonly depth: number;
+}
+
+/** What of trodden ground can show on a tile: worked out once for all its pixels. */
+export interface TroddenShapes {
+  readonly strips: readonly Strip[];
+  readonly patches: readonly Patch[];
+}
+
+/** Whoever is this far from a tile, px, cannot show on it: half a strip, its wandering and rag. */
+const SHOWS = TILE_SIZE / 2 + WANDER.reach + EDGE.trampled;
+/** The steps to the neighbours a strip goes to: every pair of tiles once. */
+const ONWARD = [
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+] as const;
+
+/** The trodden ground near tile (x, y); null — none that could show on it. */
+export function troddenShapes(at: CoverAt, x: number, y: number): TroddenShapes | null {
+  const looks: (CoverLook | null)[] = [];
+  const side = 2 * COVER_REACH + 1;
+  let any = false;
+  for (let j = 0; j < side; j++) {
+    for (let i = 0; i < side; i++) {
+      const id = at(x + i - COVER_REACH, y + j - COVER_REACH);
+      looks.push(id === null ? null : lookOf(id));
+      if (id !== null) any = true;
     }
   }
-  return pairs;
-})();
+  if (!any) return null;
+  const lookAt = (i: number, j: number) =>
+    i < 0 || j < 0 || i >= side || j >= side ? null : looks[j * side + i]!;
+  const middle = (tile: number) => (tile + 0.5) * TILE_SIZE;
+  const strips: Strip[] = [];
+  const patches: Patch[] = [];
+  const near = (from: number, to: number, tile: number) =>
+    Math.max(from, to) > tile * TILE_SIZE - 1 - SHOWS &&
+    Math.min(from, to) < (tile + 1) * TILE_SIZE + SHOWS;
+  for (let j = 0; j < side; j++) {
+    for (let i = 0; i < side; i++) {
+      const px = middle(x + i - COVER_REACH);
+      const py = middle(y + j - COVER_REACH);
+      const look = lookAt(i, j);
+      if (look && near(px, px, x) && near(py, py, y)) {
+        const { bare, trampled } = look;
+        const ends = { bare: [bare, bare], trampled: [trampled, trampled] } as const;
+        strips.push({ x: px, y: py, dx: 0, dy: 0, ...ends, ruts: false });
+      }
+      for (const [stepX, stepY] of ONWARD) {
+        const next = look && lookAt(i + stepX, j + stepY);
+        const dx = stepX * TILE_SIZE;
+        const dy = stepY * TILE_SIZE;
+        if (!next || !near(px, px + dx, x) || !near(py, py + dy, y)) continue;
+        strips.push({
+          x: px,
+          y: py,
+          dx,
+          dy,
+          bare: look.bare > 0 && next.bare > 0 ? [look.bare, next.bare] : [0, 0],
+          trampled: [look.trampled, next.trampled],
+          ruts: look.ruts && next.ruts,
+        });
+      }
+      if (!near(px, px + TILE_SIZE, x) || !near(py, py + TILE_SIZE, y)) continue;
+      const corners = [look, lookAt(i + 1, j), lookAt(i, j + 1), lookAt(i + 1, j + 1)];
+      for (const layer of ['bare', 'trampled'] as const) {
+        const widths = corners.map((corner) => corner?.[layer] ?? 0);
+        const trodden = widths.filter((width) => width > 0);
+        if (trodden.length < 3) continue;
+        const missing = widths.findIndex((width) => width <= 0);
+        patches.push({ x: px, y: py, layer, missing, depth: Math.min(...trodden) * 0.75 });
+      }
+    }
+  }
+  return { strips, patches };
+}
 
-/** The four squares between the middles of the nine tiles: their upper left tile. */
-const SQUARES = [0, 1, 3, 4] as const;
-
-const window9: (CoverLook | null)[] = new Array(9).fill(null);
-
-/** What of trodden ground shows at world pixel (px, py). */
-export function troddenAt(at: CoverAt, px: number, py: number): Trodden | null {
+/** What of trodden ground shows at world pixel (px, py) of the tile `shapes` were worked out for. */
+export function troddenAt(shapes: TroddenShapes, px: number, py: number): Trodden | null {
   const x = px + 0.5 + (2 * smooth(px, py, WANDER.grain, 0x51ab) - 1) * WANDER.reach;
   const y = py + 0.5 + (2 * smooth(px, py, WANDER.grain, 0x7e3d) - 1) * WANDER.reach;
-  const tileX = Math.floor(x / TILE_SIZE);
-  const tileY = Math.floor(y / TILE_SIZE);
-  let any = false;
-  for (let i = 0; i < 9; i++) {
-    const id = at(tileX + (i % 3) - 1, tileY + Math.floor(i / 3) - 1);
-    window9[i] = id === null ? null : lookOf(id);
-    if (id !== null) any = true;
-  }
-  if (!any) return null;
-  /** The middle of tile `i` of the window. */
-  const cx = (i: number) => (tileX + (i % 3) - 0.5) * TILE_SIZE;
-  const cy = (i: number) => (tileY + Math.floor(i / 3) - 0.5) * TILE_SIZE;
-
   let bare = Number.NEGATIVE_INFINITY;
   let trampled = Number.NEGATIVE_INFINITY;
   let rut = -1;
-  for (let i = 0; i < 9; i++) {
-    const look = window9[i];
-    if (!look) continue;
-    const d = Math.hypot(x - cx(i), y - cy(i));
-    if (look.bare > 0) bare = Math.max(bare, look.bare - d);
-    trampled = Math.max(trampled, look.trampled - d);
-  }
-  for (const [a, b] of PAIRS) {
-    const from = window9[a];
-    const to = window9[b];
-    if (!from || !to) continue;
-    const ax = cx(a);
-    const ay = cy(a);
-    const dx = cx(b) - ax;
-    const dy = cy(b) - ay;
-    const along = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
-    const d = Math.hypot(x - ax - dx * along, y - ay - dy * along);
-    trampled = Math.max(trampled, from.trampled + (to.trampled - from.trampled) * along - d);
-    if (from.bare > 0 && to.bare > 0) {
-      const depth = from.bare + (to.bare - from.bare) * along - d;
-      if (depth > bare) {
-        bare = depth;
-        rut = from.ruts && to.ruts ? d : -1;
-      }
-    }
-  }
-  for (const corner of SQUARES) {
-    const tiles = [corner, corner + 1, corner + 3, corner + 4];
-    const u = (x - cx(corner)) / TILE_SIZE;
-    const v = (y - cy(corner)) / TILE_SIZE;
+  for (const patch of shapes.patches) {
+    const u = (x - patch.x) / TILE_SIZE;
+    const v = (y - patch.y) / TILE_SIZE;
     if (u < 0 || v < 0 || u > 1 || v > 1) continue;
-    for (const layer of ['bare', 'trampled'] as const) {
-      const missing = tiles.filter((i) => !((window9[i]?.[layer] ?? 0) > 0));
-      if (missing.length > 1) continue;
-      if (missing.length === 1) {
-        // Three round a corner: the triangle between them, away from the fourth.
-        const i = tiles.indexOf(missing[0]!);
-        const fromMissing = (i % 2 === 0 ? u : 1 - u) + (i < 2 ? v : 1 - v);
-        if (fromMissing < 1) continue;
-      }
-      const inside = Math.min(...tiles.map((i) => window9[i]?.[layer] ?? 8)) * 0.75;
-      if (layer === 'trampled') trampled = Math.max(trampled, inside);
-      else if (inside > bare) {
-        bare = inside;
-        rut = -1;
-      }
+    const { missing, depth } = patch;
+    // Three round a corner: the half of the square away from the fourth.
+    if (missing >= 0 && (missing % 2 === 0 ? u : 1 - u) + (missing < 2 ? v : 1 - v) < 1) continue;
+    // Inside a bare patch nothing else matters: it is bare, without ruts.
+    if (patch.layer === 'bare') return { bare: depth, trampled: depth, rut: -1 };
+    trampled = Math.max(trampled, depth);
+  }
+  for (const strip of shapes.strips) {
+    const { dx, dy } = strip;
+    const toX = x - strip.x;
+    const toY = y - strip.y;
+    const length2 = dx * dx + dy * dy;
+    const along = length2 === 0 ? 0 : Math.min(1, Math.max(0, (toX * dx + toY * dy) / length2));
+    const offX = toX - dx * along;
+    const offY = toY - dy * along;
+    const d = Math.sqrt(offX * offX + offY * offY);
+    const [t0, t1] = strip.trampled;
+    trampled = Math.max(trampled, t0 + (t1 - t0) * along - d);
+    const [b0, b1] = strip.bare;
+    if (b0 <= 0) continue;
+    const depth = b0 + (b1 - b0) * along - d;
+    if (depth > bare) {
+      bare = depth;
+      rut = strip.ruts ? d : -1;
     }
   }
   const ragged = 2 * smooth(px, py, EDGE.grain, 0x2f6b) - 1;
-  const result = {
-    bare: bare + ragged * EDGE.bare,
-    trampled: trampled + ragged * EDGE.trampled,
-    rut,
-  };
-  return result.bare > 0 || result.trampled > 0 ? result : null;
+  bare += ragged * EDGE.bare;
+  trampled += ragged * EDGE.trampled;
+  return bare > 0 || trampled > 0 ? { bare, trampled, rut } : null;
 }
 
 /** Colours of trodden ground, resolved from the palette (recoloured by the season). */
@@ -215,39 +262,95 @@ export function troddenColors(palette: Palette, swap: PaletteSwap): TroddenColor
   };
 }
 
+/** What a pixel of a trodden tile is: nothing, the shaded rim of bare earth, a rut, bare earth… */
+const PIXEL = { none: 0, rim: 1, rut: 2, bare: 3, trampled: 4 } as const;
+/** …or trampled grass: `PIXEL.trampled` and on, by how dense it is — this many shades. */
+const DENSITIES = 251;
+
+/** The trodden ground of a map, tile by tile, for `composeTerrainTile` (./terrain.ts). */
+export interface TroddenGround {
+  /** What shows on tile (x, y): a code per pixel, by rows; null — nothing there. */
+  tile(x: number, y: number): Uint8Array | null;
+  /** The covers near tile (x, y) changed: work it out anew. */
+  forget(x: number, y: number): void;
+}
+
 /**
- * The colour of trodden ground at world pixel (px, py): `here` — what shows there, `above` — what
- * shows one pixel up and to the left; `sandy` — the ground is sand. Null — the ground as it is.
+ * The trodden ground of the covers `at`. A tile is worked out once and kept: a new season only
+ * recolours it. After a cover changed, `forget` every tile within `COVER_REACH` of it.
+ */
+export function troddenGround(at: CoverAt): TroddenGround {
+  const kept = new Map<string, Uint8Array | null>();
+  return {
+    tile(x, y) {
+      const key = `${x},${y}`;
+      const known = kept.get(key);
+      if (known !== undefined) return known;
+      const codes = codesOf(at, x, y);
+      kept.set(key, codes);
+      return codes;
+    },
+    forget(x, y) {
+      kept.delete(`${x},${y}`);
+    },
+  };
+}
+
+function codesOf(at: CoverAt, x: number, y: number): Uint8Array | null {
+  const shapes = troddenShapes(at, x, y);
+  if (!shapes) return null;
+  const codes = new Uint8Array(TILE_SIZE * TILE_SIZE);
+  for (let j = 0; j < TILE_SIZE; j++) {
+    for (let i = 0; i < TILE_SIZE; i++) {
+      const px = x * TILE_SIZE + i;
+      const py = y * TILE_SIZE + j;
+      const here = troddenAt(shapes, px, py);
+      if (!here) continue;
+      let code: number;
+      if (here.bare > 0) {
+        // The rim of the upper left: the strip lies lower than the grass.
+        const above = troddenAt(shapes, px - 1, py - 1);
+        if (!above || above.bare <= 0) code = PIXEL.rim;
+        else code = here.rut >= 2.2 && here.rut < 3.8 ? PIXEL.rut : PIXEL.bare;
+      } else {
+        // Trampled grass: denser towards the middle of the strip.
+        const dense = Math.min(1, here.trampled / 5);
+        code = PIXEL.trampled + Math.round(dense * (DENSITIES - 1));
+      }
+      codes[j * TILE_SIZE + i] = code;
+    }
+  }
+  return codes;
+}
+
+/**
+ * The colour of trodden ground at world pixel (px, py): `code` — what shows there (`TroddenGround`),
+ * `sandy` — the ground is sand. Null — the ground as it is.
  */
 export function troddenColor(
   colors: TroddenColors,
-  here: Trodden | null,
-  above: Trodden | null,
+  code: number,
   sandy: boolean,
   px: number,
   py: number,
 ): Rgb | null {
-  if (!here) return null;
+  if (code === PIXEL.none) return null;
+  const [dark, middle, light] = colors.earth;
+  if (code === PIXEL.rim && !sandy) return middle;
   const grit = hash3(px, py, 0x3c1f);
   // Soft patches: large ones broken by small ones, their borders dithered pixel by pixel.
   const patch =
     0.55 * smooth(px, py, 9, 0x1b87) + 0.45 * smooth(px, py, 3.5, 0x44d3) + 0.16 * (grit - 0.5);
-  if (sandy) {
-    if (here.bare > 0) return patch < 0.6 ? colors.sand : null;
-    return patch < 0.36 ? colors.sand : null;
-  }
+  const bare = code < PIXEL.trampled;
+  if (sandy) return patch < (bare ? 0.6 : 0.36) ? colors.sand : null;
   const speck = hash3(px, py, 0x6a09);
-  if (here.bare > 0) {
-    const [dark, middle, light] = colors.earth;
-    // The rim of the upper left: the strip lies lower than the grass.
-    if (!above || above.bare <= 0) return middle;
-    if (here.rut >= 2.2 && here.rut < 3.8 && patch < 0.62) return middle;
+  if (bare) {
+    if (code === PIXEL.rut && patch < 0.62) return middle;
     if (speck < 0.004) return colors.pebble;
     if (speck < 0.012) return dark;
     return patch < 0.33 ? middle : light;
   }
-  // Trampled grass: denser towards the middle of the strip.
-  const dense = Math.min(1, here.trampled / 5);
+  const dense = (code - PIXEL.trampled) / (DENSITIES - 1);
   if (speck < 0.07 * dense) return colors.straw;
   return patch < 0.28 + 0.38 * dense ? colors.blade : null;
 }

@@ -46,7 +46,7 @@
 import { objectSwap, type SeasonId } from '../art/seasons.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
 import type { TerrainArt } from '../art/terrain.ts';
-import { COVER_REACH } from '../art/trails.ts';
+import { COVER_REACH, troddenGround } from '../art/trails.ts';
 import { DATA } from '../data/index.ts';
 import { findDeceased } from '../sim/burial.ts';
 import { calendarAt, TIME } from '../sim/calendar.ts';
@@ -187,6 +187,7 @@ export function createMapRenderer(
     x < 0 || y < 0 || x >= map.width || y >= map.height
       ? null
       : coverLooks[map.cover[y * map.width + x]!]!;
+  const trodden = troddenGround(coverAt);
   /** The cover as drawn, and its version: what changed since is composed again. */
   const drawnCover = map.cover.slice();
   let drawnVersion = coverVersion(map);
@@ -227,7 +228,7 @@ export function createMapRenderer(
     let layer = chunk.layers.get(season);
     if (!layer) {
       const { rect } = chunk;
-      layer = createTerrainLayer(arts[season], at, rect.width, rect.height, rect, coverAt);
+      layer = createTerrainLayer(arts[season], at, rect.width, rect.height, rect, trodden);
       chunk.layers.set(season, layer);
     }
     return layer;
@@ -254,6 +255,7 @@ export function createMapRenderer(
       x: index % map.width,
       y: Math.floor(index / map.width),
     }));
+    for (const tile of tiles) trodden.forget(tile.x, tile.y);
     for (const chunk of chunks) for (const layer of chunk.layers.values()) layer.refresh(tiles);
   }
 

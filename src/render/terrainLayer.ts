@@ -25,7 +25,7 @@ import {
   terrainStateKey,
   terrainStateTimes,
 } from '../art/terrain.ts';
-import type { CoverAt } from '../art/trails.ts';
+import type { TroddenGround } from '../art/trails.ts';
 
 /** The kept pixels of the first state among the states out of date (`refresh`). */
 const FIRST: unique symbol = Symbol('first');
@@ -54,7 +54,7 @@ export function createTerrainLayer(
   width: number,
   height: number,
   origin: { readonly x: number; readonly y: number } = { x: 0, y: 0 },
-  cover: CoverAt | null = null,
+  cover: TroddenGround | null = null,
 ): TerrainLayer {
   const cache = new Map<string, HTMLCanvasElement>();
 

@@ -4,7 +4,14 @@ import { SPRITES } from './registry.ts';
 import { terrainSwap } from './seasons.ts';
 import { TILE_SIZE } from './sprite.ts';
 import { composeTerrainTile, prepareTerrain, TERRAIN_LOOKS, terrainGrid } from './terrain.ts';
-import { COVER_LOOKS, COVER_REACH, type CoverAt, troddenAt } from './trails.ts';
+import {
+  COVER_LOOKS,
+  COVER_REACH,
+  type CoverAt,
+  troddenAt,
+  troddenGround,
+  troddenShapes,
+} from './trails.ts';
 
 const ART = prepareTerrain(TERRAIN_LOOKS, SPRITES, PALETTE);
 const GRASS = () => 'grass';
@@ -20,13 +27,18 @@ const tile = (
   x: number,
   y: number,
   at = GRASS as (x: number, y: number) => string,
-) => composeTerrainTile(ART, at, x, y, 0, cover).pixels;
+) => composeTerrainTile(ART, at, x, y, 0, cover && troddenGround(cover)).pixels;
+
+/** How deep inside bare earth world pixel (px, py) is (0 — it is not). */
+function bareAt(cover: CoverAt, px: number, py: number): number {
+  const shapes = troddenShapes(cover, Math.floor(px / TILE_SIZE), Math.floor(py / TILE_SIZE));
+  return Math.max(0, (shapes && troddenAt(shapes, px, py)?.bare) ?? 0);
+}
 
 /** Rows of bare pixels in column `px` of the world, from `top` to `bottom`. */
 function bareIn(cover: CoverAt, px: number, top: number, bottom: number): number[] {
   const rows: number[] = [];
-  for (let py = top; py < bottom; py++)
-    if ((troddenAt(cover, px, py)?.bare ?? 0) > 0) rows.push(py);
+  for (let py = top; py < bottom; py++) if (bareAt(cover, px, py) > 0) rows.push(py);
   return rows;
 }
 
@@ -44,7 +56,7 @@ describe('виды покрытий', () => {
   });
 
   it('неизвестный вид — понятная ошибка', () => {
-    expect(() => troddenAt(() => 'asphalt', 8, 8)).toThrow('Нет вида покрытия «asphalt»');
+    expect(() => troddenShapes(() => 'asphalt', 0, 0)).toThrow('Нет вида покрытия «asphalt»');
   });
 });
 
@@ -78,7 +90,7 @@ describe('тропа на земле', () => {
     const yard = covers(['......', '.oooo.', '.oooo.', '.oooo.', '......']);
     for (let py = 2 * TILE_SIZE; py < 3 * TILE_SIZE; py++) {
       for (let px = 2 * TILE_SIZE; px < 4 * TILE_SIZE; px++) {
-        expect(troddenAt(yard, px, py)?.bare ?? 0, `${px},${py}`).toBeGreaterThan(0);
+        expect(bareAt(yard, px, py), `${px},${py}`).toBeGreaterThan(0);
       }
     }
   });
@@ -131,13 +143,20 @@ describe('тропа на земле', () => {
     const lone = covers(['...', '.:.', '...']);
     for (const cover of [lone, TRAIL]) {
       for (const art of [ART, winter]) {
-        const pixels = composeTerrainTile(art, GRASS, 1, 1, 0, cover).pixels;
+        const pixels = composeTerrainTile(
+          art,
+          GRASS,
+          1,
+          1,
+          0,
+          cover && troddenGround(cover),
+        ).pixels;
         for (let i = 0; i < pixels.length; i += 4) {
           expect(known.has(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`)).toBe(true);
         }
       }
     }
-    const trodden = composeTerrainTile(winter, GRASS, 1, 1, 0, lone).pixels;
+    const trodden = composeTerrainTile(winter, GRASS, 1, 1, 0, troddenGround(lone)).pixels;
     const clean = composeTerrainTile(winter, GRASS, 1, 1, 0, null).pixels;
     expect(light(trodden)).toBeLessThan(light(clean));
   });

@@ -2,6 +2,7 @@ import { PALETTE, toHex } from '../art/palette.ts';
 import { SPRITES } from '../art/registry.ts';
 import { TILE_SIZE } from '../art/sprite.ts';
 import { prepareTerrain, TERRAIN_LOOKS } from '../art/terrain.ts';
+import { troddenGround } from '../art/trails.ts';
 import { DATA } from '../data/index.ts';
 import { type Field, formatIssue, formatNumber } from '../data/schema.ts';
 import {
@@ -435,7 +436,14 @@ function coverPicture(look: string | null): HTMLCanvasElement {
   const art = prepareTerrain(TERRAIN_LOOKS, SPRITES, PALETTE);
   const [width, height] = [5, 2];
   const bend = (x: number, y: number) => (y === (x < 3 ? 1 : 0) ? look : null);
-  const layer = createTerrainLayer(art, () => 'grass', width, height, { x: 0, y: 0 }, bend);
+  const layer = createTerrainLayer(
+    art,
+    () => 'grass',
+    width,
+    height,
+    { x: 0, y: 0 },
+    troddenGround(bend),
+  );
   const canvas = document.createElement('canvas');
   canvas.width = width * TILE_SIZE * 2;
   canvas.height = height * TILE_SIZE * 2;
