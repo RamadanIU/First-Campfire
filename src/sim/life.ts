@@ -26,7 +26,16 @@ import { rationOf } from './family.ts';
 import { hearthOf, isBurning, WOOD } from './fire.ts';
 import { inPile } from './items.ts';
 import { findSource, searchSeat } from './minds.ts';
-import { type Deadly, FULL, fallPerTick, healPerTick, isDeadly, liveTick, NEEDS } from './needs.ts';
+import {
+  type Deadly,
+  FULL,
+  fallPerTick,
+  healPerTick,
+  isDeadly,
+  liveTick,
+  NEEDS,
+  ratesPerTick,
+} from './needs.ts';
 import { ageOf } from './profile.ts';
 import { findVillager, isCarried, removeVillager, type Villager } from './villagers.ts';
 import { feltAt, isRaining } from './weather.ts';
@@ -154,6 +163,7 @@ export const lifeSystem: System = {
         nursing.set(villager.carrier, (nursing.get(villager.carrier) ?? 0) + 1);
       }
     }
+    const rates = ratesPerTick();
     // A copy: the dead leave the list.
     for (const villager of [...world.villagers.list]) {
       const carrier =
@@ -174,6 +184,7 @@ export const lifeSystem: System = {
         asleep,
         felt,
         rationOf(villager, world.tick),
+        rates,
       );
       // An infant left alone (step 2.3) longs for no company yet: only its body's needs fall.
       if (isCarried(villager)) {
@@ -181,6 +192,14 @@ export const lifeSystem: System = {
         villager.needs.leisure = FULL;
       }
       villager.health = health;
+      // Nothing is at zero: whatever had run out is over (step 3.2: written only when it was so).
+      if (empty.length === 0) {
+        const last = villager.ranOut;
+        if (last.food || last.water || last.sleep || last.warmth || last.social || last.leisure) {
+          for (const need of NEEDS) last[need] = 0;
+        }
+        continue;
+      }
       for (const need of NEEDS) if (villager.needs[need] > 0) villager.ranOut[need] = 0;
       for (const need of ranOut) {
         const event = emit(

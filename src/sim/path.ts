@@ -56,6 +56,11 @@ export interface PathOptions {
    * in rings; the answer is a nearest goal all the same.
    */
   towards?: readonly Tile[];
+  /**
+   * `findNearest` only (step 3.2), instead of `towards`: no goal is nearer to (x, y) than so many
+   * tiles of a straight way (sides and diagonals) — a guide known beforehand.
+   */
+  atLeast?: (x: number, y: number) => number;
 }
 
 /** Length of a diagonal step, tiles. */
@@ -374,6 +379,7 @@ function search(
   const { width } = map;
   const s = scratchFor(map.width * map.height);
   const stamp = s.search;
+  const { seen, closed, g: costs, parent, hStamp, h: guesses } = s;
   const grid = speedGrid(map, objects);
   const height = map.height;
   /** Speed of entering a tile (0 — blocked or outside the map). */
@@ -382,67 +388,103 @@ function search(
 
   /** The heuristic of a tile, computed once per search: it is the same every time it is asked. */
   const hOf = (node: number, x: number, y: number): number => {
-    if (s.hStamp[node] === stamp) return s.h[node]!;
+    if (hStamp[node] === stamp) return guesses[node]!;
     const h = heuristic(x, y);
-    s.hStamp[node] = stamp;
-    s.h[node] = h;
+    hStamp[node] = stamp;
+    guesses[node] = h;
     return h;
   };
   const bounded = maxCost < Number.POSITIVE_INFINITY;
 
   const start = from.y * width + from.x;
   open.clear();
-  s.seen[start] = stamp;
-  s.g[start] = 0;
-  s.parent[start] = -1;
+  seen[start] = stamp;
+  costs[start] = 0;
+  parent[start] = -1;
   const startH = hOf(start, from.x, from.y);
   open.push(start, startH, startH);
   let explored = 0;
 
   while (open.size > 0) {
     const node = open.pop();
-    if (s.closed[node] === stamp) continue; // a stale entry: the tile was reached cheaper
-    s.closed[node] = stamp;
+    if (closed[node] === stamp) continue; // a stale entry: the tile was reached cheaper
+    closed[node] = stamp;
     const x = node % width;
     const y = (node - x) / width;
     // Tiles come out in order of the least possible cost of a way through them (the heuristic
     // never overestimates): everything left is farther still.
-    if (bounded && s.g[node]! + hOf(node, x, y) > maxCost) {
+    if (bounded && costs[node]! + hOf(node, x, y) > maxCost) {
       return { ok: false, reason: 'too_far', explored };
     }
     if (isGoal(node, x, y)) {
       const path: Tile[] = [];
-      for (let at = node; at !== start; at = s.parent[at]!) {
+      for (let at = node; at !== start; at = parent[at]!) {
         const px = at % width;
         path.push({ x: px, y: (at - px) / width });
       }
       path.reverse();
-      return { ok: true, end: node, path, cost: s.g[node]!, explored };
+      return { ok: true, end: node, path, cost: costs[node]!, explored };
     }
     explored += 1;
     if (explored >= limit) return { ok: false, reason: 'too_far', explored };
 
-    const g = s.g[node]!;
-    for (const [dx, dy] of STEPS) {
-      const nx = x + dx;
-      const ny = y + dy;
+    const g = costs[node]!;
+    for (let side = 0; side < STEPS.length; side++) {
+      const step = STEPS[side]!;
+      const nx = x + step[0];
+      const ny = y + step[1];
       const speed = speedAt(nx, ny);
       if (speed === 0) continue;
-      const diagonal = dx !== 0 && dy !== 0;
-      if (diagonal && (speedAt(nx, y) === 0 || speedAt(x, ny) === 0)) continue;
       const next = ny * width + nx;
-      if (s.closed[next] === stamp) continue;
-      if (avoid?.(nx, ny)) continue;
+      if (closed[next] === stamp) continue;
+      const diagonal = step[0] !== 0 && step[1] !== 0;
+      if (diagonal && (speedAt(nx, y) === 0 || speedAt(x, ny) === 0)) continue;
       const cost = g + (diagonal ? DIAGONAL : 1) / speed;
-      if (s.seen[next] === stamp && s.g[next]! <= cost) continue;
-      s.seen[next] = stamp;
-      s.g[next] = cost;
-      s.parent[next] = node;
+      if (seen[next] === stamp && costs[next]! <= cost) continue;
+      if (avoid?.(nx, ny)) continue;
+      seen[next] = stamp;
+      costs[next] = cost;
+      parent[next] = node;
       const h = hOf(next, nx, ny);
       open.push(next, cost + h, h);
     }
   }
   return { ok: false, reason: 'unreachable', explored };
+}
+
+/** So many tiles about the goal `isShutIn` looks at. */
+const POCKET = 24;
+
+/**
+ * Is tile `to` shut in a little pocket (by water, trees, people) away from `from` (step 3.2)? Told by
+ * going from it backwards: a pocket is over in a few tiles — instead of searching the whole land
+ * about `from` in vain. Steps are the same both ways (`search`). False — not known.
+ */
+export function isShutIn(
+  map: WorldMap,
+  objects: MapObjects,
+  to: Tile,
+  from: Tile,
+  avoid?: (x: number, y: number) => boolean,
+): boolean {
+  if (from.x === to.x && from.y === to.y) return false;
+  const pocket: Tile[] = [to];
+  for (let at = 0; at < pocket.length; at++) {
+    const { x, y } = pocket[at]!;
+    for (const [dx, dy] of STEPS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (dx !== 0 && dy !== 0) {
+        if (tileSpeed(map, objects, nx, y) === 0 || tileSpeed(map, objects, x, ny) === 0) continue;
+      }
+      if (nx === from.x && ny === from.y) return false;
+      if (tileSpeed(map, objects, nx, ny) === 0 || avoid?.(nx, ny)) continue;
+      if (pocket.some((tile) => tile.x === nx && tile.y === ny)) continue;
+      if (pocket.length >= POCKET) return false;
+      pocket.push({ x: nx, y: ny });
+    }
+  }
+  return true;
 }
 
 /**
@@ -512,20 +554,31 @@ export function findNearest(
   const limit = options.limit ?? DATA.balance.movement.pathSearchTiles;
   const towards = options.towards;
   const fastest = fastestGround();
+  // Asked of every tile looked at (step 3.2): the targets lie flat in one array, x and y in turn.
+  const targets = Int32Array.from(towards?.flatMap(({ x, y }) => [x, y]) ?? []);
+  const { atLeast } = options;
   const heuristic =
     towards === undefined
-      ? () => 0
+      ? atLeast === undefined
+        ? () => 0
+        : (x: number, y: number) => atLeast(x, y) / fastest
       : (x: number, y: number) => {
           let least = Number.POSITIVE_INFINITY;
-          for (const tile of towards) {
-            const dx = Math.abs(x - tile.x);
-            const dy = Math.abs(y - tile.y);
-            const way = Math.abs(dx - dy) + DIAGONAL * Math.min(dx, dy);
+          for (let i = 0; i < targets.length; i += 2) {
+            const dx = Math.abs(x - targets[i]!);
+            const dy = Math.abs(y - targets[i + 1]!);
+            const way = dx > dy ? dx - dy + DIAGONAL * dy : dy - dx + DIAGONAL * dx;
             if (way < least) least = way;
           }
           return least / fastest;
         };
-  if (towards?.length === 0) return { ok: false, reason: 'unreachable', explored: 0 };
+  if (
+    towards !== undefined &&
+    towards.length <= 2 &&
+    towards.every((tile) => isShutIn(map, objects, tile, from, options.avoid))
+  ) {
+    return { ok: false, reason: 'unreachable', explored: 0 };
+  }
   const result = search(
     map,
     objects,

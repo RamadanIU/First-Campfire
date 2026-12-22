@@ -54,6 +54,7 @@ describe('таблицы игры', () => {
       'gear',
       'materials',
       'animals',
+      'board',
     ]);
   });
 

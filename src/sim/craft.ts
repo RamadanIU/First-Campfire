@@ -21,6 +21,7 @@
 import { DATA } from '../data/index.ts';
 import type { GearDef, Recipe } from '../data/tables.ts';
 import { knows, startAbilities } from './abilities.ts';
+import { workCause } from './board.ts';
 import { emit } from './events.ts';
 import { handsOf, stageOf, workTicks } from './family.ts';
 import { giveGear, hasGear, wearGear } from './gear.ts';
@@ -58,7 +59,7 @@ export function isCrafter(world: World, villager: Villager): boolean {
 }
 
 /** Does `villager` want `thing` at all: the strong a spear, not the old… */
-function isFor(world: World, villager: Villager, thing: GearDef): boolean {
+export function isWanted(world: World, villager: Villager, thing: GearDef): boolean {
   if (!thing.elders && stageOf(villager, world.tick) === 'elder') return false;
   return thing.talent === null || villager.genes.talents[thing.talent] >= thing.least;
 }
@@ -67,7 +68,7 @@ function isFor(world: World, villager: Villager, thing: GearDef): boolean {
 export function lacksOf(world: World, villager: Villager): GearDef[] {
   if (!isCrafter(world, villager)) return [];
   return DATA.gear.records.filter(
-    (thing) => !hasGear(villager, thing.id) && isFor(world, villager, thing),
+    (thing) => !hasGear(villager, thing.id) && isWanted(world, villager, thing),
   );
 }
 
@@ -375,7 +376,7 @@ function make(
       x: villager.x,
       y: villager.y,
     },
-    { kind: 'decision', villager: villager.id, activity: villager.plan.activity },
+    workCause(villager),
   );
   return 'done';
 }

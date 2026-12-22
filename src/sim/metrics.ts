@@ -14,6 +14,7 @@
  */
 import { DATA } from '../data/index.ts';
 import { type Animals, type AnimalTally, countAnimals } from './animals.ts';
+import { hasWorkFor } from './board.ts';
 import { calendarAt, type Season, TIME } from './calendar.ts';
 import type { Cause } from './events.ts';
 import { landYearsPerMouth, stageOf } from './family.ts';
@@ -152,6 +153,31 @@ export const METRICS: readonly Metric[] = [
     );
     return grown.length === 0 ? 0 : Math.round((100 * fitted.length) / grown.length);
   }),
+  // The board of needs (step 3.2): is anyone idle while there is work, do they crowd at one task.
+  share(
+    'idle_needed',
+    'Доля дневного времени взрослых: без дела, хотя на доске есть посильная работа',
+    (v, world) => v.plan.activity === 'rest' && hasWorkFor(world, v),
+    (v, world) => isGrown(world, v) && isWorkday(world.tick),
+  ),
+  share(
+    'time_work_day',
+    'Доля дневного времени взрослых: работа',
+    (v) => timeOf(v) === 'work',
+    (v, world) => isGrown(world, v) && isWorkday(world.tick),
+  ),
+  share(
+    'task_same',
+    'Доля времени за делами: двое за одной и той же вещью (толпа) — должно быть 0',
+    (v, world) => sharesTarget(world, v),
+    (v) => v.task !== null,
+  ),
+  gauge('tasks_done', 'Дел с доски сделано с начала (на конец)', (world) =>
+    sumOf(world.board.done),
+  ),
+  gauge('tasks_dropped', 'Дел с доски брошено с начала (на конец)', (world) =>
+    sumOf(world.board.dropped),
+  ),
   // The campfire (step 1.9): lit from the pile, fed, goes out without wood.
   min('fire_first_day', 'Первый костёр, день', 'fire_lit', (e) => (e.first ? dayOf(e.tick) : null)),
   count('fires_lit', 'Костёр разведён, раз', 'fire_lit'),
@@ -471,6 +497,26 @@ function tenths(value: number): number {
 function averageOf(villagers: readonly Villager[], read: (villager: Villager) => number): number {
   if (villagers.length === 0) return 0;
   return villagers.reduce((total, villager) => total + read(villager), 0) / villagers.length;
+}
+
+/** Is it the time of work: from dawn till dusk? */
+function isWorkday(tick: number): boolean {
+  const { phase } = calendarAt(tick);
+  return phase === 'dawn' || phase === 'day';
+}
+
+/** Does another one with a task go for the very thing `villager` goes for (step 3.2)? */
+function sharesTarget(world: { villagers: { list: Villager[] } }, villager: Villager): boolean {
+  const of = (one: Villager) =>
+    one.task !== null && one.action.kind === 'walk' && one.action.source?.kind === 'item'
+      ? one.action.source.item
+      : 0;
+  const mine = of(villager);
+  return mine !== 0 && world.villagers.list.some((one) => one !== villager && of(one) === mine);
+}
+
+function sumOf(counts: Record<string, number>): number {
+  return Object.values(counts).reduce((sum, n) => sum + n, 0);
 }
 
 /** Has it a thing of its own of this kind (step 3.1): `back` — a basket, `hand` — a tool? */

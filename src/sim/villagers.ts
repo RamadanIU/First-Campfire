@@ -54,6 +54,7 @@
  */
 import { DATA } from '../data/index.ts';
 import { elderPace } from './aging.ts';
+import { bookTask, releaseTask, stir, type Task, workCause } from './board.ts';
 import {
   bodyOf,
   type Deceased,
@@ -131,6 +132,7 @@ import {
   canStep,
   DIAGONAL,
   findPath,
+  isShutIn,
   leastCost,
   type PathResult,
   type Tile,
@@ -419,12 +421,10 @@ export interface Villager {
   load: Stack | null;
   /** Things of its own (step 3.1, ./gear.ts): a basket on the back, tools — in the order of data/gear.json. */
   gear: Gear[];
-  /** The tick it last found nothing to do about the things people lack (step 3.1); 0 — none. */
-  noCraft: number;
-  /** The tick of the last search in vain for something to carry to the pile; 0 — none. */
-  noWork: number;
-  /** The tick of the last search in vain for food to store (step 1.11b); 0 — none. */
-  noStore: number;
+  /** The task it took from the board of needs (step 3.2, ./board.ts): held as long as its plan; or null. */
+  task: Task | null;
+  /** By a need of the board: it found nothing to do about it and does not ask till this tick. */
+  declined: Record<string, number>;
   /**
    * The land it explored (step 1.11b, ./memory.ts): a cell of `ai.cellTiles` per entry, row by row —
    * 1 once it was in sight whole, else 0.
@@ -693,10 +693,9 @@ function addVillager(world: World, sex: Sex, tile: Tile, home: Tile, made?: Newc
     nowhere: perNeed(0),
     tooFar: perNeed(0),
     load: null,
-    noWork: 0,
-    noStore: 0,
+    task: null,
+    declined: {},
     gear: [],
-    noCraft: 0,
     ...emptyMemory(world.map),
     plan: restPlan(world),
     thought: world.tick,
@@ -749,10 +748,9 @@ export function addNewborn(
     nowhere: perNeed(0),
     tooFar: perNeed(0),
     load: null,
-    noWork: 0,
-    noStore: 0,
+    task: null,
+    declined: {},
     gear: [],
-    noCraft: 0,
     ...emptyMemory(world.map),
     plan: { activity: 'rest', utility: 0, since: world.tick, steps: [] },
     thought: world.tick,
@@ -894,9 +892,15 @@ function planPath(
   goal: Tile,
   limit?: number,
 ): PathResult {
-  return findPath(world.map, world.objects, from, goal, {
+  const { map, objects } = world;
+  const avoid = occupancyFor(world, villager).taken;
+  // Shut in by people or trees (step 3.2): told at once, not by searching the land about.
+  if (tileSpeed(map, objects, goal.x, goal.y) > 0 && isShutIn(map, objects, goal, from, avoid)) {
+    return { ok: false, reason: 'unreachable', explored: 0 };
+  }
+  return findPath(map, objects, from, goal, {
     ...(limit === undefined ? {} : { limit }),
-    avoid: occupancyFor(world, villager).taken,
+    avoid,
   });
 }
 
@@ -1090,6 +1094,10 @@ function adopt(
   ahead: Option | null = null,
 ): void {
   const from = villager.plan.activity;
+  // Step 3.2: the task lasts as long as the plan (`startPlan` books the new one).
+  releaseTask(world, villager, why === 'done' || why === 'failed' ? why : 'dropped');
+  // Wood was taken for the fire: the board counts the pile again.
+  if (from === 'kindle' || from === 'stoke') stir(world);
   villager.plan = plan;
   remember(villager, {
     tick: world.tick,
@@ -1130,16 +1138,19 @@ function startPlan(
     bar,
     'ahead' in choice ? (choice.ahead ?? null) : null,
   );
+  if ('task' in choice && choice.task) bookTask(world, villager, choice.task);
+  if ('purpose' in choice) {
+    // Work from the board (step 3.2): hands free of anything else, to the place it is done at.
+    if (villager.load && villager.load.resource !== choice.task.resource) dropLoad(world, villager);
+    walkFor(world, villager, choice.purpose, choice);
+    return;
+  }
   switch (choice.kind) {
     case 'rest':
       rest(world, villager);
       return;
     case 'sleep':
       bed(world, villager);
-      return;
-    case 'haul':
-      if (villager.load && isFood(villager.load.resource)) dropLoad(world, villager);
-      walkFor(world, villager, 'fetch', choice);
       return;
     case 'kindle':
     case 'stoke':
@@ -1155,10 +1166,6 @@ function startPlan(
     case 'sit':
     case 'warm':
       walkFor(world, villager, 'sit', choice);
-      return;
-    case 'store':
-      if (villager.load && !isFood(villager.load.resource)) dropLoad(world, villager);
-      walkFor(world, villager, 'pick', choice);
       return;
     case 'talk':
       invite(world, villager, choice.partner, choice.seated, choice.utility);
@@ -1193,16 +1200,6 @@ function startPlan(
     case 'mourn':
     case 'visit':
       walkFor(world, villager, 'mourn', choice);
-      return;
-    case 'supply':
-      if (villager.load) dropLoad(world, villager);
-      walkFor(world, villager, 'quarry', choice);
-      return;
-    case 'craft':
-      walkFor(world, villager, 'bench', choice);
-      return;
-    case 'equip':
-      walkFor(world, villager, 'ready', choice);
       return;
     default:
       walkFor(world, villager, choice.kind, choice);
@@ -1247,7 +1244,8 @@ function nextStep(world: World, villager: Villager, source: Source | null = null
   const step = villager.plan.steps.shift();
   switch (step) {
     case undefined:
-      settle(world, villager, 'done');
+      // From common work (step 3.2) one looks at once what else there is to do; else a rest.
+      settle(world, villager, 'done', villager.task === null ? undefined : 0);
       return;
     case 'stand':
       rest(world, villager);
@@ -1706,11 +1704,7 @@ function putDown(
           x: villager.x,
           y: villager.y,
         },
-        {
-          kind: 'decision',
-          villager: villager.id,
-          activity: villager.plan.activity,
-        },
+        workCause(villager),
       );
     }
     if (load.count === 0) villager.load = null;

@@ -12,14 +12,14 @@ import { describe, expect, it } from 'vitest';
 import { DATA } from '../src/data/index.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { findItem, inPile } from '../src/sim/items.ts';
-import { ACTIVITY, type Activity, type Decision, woodNeed } from '../src/sim/minds.ts';
+import { ACTIVITY, type Activity, type Decision } from '../src/sim/minds.ts';
 import { loadWorld, saveWorld } from '../src/sim/save.ts';
 import type { Villager, VillagerAction } from '../src/sim/villagers.ts';
 import { createWorld, runTicks, stepWorld, type World } from '../src/sim/world.ts';
 import { brokenRules, knowAll, meadow, worldOn } from './scenario.ts';
 
 const DAY = DATA.balance.time.ticksPerDay;
-const { thinkTicks, keepMargin, haulUtility, logSize } = DATA.balance.ai;
+const { thinkTicks, keepMargin, logSize } = DATA.balance.ai;
 
 /** Oaks along the top (branches fall under them), a meadow, two berry bushes at the bottom right. */
 const FIELD = [
@@ -81,6 +81,7 @@ describe('критерий: с ношей и сытостью 60 донесёт,
     const { world, villager } = carrierWorld();
     villager.needs.food = 15;
     const load = { ...villager.load! };
+    const work = villager.plan.utility;
     // Within a moment of thought (a walker thinks at the first step after it).
     const soon = thinkTicks + 2 * DATA.balance.movement.walkTicksPerTile;
     expect(runUntil(world, () => villager.plan.activity !== 'haul', soon)).toBe(true);
@@ -92,20 +93,22 @@ describe('критерий: с ношей и сытостью 60 донесёт,
     // The journal says why: hunger outbid the work by more than the hold of the plan.
     const decision = villager.log.at(-1)!;
     expect(decision).toMatchObject({ why: 'chose', from: 'haul', plan: 'eat' });
-    // Work is worth more while the pile is short of wood (step 1.9): its hold grows with it.
-    expect(decision.bar).toBeCloseTo(haulUtility * woodNeed(world) * (1 + keepMargin), 1);
+    // Work holds by what the board of needs gave for it when it was taken (step 3.2).
+    expect(decision.bar).toBeCloseTo(work * (1 + keepMargin), 12);
     expect(decision.utility).toBeGreaterThan(decision.bar!);
     expect(decision.options.find((o) => o.current)).toMatchObject({ kind: 'haul' });
     expect(runUntil(world, () => villager.action.kind === 'eat', DAY)).toBe(true);
   });
 
   it('порог упрямства — в полтора раза: голод чуть сильнее работы её не прерывает', () => {
-    // Satiety 45: eating is worth up to 0.30 (× availability, × the jitter up to 1.1) — more than
-    // work (0.25), less than its hold (0.375). Carrying on.
+    // As hungry as makes eating (need², × availability, × the jitter up to 1.1) worth a quarter more
+    // than the work he took from the board — but less than its hold (half as much again). Carrying on.
     const { world, villager } = carrierWorld();
-    villager.needs.food = 45;
-    expect(0.55 * 0.55).toBeGreaterThan(haulUtility);
-    expect(0.55 * 0.55 * 1.1).toBeLessThan(haulUtility * (1 + keepMargin));
+    const work = villager.plan.utility;
+    const hunger = Math.sqrt(1.25 * work);
+    villager.needs.food = 100 * (1 - hunger);
+    expect(hunger * hunger).toBeGreaterThan(work);
+    expect(hunger * hunger * 1.1).toBeLessThan(work * (1 + keepMargin));
     expect(runUntil(world, () => villager.plan.activity !== 'haul', DAY)).toBe(true);
     expect(villager.log.at(-1)).toMatchObject({ why: 'done', from: 'haul' });
   });

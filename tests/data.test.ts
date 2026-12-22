@@ -49,7 +49,9 @@ describe('таблицы данных целиком', () => {
         DATA.objects.records.length +
         DATA.looks.records.filter((variant) => variant.ramp !== null).length +
         // Every species of animals: a male, a female, a young one (step 3.7).
-        3 * DATA.animals.records.length,
+        3 * DATA.animals.records.length +
+        // Every need of the settlement: its picture in the window (step 3.2).
+        DATA.board.records.length,
     );
   });
 
@@ -248,6 +250,7 @@ describe('сцена data показывает таблицы как есть', 
       'Выбор действия: полезность = нужда² × доступность (GDD §2.3)',
       'Предметы: стоянка, куча, ноша, падение веток (GDD §5.1, шаг 1.7)',
       'Запас еды на стоянке (шаг 1.11b): что, сколько, как быстро собирают',
+      'Доска нужд поселения (GDD §2.3, шаг 3.2): сколько запасать и кто берётся за дело',
       'Мастерская на земле и вещи жителей (шаг 3.1, GDD §7.4)',
       'Костёр: дрова, огонь, вечер у огня (GDD §7.4, §13.3, шаг 1.9)',
       'Общение и отношения (GDD §4.7, шаг 2.2): отношения знакомых −100…+100, разговор, совместное время',

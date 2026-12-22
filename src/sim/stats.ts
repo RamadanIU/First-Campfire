@@ -49,12 +49,12 @@ export interface GaugeMetric extends MetricInfo {
 export interface ShareMetric extends MetricInfo {
   kind: 'share';
   /** Whether a living villager's tick counts: the share is picked ticks / all villager-ticks. */
-  test(villager: Villager): boolean;
+  test(villager: Villager, world: World): boolean;
   /**
    * Whose time is shared out (step 2.6: of the hard workers only); undefined — everyone's. The
    * share is then picked ticks of those / all their ticks (`null` if none of them lived).
    */
-  among?: (villager: Villager) => boolean;
+  among?: (villager: Villager, world: World) => boolean;
 }
 
 export interface EventMetric extends MetricInfo {
@@ -84,8 +84,8 @@ export function gauge(id: string, name: string, read: (world: World) => number):
 export function share(
   id: string,
   name: string,
-  test: (villager: Villager) => boolean,
-  among?: (villager: Villager) => boolean,
+  test: (villager: Villager, world: World) => boolean,
+  among?: (villager: Villager, world: World) => boolean,
 ): ShareMetric {
   return among ? { id, name, kind: 'share', test, among } : { id, name, kind: 'share', test };
 }
@@ -289,12 +289,12 @@ function sample(stats: Stats, world: World): void {
     if (metric.among) {
       of = 0;
       for (const villager of villagers) {
-        if (!metric.among(villager)) continue;
+        if (!metric.among(villager, world)) continue;
         of++;
-        if (metric.test(villager)) picked++;
+        if (metric.test(villager, world)) picked++;
       }
     } else {
-      for (const villager of villagers) if (metric.test(villager)) picked++;
+      for (const villager of villagers) if (metric.test(villager, world)) picked++;
     }
     stats.total.value[index]! += picked;
     stats.total.events[index]! += of;
