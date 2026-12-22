@@ -130,7 +130,7 @@ export function animalPoses(
     let y = Math.round(at.y * TILE_SIZE) + FEET.y;
     if (x < view.x - margin || y < view.y - margin) continue;
     if (x > view.x + view.width + margin || y > view.y + view.height + margin) continue;
-    const { habitat, group } = speciesOf(animal);
+    const { habitat, group, predator } = speciesOf(animal);
     const phase = byId(animal.id, 3, 4000);
     const moving =
       animal.action === 'walk' ||
@@ -174,7 +174,7 @@ export function animalPoses(
     if (moving) {
       const way = wayOf(animal, at.x, at.y);
       const run = animal.action === 'run';
-      if (group.max === 1) {
+      if (group.max === 1 && predator === null) {
         // A hop per tile: it begins and ends on the ground whatever its length.
         const gone = Math.min(
           0.999,

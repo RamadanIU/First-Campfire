@@ -63,6 +63,47 @@ describe('лента событий', () => {
     ]);
   });
 
+  it('звери (шаг 3.9): кто пришёл, кого ранили, кто отбился; повторный укус той же встречи — не новость', () => {
+    const world = createWorld(1);
+    const [man, woman] = world.villagers.list;
+    const feed = createFeed();
+    feed.update(world);
+    const at = { x: 5, y: 6 };
+    const wolves = { species: 'wolf', ...at };
+    const came = emit(
+      world,
+      { type: 'beasts_came', count: 4, villager: 0, lit: false, ...wolves },
+      { kind: 'rule', rule: 'wilds' },
+    );
+    const cause = { kind: 'event', event: came.id } as const;
+    const bite = {
+      type: 'villager_mauled',
+      villager: woman!.id,
+      sex: 'female',
+      points: 9,
+    } as const;
+    emit(world, { ...bite, ...wolves, again: false }, cause);
+    emit(world, { ...bite, ...wolves, again: true }, cause);
+    emit(
+      world,
+      { type: 'beast_struck', villager: man!.id, sex: 'male', killed: false, ...wolves },
+      { kind: 'decision', villager: man!.id, activity: 'defend' },
+    );
+    emit(
+      world,
+      { type: 'beasts_came', species: 'bear', count: 1, villager: man!.id, lit: false, ...at },
+      { kind: 'rule', rule: 'wilds' },
+    );
+    feed.update(world);
+    expect(feed.entries.slice(0, 4).map((e) => e.text)).toEqual([
+      `${man!.name} встретил в лесу медведя`,
+      `${man!.name} отогнал волков`,
+      `${woman!.name} ранена — напал волк`,
+      'К стоянке вышла голодная волчья стая, а костёр не горит',
+    ]);
+    for (const entry of feed.entries.slice(0, 4)) expect(entry.place).toEqual(at);
+  });
+
   it('голод, обморок и смерть — с причиной и местом; пол и имя берутся из прихода', () => {
     const world = createWorld(1);
     const feed = createFeed();
