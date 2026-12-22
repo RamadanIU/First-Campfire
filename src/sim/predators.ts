@@ -312,7 +312,12 @@ function fieldTo(world: World, x: number, y: number, lit: boolean, zone: number)
   const cx = world.camp.x;
   const enter = (next: number, tx: number, ty: number, far: number) => {
     if (steps[next] !== FAR || piece[next] === 0) return;
-    if (lit && Math.abs(tx - cx) < NUMBERS.lightTiles && lightDistance(world, tx, ty) < NUMBERS.lightTiles) return;
+    if (
+      lit &&
+      Math.abs(tx - cx) < NUMBERS.lightTiles &&
+      lightDistance(world, tx, ty) < NUMBERS.lightTiles
+    )
+      return;
     if (zone > 0 && inCamp(world, zone, tx, ty)) return;
     steps[next] = far;
     queue[end++] = next;
