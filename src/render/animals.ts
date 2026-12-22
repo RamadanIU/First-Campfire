@@ -12,6 +12,8 @@
  *     deer grey-brown, hares white (`variants.winter` of the sprites).
  *   - Fish: a dark back under the water (`fish_shadow`: distinct in the shallows, faint in the deep),
  *     drawn right on the ground (`WaterMark`), and the leap (`fish_leap`) — above it, a frame per tick.
+ *   - Beasts of prey (step 3.9): steal up step by step like a walk; a spring, a howl, a bear rearing up go
+ *     from their first frame to the last once (`ONCE`); their eyes — ./beasts.ts.
  *   - Drinking: circles on the water by the muzzle.
  */
 import { ANIMAL_RUN_FRAMES, ANIMAL_WALK_FRAMES } from '../art/animals.ts';
@@ -63,9 +65,18 @@ const WINTER_COAT: Readonly<Record<string, PaletteSwap>> = {
   hare: { hide: 'bone' },
 };
 
+/** The winter coat of a sprite, if it has one. */
+export function winterCoat(sprite: string): PaletteSwap | undefined {
+  return WINTER_COAT[sprite];
+}
+
+/** Actions shown once from the first frame to the last. */
+const ONCE: ReadonlySet<string> = new Set(['attack', 'howl']);
+
 /** Tiles gone in one cycle of the legs: a deer's stride, a hare's hop. */
 const CYCLE = { walk: 1.5, run: 2.5, hop: 1 } as const;
 const HOP_FRAMES = 5;
+const ONCE_FRAMES = 4;
 /** How high a hop lifts a hare, px. */
 const HOP_LIFT = { walk: 2, run: 4 } as const;
 /** From the middle of a drinking deer to its muzzle on the water, px. */
@@ -121,7 +132,10 @@ export function animalPoses(
     if (x > view.x + view.width + margin || y > view.y + view.height + margin) continue;
     const { habitat, group } = speciesOf(animal);
     const phase = byId(animal.id, 3, 4000);
-    const moving = animal.action === 'walk' || animal.action === 'run';
+    const moving =
+      animal.action === 'walk' ||
+      animal.action === 'run' ||
+      (animal.action === 'stalk' && (animal.toX !== animal.x || animal.toY !== animal.y));
     if (habitat === 'water') {
       x += byId(animal.id, 1, 5) - 2;
       y += byId(animal.id, 2, 5) - 7;
@@ -173,6 +187,10 @@ export function animalPoses(
           ? cycleFrame(way, CYCLE.run, ANIMAL_RUN_FRAMES, animal.id)
           : cycleFrame(way, CYCLE.walk, ANIMAL_WALK_FRAMES, animal.id);
       }
+    }
+    if (ONCE.has(animal.action)) {
+      const gone = (time - animal.since) / Math.max(1, animal.until - animal.since);
+      frame = Math.max(0, Math.min(ONCE_FRAMES - 1, Math.floor(gone * ONCE_FRAMES)));
     }
     const action = animal.action === 'lie' && night ? 'sleep' : animal.action;
     figures.push({

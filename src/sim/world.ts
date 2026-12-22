@@ -29,12 +29,7 @@ import { lifeSystem } from './life.ts';
 import type { WorldMap } from './map.ts';
 import { type GeneratedMap, generateMap } from './mapgen.ts';
 import type { MapObjects } from './objects.ts';
-import {
-  createPredators,
-  type Predators,
-  predatorsSystem,
-  settlePacks,
-} from './predators.ts';
+import { createPredators, type Predators, predatorsSystem, settlePacks } from './predators.ts';
 import { memoriesSystem, recallTick } from './profile.ts';
 import { createRng, type Rng } from './rng.ts';
 import { skillsSystem } from './skills.ts';

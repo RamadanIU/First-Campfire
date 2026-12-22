@@ -48,6 +48,7 @@ import { TILE_SIZE } from '../art/sprite.ts';
 import type { TerrainArt } from '../art/terrain.ts';
 import { COVER_REACH, troddenGround } from '../art/trails.ts';
 import { DATA } from '../data/index.ts';
+import { isPredator } from '../sim/animals.ts';
 import { findDeceased } from '../sim/burial.ts';
 import { calendarAt, TIME } from '../sim/calendar.ts';
 import { chunkGrid, chunkRect, coverVersion, groundAt } from '../sim/map.ts';
@@ -55,6 +56,7 @@ import { defOf, type MapObject, TRODDEN } from '../sim/objects.ts';
 import type { Villager } from '../sim/villagers.ts';
 import type { World } from '../sim/world.ts';
 import { type AnimalPose, animalPoses } from './animals.ts';
+import { drawEyes, remainsPose } from './beasts.ts';
 import type { Overlay } from './gear.ts';
 import { type ItemPose, itemPoses, LOAD, type LoadLook, loadLook } from './items.ts';
 import { drawLeaves, fallingLeaves, SHEDDING } from './leaves.ts';
@@ -89,6 +91,14 @@ export interface MapRenderer {
    * bubbles (./thoughts.ts) — at zoom step `signs.zoom`, none if `signs.bubbles` is false. Same
    * other arguments as `draw`.
    */
+  /** The eyes of beasts burning in the dark (step 3.9), over the light; `dark` — how dark it is, 0…1. */
+  drawEyes(
+    ctx: CanvasRenderingContext2D,
+    timeMs: number,
+    view: PixelRect,
+    tickAlpha: number,
+    dark: number,
+  ): void;
   drawSigns(
     ctx: CanvasRenderingContext2D,
     timeMs: number,
@@ -408,6 +418,13 @@ export function createMapRenderer(
       }
     },
     villagers: posesAt,
+    drawEyes(ctx, timeMs, view, tickAlpha, dark) {
+      if (dark <= 0 || world.predators.packs.length === 0) return;
+      const now = world.tick - 1 + tickAlpha;
+      const beasts = world.animals.list.filter(isPredator);
+      const { figures } = animalPoses(beasts, map, now, seasonOf(world), view);
+      drawEyes(ctx, figures, view.x, view.y, timeMs, dark);
+    },
     drawSigns(ctx, timeMs, view, tickAlpha = 1, signs = { zoom: 2, bubbles: true }) {
       if (!signs.bubbles) return;
       const byId = new Map(world.villagers.list.map((villager) => [villager.id, villager]));
@@ -450,11 +467,17 @@ export function createMapRenderer(
       type Figure =
         | { person: VillagerPose; depth: number; x: number }
         | { thing: ItemPose; depth: number; x: number }
-        | { animal: AnimalPose; depth: number; x: number };
+        | { animal: AnimalPose; depth: number; x: number }
+        | { remains: ReturnType<typeof remainsPose>; depth: number; x: number };
       const figures: Figure[] = [
         ...people.map((person) => ({ person, depth: person.depth, x: person.x })),
         ...things.map((thing) => ({ thing, depth: thing.depth, x: thing.x })),
         ...wild.figures.map((animal) => ({ animal, depth: animal.depth, x: animal.x })),
+        // What a pack left of its prey (step 3.9).
+        ...world.predators.remains.map((one) => {
+          const remains = remainsPose(one, season);
+          return { remains, depth: remains.depth, x: remains.x };
+        }),
       ].sort((a, b) => a.depth - b.depth || a.x - b.x);
       const right = view.x + view.width;
       const bottom = view.y + view.height;
@@ -526,7 +549,14 @@ export function createMapRenderer(
       const drawFigure = (figure: Figure) => {
         if ('person' in figure) drawPerson(figure.person);
         else if ('animal' in figure) drawAnimal(figure.animal);
-        else drawThing(figure.thing);
+        else if ('remains' in figure) {
+          const { remains } = figure;
+          sheet.draw(ctx, remains.sprite, remains.x - view.x, remains.y - view.y, {
+            animation: remains.animation,
+            ...(remains.swap ? { swap: remains.swap } : {}),
+            frame: 0,
+          });
+        } else drawThing(figure.thing);
       };
 
       let next = 0;

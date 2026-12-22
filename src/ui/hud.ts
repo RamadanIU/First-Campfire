@@ -372,20 +372,18 @@ export function createHud(ui: HTMLElement, source: HudSource): Hud {
   // Step 3.9: a wound from a beast, while it heals.
   const cardWound = h('div', 'hud-card-wound');
   const cardWhy = h('div', 'hud-card-why');
-  const scales = SCALES.map(
-    (key) => {
-      const fill = h('i', 'hud-scale-fill');
-      const value = h('span', 'hud-scale-value');
-      const row = h(
-        'div',
-        `hud-scale hud-scale-${key}`,
-        h('span', 'hud-scale-name', SCALE_NAME[key]),
-        h('span', 'hud-scale-bar', fill),
-        value,
-      );
-      return { key, row, fill, value };
-    },
-  );
+  const scales = SCALES.map((key) => {
+    const fill = h('i', 'hud-scale-fill');
+    const value = h('span', 'hud-scale-value');
+    const row = h(
+      'div',
+      `hud-scale hud-scale-${key}`,
+      h('span', 'hud-scale-name', SCALE_NAME[key]),
+      h('span', 'hud-scale-bar', fill),
+      value,
+    );
+    return { key, row, fill, value };
+  });
   // Step 2.7: the mood — a scale like the needs', and what colours it.
   const moodFill = h('i', 'hud-scale-fill');
   const moodValue = h('span', 'hud-scale-value');

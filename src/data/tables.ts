@@ -1687,7 +1687,6 @@ const balanceSchema = obj({
   ),
   animals: obj(
     {
-      startPercent: percent('Сколько животных в новом мире — доля предела, который кормит земля'),
       watchTicks: int({ min: 1, max: 100, unit: 'тиков', doc: 'Животные оглядываются раз в' }),
       alertTicks: int({ min: 12, max: 200, unit: 'тиков', doc: 'Насторожившись, смотрят до' }),
       calmTicks: int({
@@ -2837,11 +2836,18 @@ const animalsSchema = table({
     { doc: 'Стадо, косяк', check: ({ min, max }) => inOrder(min, max) },
   ),
   spread: int({ min: 1, max: 20, unit: 'тайлов', doc: 'Как далеко расходятся от места группы' }),
+  starts: percent('Сколько в новом мире — доля предела, который кормит земля'),
   tilesEach: num({
     min: 1,
     max: 10_000,
     unit: 'тайлов',
     doc: 'Сколько суши (воды) кормит одно животное: предел численности — площадь / это число (GDD §3.2)',
+  }),
+  most: num({
+    min: 1,
+    max: 1000,
+    unit: 'животных',
+    doc: 'И не больше, сколько бы земли ни было (медведь — редкий одиночка)',
   }),
   young: obj(
     {

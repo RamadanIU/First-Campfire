@@ -294,14 +294,15 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
     return { hip, knee, end };
   };
   const [nearFront, farFront, nearHind, farHind] = pose.hooves;
-  const legs = pose.lying || pose.dead
-    ? []
-    : [
-        { ...leg(farFront, true, true), far: true, front: true },
-        { ...leg(farHind, false, true), far: true, front: false },
-        { ...leg(nearFront, true, false), far: false, front: true },
-        { ...leg(nearHind, false, false), far: false, front: false },
-      ];
+  const legs =
+    pose.lying || pose.dead
+      ? []
+      : [
+          { ...leg(farFront, true, true), far: true, front: true },
+          { ...leg(farHind, false, true), far: true, front: false },
+          { ...leg(nearFront, true, false), far: false, front: true },
+          { ...leg(nearHind, false, false), far: false, front: false },
+        ];
   const thick = beast ? beast.leg : build.leg > 9 ? 1.35 : 0.9;
 
   // Far thighs first, then the body over them.
@@ -331,7 +332,10 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
   c.volume([rump, belly, chest], 'coat');
   if (beast?.mask && !pose.lying && !pose.dead) {
     // A pale chest under the neck.
-    c.volume([{ x: chest.x + build.chest * 0.45, y: chest.y - build.chest * 0.45, r: 1.3 }], 'pale');
+    c.volume(
+      [{ x: chest.x + build.chest * 0.45, y: chest.y - build.chest * 0.45, r: 1.3 }],
+      'pale',
+    );
   }
   // The pale belly shows under the coat between the legs.
   if (!pose.lying && !pose.dead && !pose.pitch && !(beast && !beast.mask)) {
@@ -482,7 +486,14 @@ function drawAnimal(build: Build, pose: Pose, dir: 1 | -1): string {
       ? { x: root.x - build.ear, y: root.y + 0.4 }
       : { x: root.x - 0.5, y: root.y + build.ear };
     const r = beast.sharpEars ? 0.5 : 1;
-    c.volume([{ ...root, r: 1.15 }, { ...tip, r }], 'coat', pose.ears === 'flick' ? 0.3 : -0.15);
+    c.volume(
+      [
+        { ...root, r: 1.15 },
+        { ...tip, r },
+      ],
+      'coat',
+      pose.ears === 'flick' ? 0.3 : -0.15,
+    );
   }
   c.outline();
 
@@ -785,7 +796,12 @@ function beastPoses(build: Build, frames: Frames): Record<string, ReturnType<Fra
     howl: reared
       ? frames(
           [
-            { ...reared, pitch: 34, neck: 40, hooves: [hoof(4, 8), hoof(6, 9), reared.hooves[2], reared.hooves[3]] },
+            {
+              ...reared,
+              pitch: 34,
+              neck: 40,
+              hooves: [hoof(4, 8), hoof(6, 9), reared.hooves[2], reared.hooves[3]],
+            },
             reared,
             { ...reared, neck: 74, nod: -14 },
             reared,
@@ -841,7 +857,13 @@ export function animalAnimations(build: Build): Record<string, AnimationDef> {
     hooves: REST,
     lying: true,
   };
-  const dead: Frame = { sink: build.leg - build.belly, neck: -14, nod: 6, hooves: REST, dead: true };
+  const dead: Frame = {
+    sink: build.leg - build.belly,
+    neck: -14,
+    nod: 6,
+    hooves: REST,
+    dead: true,
+  };
   const asleep: Frame = { ...low, neck: 12, nod: 40, blink: true, ears: 'back' };
 
   const frames = (poses: readonly Frame[], frameMs: number | number[]) => ({ poses, frameMs });

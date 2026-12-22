@@ -349,6 +349,8 @@ export type EventBody =
       sex: Sex;
       species: string;
       points: number;
+      /** Not the first blow it took in this meeting. */
+      again: boolean;
       x: number;
       y: number;
     }

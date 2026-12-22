@@ -544,7 +544,7 @@ export const DIED_OF: Record<DeathReason, string> = {
   cold: 'холод',
   childbirth: 'роды',
   childhood: 'детская хворь',
-  wolf: 'загрыз волк',
+  wolf: 'задрал волк',
   bear: 'задрал медведь',
 };
 
@@ -1732,6 +1732,8 @@ export const DATA_SCENE = {
   habitats: { land: 'суша', water: 'вода' },
   animalLimit: (tiles: string) => `одно на ${tiles} тайлов`,
   animalYears: (adult: string, life: string) => `взрослый с ${adult} · живёт ${life}`,
+  predator: (hunts: readonly string[], avoids: string) =>
+    `${hunts.length > 0 ? `хищник, добыча: ${hunts.join(', ').toLowerCase()}` : 'хищник-одиночка, зимой спит'} · от людей ближе ${avoids} уходит`,
   animalShy: (person: string, camp: string) => `человек ближе ${person} · стоянка ближе ${camp}`,
   animalHeads: [
     '',

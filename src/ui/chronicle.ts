@@ -275,7 +275,9 @@ export function createChronicle(): Chronicle {
         }
         return;
       case 'villager_mauled':
-        add(event, 'mauled', event.villager, { animals: BEAST_TEXT.attacked(event.species) });
+        if (!event.again) {
+          add(event, 'mauled', event.villager, { animals: BEAST_TEXT.attacked(event.species) });
+        }
         return;
       case 'beast_struck':
         add(event, event.killed ? 'beast_killed' : 'beast_driven', event.villager, {

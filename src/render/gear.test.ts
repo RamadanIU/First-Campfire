@@ -4,7 +4,7 @@ import { DATA } from '../data/index.ts';
 import type { Facing, Villager } from '../sim/villagers.ts';
 import { craftPose, inBasket, overlaysOf, toolInHand, type Wearing } from './gear.ts';
 
-type Dressed = Pick<Villager, 'gear' | 'load' | 'plan' | 'action'>;
+type Dressed = Pick<Villager, 'gear' | 'load' | 'plan' | 'action' | 'wound'>;
 
 function dressed(things: readonly string[], fields: Partial<Dressed> = {}): Dressed {
   return {
@@ -12,11 +12,12 @@ function dressed(things: readonly string[], fields: Partial<Dressed> = {}): Dres
     load: null,
     plan: { activity: 'rest', utility: 0, since: 0, steps: [] },
     action: { kind: 'idle', until: 0 },
+    wound: null,
     ...fields,
   };
 }
 const at = (facing: Facing, fields: Partial<Wearing> = {}): Wearing => ({
-  ...{ pose: 'idle', facing, x: 100, y: 200, frame: null, elder: false, sling: false },
+  ...{ pose: 'idle', facing, x: 100, y: 200, frame: null, elder: false, top: 24, sling: false },
   ...fields,
 });
 const FACINGS: readonly Facing[] = ['n', 'e', 's', 'w'];

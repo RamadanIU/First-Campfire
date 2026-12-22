@@ -8,6 +8,8 @@
  *   - One tool in the hand (`held_axe`, `held_knife`, `held_spear`), swinging with the walk: the one
  *     that serves what its owner is doing, else the most telling one — a spear, an axe, a knife. The
  *     hands busy with anything else — no tool is seen (it is at the belt).
+ *   - Before a beast (step 3.9) — the spear levelled and thrust with the arms (`guard_*`, `strike_*`); a
+ *     wound — a bandage round the head (`bandage`).
  *   - What is being made (`craft_knap`, `craft_weave`, `craft_whittle`), frame by frame with the
  *     figure's own animation; from the back only the elbows move.
  */
@@ -38,6 +40,8 @@ export interface Wearing {
   readonly y: number;
   readonly frame: number | null;
   readonly elder: boolean;
+  /** The top of the head over the feet, px. */
+  readonly top: number;
   /** With an infant in a sling: its strap is on the chest, not the basket's. */
   readonly sling: boolean;
 }
@@ -58,11 +62,21 @@ const MOTION_POSE = { knap: 'knap', weave: 'weave', whittle: 'weave' } as const;
 const BASKET_OFF: ReadonlySet<string> = new Set(['sit', 'sit_talk', 'mourn', 'play']);
 /** Poses with the back low; a squatting back is this much lower, px, and a pixel forward. */
 const LOW: ReadonlySet<string> = new Set([
-  ...['crouch', 'munch', 'drink', 'kindle', 'stoke', 'knap', 'weave'],
+  ...['crouch', 'munch', 'drink', 'kindle', 'stoke', 'knap', 'weave', 'cower'],
 ]);
 const LOWER = 4;
 /** Poses with a free hand hanging down. */
 const HAND_FREE: ReadonlySet<string> = new Set(['idle', 'walk']);
+/** The band of a bandage below the top of the head, px. */
+const BAND = 3;
+/** Braced against a beast (step 3.9); the hands on the spear from the feet, px. */
+const BRACED: ReadonlySet<string> = new Set(['guard', 'strike']);
+const SPEAR_HANDS: Readonly<Record<Facing, readonly [x: number, y: number]>> = {
+  n: [6, -10],
+  e: [1, -8],
+  w: [-2, -8],
+  s: [-3, -6],
+};
 /** An elder is stooped: its back is a pixel lower (../art/people.ts). */
 const STOOP = 1;
 
@@ -126,11 +140,12 @@ function toolOverlay(sprite: string, at: Wearing): Overlay {
 
 /** Everything of its own drawn with `villager` in the pose `at`. */
 export function overlaysOf(
-  villager: Pick<Villager, 'gear' | 'load' | 'plan' | 'action'>,
+  villager: Pick<Villager, 'gear' | 'load' | 'plan' | 'action' | 'wound'>,
   at: Wearing,
 ): Overlays {
   const { gear, action } = villager;
-  if (gear.length === 0 && action.kind !== 'craft') return NO_OVERLAYS;
+  const { wound } = villager;
+  if (gear.length === 0 && action.kind !== 'craft' && !wound) return NO_OVERLAYS;
   const under: Overlay[] = [];
   const over: Overlay[] = [];
   const { facing } = at;
@@ -152,6 +167,24 @@ export function overlaysOf(
     if (facing === 's' && !at.sling) over.push({ ...basket, animation: 's' });
   }
 
+  // Facing a beast (step 3.9): the spear levelled, thrust in step with the arms.
+  if (BRACED.has(at.pose) && gear.some((thing) => thing.resource === 'stake_spear')) {
+    const [dx, dy] = SPEAR_HANDS[facing];
+    const spear = {
+      sprite: 'held_spear',
+      animation: `${at.pose}_${facing}`,
+      x: at.x + dx,
+      y: at.y + dy,
+    };
+    over.push({ ...spear, frame: null });
+  }
+  // A wound from a beast (step 3.9): the head is bandaged while it heals.
+  if (wound) {
+    const bob = at.frame !== null ? walkBob(at.frame) : 0;
+    const lean = at.elder && facing === 'e' ? 1 : at.elder && facing === 'w' ? -1 : 0;
+    const y = at.y - at.top + BAND + bob;
+    over.push({ sprite: 'bandage', animation: facing, x: at.x + lean, y, frame: 0 });
+  }
   const tool = HAND_FREE.has(at.pose) ? toolInHand(villager) : null;
   if (tool) over.push(toolOverlay(tool, at));
 

@@ -54,6 +54,7 @@
  */
 import { DATA } from '../data/index.ts';
 import { elderPace } from './aging.ts';
+import { strike, type Wound, woundPace } from './alarm.ts';
 import {
   bodyOf,
   type Deceased,
@@ -64,7 +65,6 @@ import {
   plotFor,
   takeUp,
 } from './burial.ts';
-import { strike, type Wound, woundPace } from './alarm.ts';
 import { calendarAt } from './calendar.ts';
 import { beginCraftwork, doCraftwork } from './craft.ts';
 import { type Cause, emit } from './events.ts';

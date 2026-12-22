@@ -241,13 +241,21 @@ export function animalRows(data: GameData): AnimalRow[] {
       habitat: DATA_SCENE.habitats[kind.habitat],
       group: span(group.min, group.max),
       limit: DATA_SCENE.animalLimit(formatNumber(kind.tilesEach)),
-      young: `${seasons} · ${young.chance} % · ${span(young.min, young.max)}`,
-      years: DATA_SCENE.animalYears(formatNumber(years.adult), span(years.lifeMin, years.lifeMax)),
-      pace: `${pace.walk} / ${pace.run}`,
-      shy:
-        shy.flee === 0
+      young:
+        young.seasons.length === 0
           ? DATA_SCENE.none
-          : DATA_SCENE.animalShy(formatNumber(shy.flee), formatNumber(shy.camp)),
+          : `${seasons} · ${young.chance} % · ${span(young.min, young.max)}`,
+      years: DATA_SCENE.animalYears(formatNumber(years.adult), span(years.lifeMin, years.lifeMax)),
+      pace: `${formatNumber(pace.walk)} / ${formatNumber(pace.run)}`,
+      shy:
+        kind.predator !== null
+          ? DATA_SCENE.predator(
+              kind.predator.hunts.map((id) => data.animals.get(id).name),
+              formatNumber(kind.predator.avoids),
+            )
+          : shy.flee === 0
+            ? DATA_SCENE.none
+            : DATA_SCENE.animalShy(formatNumber(shy.flee), formatNumber(shy.camp)),
     };
   });
 }

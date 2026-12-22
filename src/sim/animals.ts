@@ -149,6 +149,14 @@ export function isPredator(animal: { species: string }): boolean {
   return speciesOf(animal).predator !== null;
 }
 
+/**
+ * The stream of chance of a species: predators have their own (step 3.9), so that the herds live by
+ * themselves as they did without them.
+ */
+function streamOf(world: World, species: AnimalSpecies) {
+  return species.predator === null ? world.rng.animals : world.rng.predators;
+}
+
 export function speciesOf(animal: { species: string }): AnimalSpecies {
   return DATA.animals.get(animal.species);
 }
@@ -252,7 +260,7 @@ function walkable(world: World, version: number): Habitat {
 /** How many animals of the species a piece of its habitat feeds. */
 export function limitIn(world: World, species: AnimalSpecies, piece: number): number {
   const tiles = habitatOf(world, species.habitat).tiles[piece]?.length ?? 0;
-  const limit = Math.floor(tiles / species.tilesEach);
+  const limit = Math.min(species.most, Math.floor(tiles / species.tilesEach));
   return limit < species.group.min ? 0 : limit;
 }
 
@@ -447,7 +455,7 @@ function peopleFrom(world: World, x: number, y: number, most: number): number {
  * camp. A few tries at random, the best is taken; none good — any tile of its piece off the camp.
  */
 export function placeNear(world: World, species: AnimalSpecies, from: Tile, range: number): Tile {
-  const rng = world.rng.animals;
+  const rng = streamOf(world, species);
   const habitat = habitatOf(world, species.habitat);
   const zone = campZone(world, species);
   const piece = pieceAt(world, habitat, from.x, from.y);
@@ -598,7 +606,7 @@ export function bestStep(
   least: number,
   worth: (x: number, y: number) => number,
 ): boolean {
-  const turn = intRange(world.rng.animals, 0, 7);
+  const turn = intRange(streamOf(world, speciesOf(animal)), 0, 7);
   let best = -1;
   let bestWorth = least;
   for (let i = 0; i < 8; i++) {
@@ -774,8 +782,11 @@ function dangersOf(world: World): Danger[] {
     const factor = hasTrait(person, 'animal_lover') ? NUMBERS.loverFactor : 1;
     dangers.push({ x: person.x, y: person.y, factor });
   }
+  // A pack at rest by its den frightens no one: herds graze in its sight.
+  const resting = new Set<number>();
+  for (const pack of world.predators.packs) if (pack.mode === 'den') resting.add(pack.group);
   for (const animal of world.animals.list) {
-    if (!isPredator(animal) || animal.action === 'lie') continue;
+    if (!isPredator(animal) || resting.has(animal.group)) continue;
     dangers.push({ x: animal.toX, y: animal.toY, factor: PREDATOR_FACTOR });
   }
   return dangers;
@@ -860,11 +871,12 @@ export function addAnimal(
   y: number,
   born: number,
 ): Animal {
-  const { animals, rng, tick } = world;
+  const { animals, tick } = world;
   const { young, years } = speciesOf(group);
-  const sex: Sex = chance(rng.animals, young.males / 100) ? 'male' : 'female';
+  const rng = streamOf(world, speciesOf(group));
+  const sex: Sex = chance(rng, young.males / 100) ? 'male' : 'female';
   const life = intRange(
-    rng.animals,
+    rng,
     Math.round(years.lifeMin * TICKS_PER_YEAR),
     Math.round(years.lifeMax * TICKS_PER_YEAR),
   );
@@ -881,8 +893,8 @@ export function addAnimal(
     toY: y,
     action: 'stand',
     since: tick,
-    until: tick + intRange(rng.animals, 1, 30),
-    facing: chance(rng.animals, 0.5) ? 'e' : 'w',
+    until: tick + intRange(rng, 1, 30),
+    facing: chance(rng, 0.5) ? 'e' : 'w',
   };
   animals.list.push(animal);
   return animal;
@@ -895,7 +907,7 @@ export function addGroup(world: World, species: string, x: number, y: number): A
     plan: 'graze',
     x,
     y,
-    until: world.tick + intRange(world.rng.animals, 20, 120),
+    until: world.tick + intRange(streamOf(world, DATA.animals.get(species)), 20, 120),
     alarm: world.tick - DAY,
   };
   world.animals.groups.push(group);
@@ -907,9 +919,10 @@ export function freeNear(world: World, species: AnimalSpecies, x: number, y: num
   const habitat = habitatOf(world, species.habitat);
   const piece = pieceAt(world, habitat, x, y);
   const { spread } = species;
+  const rng = streamOf(world, species);
   for (let i = 0; i < 12; i++) {
-    const tx = x + intRange(world.rng.animals, -spread, spread);
-    const ty = y + intRange(world.rng.animals, -spread, spread);
+    const tx = x + intRange(rng, -spread, spread);
+    const ty = y + intRange(rng, -spread, spread);
     if (pieceAt(world, habitat, tx, ty) === piece && !takenBy(world, null, tx, ty)) {
       return { x: tx, y: ty };
     }
@@ -919,7 +932,7 @@ export function freeNear(world: World, species: AnimalSpecies, x: number, y: num
 
 /** A group of `size` around a tile, of all ages. */
 function settleGroup(world: World, species: AnimalSpecies, at: Tile, size: number): AnimalGroup {
-  const rng = world.rng.animals;
+  const rng = streamOf(world, species);
   const group = addGroup(world, species.id, at.x, at.y);
   for (let i = 0; i < size; i++) {
     const tile = i === 0 ? at : freeNear(world, species, at.x, at.y);
@@ -940,15 +953,15 @@ function settleGroup(world: World, species: AnimalSpecies, at: Tile, size: numbe
   return group;
 }
 
-/** Fill the new world with animals: `animals.startPercent` of what the land feeds. */
+/** Fill the new world with animals: `starts` percent of what the land feeds. */
 export function settleAnimals(world: World): void {
-  const rng = world.rng.animals;
   for (const species of DATA.animals.records) {
+    const rng = streamOf(world, species);
     const habitat = habitatOf(world, species.habitat);
     const zone = campZone(world, species);
     for (let piece = 1; piece < habitat.tiles.length; piece++) {
       const limit = limitIn(world, species, piece);
-      let left = Math.round((limit * NUMBERS.startPercent) / 100);
+      let left = Math.round((limit * species.starts) / 100);
       if (limit > 0) left = Math.max(left, species.group.min);
       const tiles = habitat.tiles[piece]!.filter(({ x, y }) => !inCamp(world, zone, x, y));
       if (tiles.length === 0) continue;
@@ -996,12 +1009,7 @@ export function takeAnimal(world: World, id: number, cause: Cause): Animal | nul
 }
 
 /** An animal is killed — by people (`taken`) or by a predator (`eaten`, step 3.9): its group flees. */
-export function kill(
-  world: World,
-  animal: Animal,
-  cause: Cause,
-  by: 'taken' | 'eaten',
-): Animal {
+export function kill(world: World, animal: Animal, cause: Cause, by: 'taken' | 'eaten'): Animal {
   removeAnimal(world, animal);
   world.animals.tally[animal.species]![by] += 1;
   const group = world.animals.groups.find((one) => one.id === animal.group);
@@ -1083,7 +1091,7 @@ function fewOf(
 
 /** At the start of a season of births: every grown female may have young, while there is room. */
 function bearYoung(world: World, species: AnimalSpecies): void {
-  const rng = world.rng.animals;
+  const rng = streamOf(world, species);
   const habitat = habitatOf(world, species.habitat);
   const room = habitat.tiles.map((_, piece) => limitIn(world, species, piece));
   const males = new Set<number>();
@@ -1147,21 +1155,26 @@ function sortGroups(world: World, species: AnimalSpecies): void {
 
 /** Once a year: where hardly any of a species are left, strays may come from the edge of the land. */
 function letStraysIn(world: World, species: AnimalSpecies): void {
-  const rng = world.rng.animals;
+  const rng = streamOf(world, species);
   const comes = chance(rng, 1 / species.returnYears);
   const limit = animalLimit(world, species.id);
   if (!comes || limit === 0) return;
-  if (countAnimals(world, species.id) * 100 >= limit * NUMBERS.strayPercent) return;
+  const left = world.animals.list.filter((one) => one.species === species.id);
+  // A loner finds no mate among its own cubs: the first of the other sex comes from afar.
+  const lonely = species.group.max === 1 && left.length === 1;
+  if (!lonely && left.length * 100 >= limit * NUMBERS.strayPercent) return;
   const zone = campZone(world, species);
   const edges = habitatOf(world, species.habitat).edges.filter(
     ({ x, y }) => !inCamp(world, zone, x, y),
   );
   if (edges.length === 0) return;
   const edge = edges[intRange(rng, 0, edges.length - 1)]!;
-  const count = Math.min(limit, Math.max(2, species.group.min));
+  const count = lonely ? 1 : Math.min(limit, Math.max(2, species.group.min));
+  if (left.length + count > limit) return;
   if (species.group.max === 1) {
     for (let i = 0; i < count; i++) {
-      settleGroup(world, species, freeNear(world, species, edge.x, edge.y), 1);
+      const group = settleGroup(world, species, freeNear(world, species, edge.x, edge.y), 1);
+      if (lonely) membersOf(world, group.id)[0]!.sex = left[0]!.sex === 'male' ? 'female' : 'male';
     }
   } else {
     settleGroup(world, species, edge, count);

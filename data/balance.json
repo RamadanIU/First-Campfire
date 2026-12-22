@@ -357,7 +357,6 @@
     "frailFactor": 1
   },
   "animals": {
-    "startPercent": 75,
     "watchTicks": 5,
     "alertTicks": 28,
     "calmTicks": 60,
@@ -390,18 +389,18 @@
   "predators": {
     "lightTiles": 4.5,
     "ringTiles": 2.2,
-    "campTiles": 9,
+    "campTiles": 8,
     "aloneTiles": 5,
     "fromYear": 2,
     "visitChance": 40,
     "hungry": 35,
-    "prowlTicks": 90,
+    "prowlTicks": 150,
     "darkTicks": 25,
     "raidTicks": 90,
-    "calmDays": 14,
+    "calmDays": 18,
     "chaseTicks": 90,
     "chaseTiles": 26,
-    "sparePercent": 45,
+    "sparePercent": 55,
     "winterLuck": 0.35,
     "feastTicks": 90,
     "remainsTicks": 500

@@ -156,6 +156,10 @@ describe('набор графики эпохи 0 (шаг 0.4)', () => {
           'shiver',
           'yawn',
           // Step 2.8: standing at a funeral or a grave, the head bowed.
+          // Step 3.9: before a beast — huddling at the fire, braced with a spear, a thrust.
+          'cower',
+          'guard',
+          'strike',
           'mourn',
         ].flatMap((action) => ['e', 'w', 's', 'n'].map((d) => `${action}_${d}`)),
         'sit_s',
@@ -208,6 +212,9 @@ describe('набор графики эпохи 0 (шаг 0.4)', () => {
       ...['crouch', 'gather', 'eat', 'munch', 'drink', 'kindle', 'stoke', 'shiver', 'yawn'].map(
         (action) => [`${action}_e`, `${action}_w`],
       ),
+      ['cower_e', 'cower_w'],
+      ['guard_e', 'guard_w'],
+      ['strike_e', 'strike_w'],
       ['knap_e', 'knap_w'],
       ['weave_e', 'weave_w'],
     ])(

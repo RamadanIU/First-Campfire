@@ -62,8 +62,9 @@ export interface Wound {
   points: number;
   species: string;
   tick: number;
-  /** The event of the blow. */
+  /** The event of the blow; of the meeting with the beasts. */
   event: number;
+  seen: number;
 }
 
 const NUMBERS = DATA.balance.danger;
@@ -73,6 +74,9 @@ const SPEAR = 'stake_spear';
 const LOOK = 4;
 /** One facing a beast reaches it within so many tiles. */
 const REACH = 1.6;
+/** … at a pack that only circles the light — after this share of its stay. */
+const LUNGES = 0.6;
+const PROWL = DATA.balance.predators.prowlTicks;
 
 export function isReacting(villager: Villager): boolean {
   return (REACTIONS as readonly string[]).includes(villager.plan.activity);
@@ -95,7 +99,8 @@ function tileOf(one: { toX: number; toY: number }): Tile {
 function dares(world: World, villager: Villager): boolean {
   if (stageOf(villager, world.tick) !== 'adult' || villager.pregnancy) return false;
   if (isCarrying(world, villager) || villager.health < 50) return false;
-  const courage = traitFactor(villager, 'courage') * (hasGear(villager, SPEAR) ? NUMBERS.spearCourage : 1);
+  const courage =
+    traitFactor(villager, 'courage') * (hasGear(villager, SPEAR) ? NUMBERS.spearCourage : 1);
   return courage >= NUMBERS.stand;
 }
 
@@ -172,15 +177,17 @@ function facingTo(villager: Villager, at: Tile) {
 function hold(world: World, villager: Villager, pack: Pack, beast: Animal, far: number): void {
   const { action } = villager;
   if (action.kind === 'strike' || isStepping(villager)) return;
-  if (far <= REACH) {
+  // A pack circling the light is held at the point of the spear; long enough — and one lunges at it.
+  const lunges = pack.mode !== 'prowl' || world.tick - pack.since > LUNGES * PROWL;
+  if (far <= REACH && lunges) {
     villager.facing = facingTo(villager, tileOf(beast));
     villager.action = { kind: 'strike', beast: beast.id, until: world.tick + NUMBERS.strikeTicks };
     return;
   }
   if (action.kind !== 'guard') return;
   villager.facing = facingTo(villager, tileOf(beast));
-  if (pack.mode !== 'raid') return;
   action.until = Math.max(action.until, world.tick + 3 * LOOK);
+  if (pack.mode !== 'raid') return;
   // It does not leave the light for a beast that keeps out of it.
   if (far < 9 && pack.prey !== villager.id) {
     const goal = freeTileNear(world, beast.toX, beast.toY, villager);
@@ -209,7 +216,9 @@ export const alarmSystem: System = {
     if (world.tick % LOOK === 0) {
       const beasts = threats(world).filter(({ pack }) => pack.seen !== 0);
       if (beasts.length > 0) sound(world, beasts);
-      else for (const villager of world.villagers.list) if (isReacting(villager)) ease(world, villager);
+      else
+        for (const villager of world.villagers.list)
+          if (isReacting(villager)) ease(world, villager);
     }
     if (world.tick % NUMBERS.safety.everyTicks === 0) feel(world);
   },
@@ -277,6 +286,7 @@ export function hurt(
       sex: villager.sex,
       species: species.id,
       points: blow,
+      again: villager.wound !== null && villager.wound.seen === seen,
       x: villager.x,
       y: villager.y,
     },
@@ -293,6 +303,7 @@ export function hurt(
     species: species.id,
     tick: world.tick,
     event: event.id,
+    seen,
   };
   villager.safety = 0;
   villager.health = Math.max(0, left);
@@ -387,7 +398,8 @@ function feel(world: World): void {
   const beasts = threats(world).map(({ beast }) => beast);
   for (const villager of world.villagers.list) {
     const felt = safetyAt(world, villager, beasts);
-    const asleep = villager.action.kind === 'sleep' && felt < villager.safety && beasts.length === 0;
+    const asleep =
+      villager.action.kind === 'sleep' && felt < villager.safety && beasts.length === 0;
     // Asleep one does not see the dark.
     if (asleep) continue;
     villager.safety =

@@ -109,7 +109,7 @@ export const METRICS: readonly Metric[] = [
     (e) => e.villager === 0 && !e.lit,
   ),
   count('beasts_met', 'Встречи с медведем в лесу', 'beasts_came', (e) => e.villager !== 0),
-  count('mauled', 'Ранены зверем', 'villager_mauled'),
+  count('mauled', 'Ранены зверем', 'villager_mauled', (e) => !e.again),
   count('beasts_driven', 'Отогнали зверя', 'beast_struck', (e) => !e.killed),
   count('beasts_killed', 'Убили зверя', 'beast_struck', (e) => e.killed),
   count('deaths_beast', 'Погибли от зверя', 'villager_died', (e) => isBeast(e.reason)),

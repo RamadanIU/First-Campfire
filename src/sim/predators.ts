@@ -136,7 +136,9 @@ const FLAT = 1.5;
 /** A pack looks about every so many ticks when people are near. */
 const WATCH = 5;
 /** How long a spring at the prey or a person lasts. */
-const SPRING = 8;
+const SPRING = 6;
+/** A spring reaches a running person this many tiles off. */
+const LUNGE = 2.9;
 
 function predatorOf(species: AnimalSpecies): NonNullable<AnimalSpecies['predator']> {
   return species.predator!;
@@ -344,7 +346,9 @@ function go(
   const land = habitatOf(world, 'land');
   if (isLit(world, beast.x, beast.y)) {
     const out = (x: number, y: number) =>
-      isTaken(world, x, y) ? -9 : lightDistance(world, x, y) - lightDistance(world, beast.x, beast.y);
+      isTaken(world, x, y)
+        ? -9
+        : lightDistance(world, x, y) - lightDistance(world, beast.x, beast.y);
     if (!bestStep(world, beast, land, true, -1, out)) pause(world, beast, 'alert', 3);
     return true;
   }
@@ -388,6 +392,15 @@ function plentiful(world: World, id: string): boolean {
   return countAnimals(world, id) * 100 >= animalLimit(world, id) * NUMBERS.sparePercent;
 }
 
+/** A herd at its smallest is left to breed (loners — hares — go by `plentiful` alone). */
+function lastOfHerd(world: World, animal: Animal): boolean {
+  const { group } = speciesOf(animal);
+  if (group.max === 1) return false;
+  let count = 0;
+  for (const other of world.animals.list) if (other.group === animal.group) count += 1;
+  return count <= group.min;
+}
+
 /** The animal to go after: the nearest within reach, away from the camp. */
 function quarryFor(world: World, species: AnimalSpecies, from: Tile): Animal | null {
   const hunted = predatorOf(species).hunts.filter((id) => plentiful(world, id));
@@ -397,7 +410,7 @@ function quarryFor(world: World, species: AnimalSpecies, from: Tile): Animal | n
     if (!hunted.includes(animal.species)) continue;
     if (inCamp(world, species.shy.camp - 4, animal.toX, animal.toY)) continue;
     const far = apart(from, { x: animal.toX, y: animal.toY });
-    if (far >= least) continue;
+    if (far >= least || lastOfHerd(world, animal)) continue;
     best = animal;
     least = far;
   }
@@ -433,7 +446,13 @@ function plan(world: World, pack: Pack, species: AnimalSpecies, lead: Animal): v
   }
   const range = 2 * species.group.max + 6;
   const home = apart(at, pack.den) > 24 ? pack.den : at;
-  turnTo(world, pack, 'roam', placeNear(world, species, home, range), tick + intRange(rng, 70, 140));
+  turnTo(
+    world,
+    pack,
+    'roam',
+    placeNear(world, species, home, range),
+    tick + intRange(rng, 70, 140),
+  );
 }
 
 /** The nearest person a beast could reach, not in arms; `only` — this one alone. */
@@ -536,7 +555,7 @@ function press(world: World, pack: Pack, species: AnimalSpecies, members: readon
     else withdraw(world, pack);
     return;
   }
-  if (calendarAt(tick).phase !== 'night') {
+  if (tick % DAY < SETS_OFF) {
     withdraw(world, pack);
     return;
   }
@@ -653,7 +672,7 @@ export function layRemains(world: World, animal: Animal): void {
 function maul(world: World, pack: Pack, species: AnimalSpecies, beast: Animal): void {
   const { bite } = predatorOf(species);
   const rng = world.rng.predators;
-  const person = victimFor(world, beast, pack.prey, 2.3);
+  const person = victimFor(world, beast, pack.prey, LUNGE);
   if (!person || !chance(rng, bite.chance / 100)) return;
   pack.bites += 1;
   hurt(world, person, intRange(rng, bite.min, bite.max), species, pack.seen);
@@ -749,8 +768,8 @@ function act(world: World, pack: Pack, beast: Animal, index: number, count: numb
 
 // ── The system ─────────────────────────────────────────────────────────────────────────────
 
-/** A little after nightfall a starving pack may set off for the camp. */
-const SETS_OFF = PHASE_START.night + 5;
+/** At dusk a starving pack may set off for the camp: a far one is there in the dead of night. */
+const SETS_OFF = PHASE_START.dusk + 15;
 
 function setsOff(world: World, pack: Pack, species: AnimalSpecies, lead: Animal): boolean {
   const { season, year } = calendarAt(world.tick);
@@ -779,9 +798,7 @@ export const predatorsSystem: System = {
     const { predators, tick } = world;
     if (tick % DAY === 0) {
       settlePacks(world);
-      predators.remains = predators.remains.filter(
-        (one) => tick - one.tick < NUMBERS.remainsTicks,
-      );
+      predators.remains = predators.remains.filter((one) => tick - one.tick < NUMBERS.remainsTicks);
     }
     if (predators.packs.length === 0) return;
     let dead = false;

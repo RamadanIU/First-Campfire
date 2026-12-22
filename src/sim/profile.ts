@@ -181,9 +181,8 @@ export function memorable(event: WorldEvent, world: World): Remembered[] {
       ];
     }
     case 'villager_mauled':
-      return [
-        { who: event.villager, memory: { ...at, kind: 'mauled', species: event.species } },
-      ];
+      if (event.again) return [];
+      return [{ who: event.villager, memory: { ...at, kind: 'mauled', species: event.species } }];
     case 'beast_struck': {
       const { species, killed } = event;
       return [{ who: event.villager, memory: { ...at, kind: 'slayer', species, killed } }];
