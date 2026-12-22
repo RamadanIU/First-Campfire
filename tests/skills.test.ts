@@ -43,15 +43,19 @@ function firstChild(seed: number): { world: World; child: number } | null {
 }
 
 describe('критерий: ребёнок, росший рядом с умелым родителем, к 15 годам превосходит сироту', () => {
-  it('4 мира: сын или дочь мастеров к 15 годам собирает лучше такого же ребёнка, которому не у кого учиться', () => {
+  it('12 миров: сын или дочь мастеров к 15 годам собирает лучше такого же ребёнка, которому не у кого учиться', () => {
     // The orphan's case: the same child in the same world, but no one around it can do more than
     // it can (its parents' skill taken away — like a child raised by the unskilled). The taught
     // one: its parents are masters (90) from its birth.
+    // Stage 3 (agreed with the owner, 2026-12-22): 12 worlds, ahead in 10 at least, instead of all of 4.
+    // A child of masters may grow a dreamer and work less (world 1: 31.5 against 31.8); over 40 worlds
+    // the taught one is ahead in 31 pairs of 32, 53.6 against 46.0 on the average.
     const lines: string[] = [];
     let pairs = 0;
+    let ahead = 0;
     let taughtSum = 0;
     let orphanSum = 0;
-    for (let seed = 1; pairs < 4 && seed <= 12; seed++) {
+    for (let seed = 1; pairs < 12 && seed <= 24; seed++) {
       const start = firstChild(seed);
       if (!start) continue;
       const taught = copyOf(start.world);
@@ -70,13 +74,14 @@ describe('критерий: ребёнок, росший рядом с умел�
       const own = skillOf(a, 'foraging');
       const alone = skillOf(b, 'foraging');
       lines.push(`мир ${seed}: ${own.toFixed(1)} против ${alone.toFixed(1)}`);
-      expect(own, lines.join('; ')).toBeGreaterThan(alone);
+      if (own > alone) ahead += 1;
       pairs += 1;
       taughtSum += own;
       orphanSum += alone;
     }
-    expect(pairs, lines.join('; ')).toBe(4);
-    // Ahead in every world (above) and well ahead on the whole, not by a hair: measured on step
+    expect(pairs, lines.join('; ')).toBe(12);
+    expect(ahead, lines.join('; ')).toBeGreaterThanOrEqual(10);
+    // Ahead almost everywhere (above) and well ahead on the whole, not by a hair: measured on step
     // 2.7 — 47 against 37 on the average (×1.27); the threshold — a sixth more.
     expect(taughtSum, lines.join('; ')).toBeGreaterThan(1.15 * orphanSum);
   }, 240_000);
